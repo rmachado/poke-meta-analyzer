@@ -1,0 +1,16 @@
+{
+  "id": "m-b",
+  "name": "Regulation M-B",
+  "rules": {
+    "level": 50,
+    "team_size": 6,
+    "mega_evolution": true,
+    "terastallization": false,
+    "dynamax": false,
+    "notes": "Pokémon Champions. Megas allowed (one active per battle). No Tera, no Dynamax."
+  },
+  "roster": [],
+  "extra_moves": {},
+  "extra_abilities": [],
+  "extra_items": []
+}

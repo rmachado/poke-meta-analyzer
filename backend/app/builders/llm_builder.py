@@ -1,0 +1,193 @@
+"""LLM team builder — synthesizes anti-meta teams seeded by the deterministic
+counter matrix and threat model."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from app.builders.base import TeamBuilder
+from app.config import REFS_DIR
+from app.llm.openai_compat import get_llm_client
+from app.models.domain import Pokemon, Team
+from app.models.report import Matchup, ProposedTeam
+from app.models.threat import CounterMatrix, ThreatModel
+from app.refs.store import get_store
+
+MEGA_ITEMS = {
+    "Floettite", "Staraptite", "Froslassite", "Scovillainite", "Excadrillite",
+    "Glimmoraite", "Delphoxite", "Dragoniteite", "Raichunite X", "Raichunite Y",
+    "Skarmorite", "Clefablite", "Meganiumite", "Feraligatrite", "Ampharosite",
+    "Victreebelite", "Starmite", "Chimechite", "Drampite", "Crabominablite",
+    "Falinkite", "Meowsticite", "Malamarite", "Barbaraclite", "Dragalgeite",
+    "Hawluchite", "Greninite", "Pyroarite", "Chesnaughtite", "Emboarite",
+    "Scolipedite", "Scraftite", "Eelektrossite", "Chandelurite", "Golurkite",
+    "Charizardite X", "Charizardite Y", "Blaastoisinite", "Blastoisinite",
+    "Beedrillite", "Pidgeotite", "Alakazite", "Mawilite", "Gengarite",
+    "Kangaskhanite", "Pinsirite", "Gyaradosite", "Aerodactylite", "Slowbronite",
+    "Steelixite", "Scizorite", "Heracronite", "Houndoominite", "Tyranitarite",
+    "Sceptilite", "Blazikenite", "Swampertite", "Gardevoirite", "Sablenite",
+    "Aggronite", "Medichamite", "Manectite", "Sharpedonite", "Cameruptite",
+    "Altarianite", "Banettite", "Absolite", "Glalitite", "Metagrossite",
+    "Lopunnite", "Garchompite", "Lucarionite", "Abomasite", "Galladite",
+    "Audinite", "Venusaurite", "Diancite",
+}
+
+SYSTEM = """You are a top VGC (Pokémon Champions) team builder for Regulation M-B.
+Rules of the format:
+- Doubles, Level 50. No Terastallization, no Dynamax.
+- Mega Evolution is allowed: at most ONE Pokémon per team holds a Mega Stone.
+- Teams have exactly 6 Pokémon; no duplicate species across the 6.
+- Only Pokémon available in Pokémon Champions may be used (roster provided).
+- EV spreads are for Level 50: reasonable competitive spreads (e.g. 252/252/4
+  or tuned spreads vs common benchmarks). Natures must be standard.
+- Do NOT invent Pokémon, items, abilities, or moves that are not real.
+- Build ANTIMETA teams: they exist to beat the provided metagame, not mirror it.
+
+Your output MUST be valid JSON matching this exact structure:
+{
+  "teams": [{
+    "title": "Team name",
+    "archetype_label": "e.g. Hard Trick Room / Rain Offense / Sand Balance",
+    "pokemon": [ { "name": "...", "item": "...", "ability": "...",
+                   "nature": "...", "evs": {"hp":0,"atk":0,"def":0,"spa":0,"spd":0,"spe":0},
+                   "moves": ["m1","m2","m3","m4"] }, ... exactly 6 ... ],
+    "how_to_pilot": "short paragraph on the gameplan and positioning",
+    "suggested_leads": [ ["MonA","MonB"] ],
+    "key_interactions": ["...","..."],
+    "good_against": [ {"archetype": "name of a meta archetype/team",
+                       "verdict": "favored|even|unfavored",
+                       "reasoning": "why this team wins that matchup"} ],
+    "weaknesses": ["...","..."]
+  }]
+}
+Emit ONLY the JSON object, no markdown fences, no commentary."""
+
+
+class LLMTeamBuilder(TeamBuilder):
+    id = "llm"
+    name = "LLM synthesis (seeded by counter matrix)"
+
+    async def build(
+        self,
+        threat_model: ThreatModel,
+        counter_matrix: CounterMatrix,
+        request,
+        progress=None,
+    ) -> list[ProposedTeam]:
+        user = self._build_prompt(threat_model, counter_matrix, request)
+        llm = get_llm_client()
+        data = await llm.complete(SYSTEM, [{"role": "user", "content": user}])
+        teams_raw = data.get("teams", [])
+        store = get_store()
+        out: list[ProposedTeam] = []
+        for raw in teams_raw[: request.num_teams]:
+            try:
+                proposed = self._parse_team(raw, store)
+                out.append(proposed)
+            except Exception as e:  # pragma: no cover - defensive
+                continue
+        return out
+
+    # ------------------------------------------------------------ prompt
+    def _build_prompt(
+        self,
+        threat_model: ThreatModel,
+        counter_matrix: CounterMatrix,
+        request,
+    ) -> str:
+        store = get_store()
+        lines = []
+        lines.append("# TASK")
+        lines.append(
+            f"Build {request.num_teams} DIFFERENT anti-meta teams for Regulation "
+            "M-B that beat the following metagame. Make each team a distinct "
+            "composition (different weather/control/archetype) so together they "
+            "cover the whole field, not just the #1 team."
+        )
+        if request.targets:
+            lines.append(f"Preferred playstyles: {', '.join(request.targets)}")
+        if request.extra_instructions:
+            lines.append(f"Extra instructions: {request.extra_instructions}")
+        lines.append("")
+
+        lines.append("# METAGAME TOP THREATS (with most common sets)")
+        for t in threat_model.threats:
+            s = t.set_frequency.pokemon
+            lines.append(
+                f"- {s.display_name}: item={s.item}, ability={s.ability}, "
+                f"moves={', '.join(s.moves)} (used on {t.teams_used_on} teams)"
+            )
+        lines.append("")
+
+        lines.append("# KEY ARCHETYPES TO BEAT")
+        for a in threat_model.archetypes[:8]:
+            lines.append(f"- {a.name} ({a.usage_count} teams)")
+        lines.append("")
+
+        lines.append("# DETERMINISTIC COUNTER MATRIX (calcs vs each threat)")
+        lines.append(counter_matrix.as_prompt_context())
+        lines.append("")
+
+        lines.append("# AVAILABLE ROSTER (only these are legal)")
+        roster = store.pokedex  # broad; plus champions roster
+        champ_roster = REFS_DIR / "champions_roster.json"
+        if champ_roster.exists():
+            data = json.loads(champ_roster.read_text(encoding="utf-8"))
+            base = ", ".join(r["name"] for r in data.get("available", []))
+            megas = ", ".join(r["name"] for r in data.get("mega_forms", []))
+            lines.append(f"Available (base forms): {base}")
+            lines.append(f"Available (megas): {megas}")
+        lines.append("")
+        lines.append("# MEGA STONES (a team may carry at most one)")
+        lines.append(", ".join(sorted(MEGA_ITEMS)))
+        lines.append("")
+        return "\n".join(lines)
+
+    # ------------------------------------------------------------ parse
+    def _parse_team(self, raw: dict, store) -> ProposedTeam:
+        team = Team()
+        for pk in raw.get("pokemon", []):
+            name = pk.get("name", "").strip()
+            display = name
+            is_mega = display.lower().startswith("mega ")
+            info = store.resolve_name(display)
+            # if name is a mega but resolve returns base, keep mega marker
+            p = Pokemon(
+                name=display,
+                id=(info or {}).get("id", ""),
+                item=pk.get("item", "").strip(),
+                ability=pk.get("ability", "").strip(),
+                nature=pk.get("nature", "").strip(),
+                evs={k: int(v) for k, v in (pk.get("evs") or {}).items()},
+                ivs={},
+                moves=[m.strip() for m in pk.get("moves", [])][:4],
+                is_mega=is_mega,
+            )
+            # mark is_mega from item too
+            if not p.is_mega and p.item in MEGA_ITEMS:
+                p.is_mega = True
+            team.pokemon.append(p)
+            if info and not p.types:
+                p.types = list(info.get("types", []))
+
+        proposed = ProposedTeam(
+            title=raw.get("title", "Untitled"),
+            archetype_label=raw.get("archetype_label", ""),
+            team=team,
+            how_to_pilot=raw.get("how_to_pilot", ""),
+            suggested_leads=[[a.strip() for a in lead]
+                             for lead in raw.get("suggested_leads", [])],
+            key_interactions=raw.get("key_interactions", []),
+            good_against=[
+                Matchup(
+                    archetype=m.get("archetype", ""),
+                    verdict=m.get("verdict", "even"),
+                    reasoning=m.get("reasoning", ""),
+                )
+                for m in raw.get("good_against", [])
+            ],
+            weaknesses=raw.get("weaknesses", []),
+        )
+        if not proposed.title:
+            proposed.title = f"Anti-meta team ({len(team.pokemon_names)} mons)"
+        return proposed

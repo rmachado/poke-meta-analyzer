@@ -1,0 +1,89 @@
+"""OpenAI-compatible chat-completions client (covers opencode, OpenAI, etc.)."""
+from __future__ import annotations
+
+import json
+from typing import Optional
+
+import httpx
+
+from app.config import get_settings
+from app.llm.base import LLMClient, LLMError
+
+
+class OpenAICompatClient(LLMClient):
+    id = "openai-compatible"
+
+    def __init__(
+        self,
+        base_url: str | None = None,
+        api_key: str | None = None,
+        model: str | None = None,
+    ):
+        s = get_settings()
+        self.base_url = (base_url or s.llm_base_url).rstrip("/")
+        self.api_key = api_key if api_key is not None else s.llm_api_key
+        self.model = model or s.llm_model
+        if not self.base_url.endswith("/chat/completions"):
+            self.chat_endpoint = self.base_url + "/chat/completions"
+        else:
+            self.chat_endpoint = self.base_url
+
+    async def complete(
+        self,
+        system: str,
+        messages: list[dict],
+        *,
+        temperature: float = 0.0,
+        max_tokens: int = 4096,
+        json_schema: Optional[dict] = None,
+    ) -> dict:
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        payload: dict = {
+            "model": self.model,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+            "messages": [{"role": "system", "content": system}] + messages,
+        }
+        if json_schema is not None:
+            # prefer structured output if the endpoint supports it; else ask
+            # the model to emit pure JSON.
+            payload["response_format"] = {"type": "json_object"}
+            payload["json_schema"] = json_schema
+
+        try:
+            async with httpx.AsyncClient(verify=False, timeout=120.0) as hc:
+                r = await hc.post(self.chat_endpoint, json=payload, headers=headers)
+                r.raise_for_status()
+                data = r.json()
+        except httpx.HTTPStatusError as e:
+            raise LLMError(f"LLM HTTP {e.response.status_code}: {e.response.text[:400]}") from e
+        except httpx.HTTPError as e:
+            raise LLMError(f"LLM request failed: {e}") from e
+
+        try:
+            content = data["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError) as e:
+            raise LLMError(f"Unexpected LLM response shape: {str(data)[:300]}") from e
+        if not content:
+            raise LLMError("Empty LLM response")
+
+        # strip markdown fences if present
+        content = content.strip()
+        if content.startswith("```"):
+            content = content.strip("`")
+            if content.startswith("json"):
+                content = content[4:]
+        try:
+            return json.loads(content)
+        except json.JSONDecodeError as e:
+            raise LLMError(f"LLM returned invalid JSON: {content[:300]}") from e
+
+
+def get_llm_client() -> LLMClient:
+    s = get_settings()
+    # registry hook: for now only the OpenAI-compatible client exists.
+    return OpenAICompatClient(
+        base_url=s.llm_base_url, api_key=s.llm_api_key, model=s.llm_model
+    )

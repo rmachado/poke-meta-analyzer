@@ -1,0 +1,58 @@
+"""Application configuration.
+
+Everything is environment-driven so the same code works for any LLM provider
+and any regulation. Provider IDs, base URLs, and models are plain config values.
+"""
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = BASE_DIR / "data"
+REGULATIONS_DIR = DATA_DIR / "regulations"
+REFS_DIR = DATA_DIR / "refs"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="PMA_", env_file=".env", extra="ignore"
+    )
+
+    # ---- LLM (OpenAI-compatible) -------------------------------------------
+    # Point at your opencode subscription (Zen/Go), OpenAI, Ollama, OpenRouter…
+    llm_base_url: str = "http://127.0.0.1:11434/v1"
+    llm_api_key: str = ""
+    llm_model: str = "opencode-go/deepseek-v4-pro"
+    llm_max_tokens: int = 8192
+    llm_temperature: float = 0.0
+
+    # ---- Defaults for provider queries --------------------------------------
+    default_regulation: str = "m-b"
+    default_date_range: str = ""
+
+    # ---- Server --------------------------------------------------------------
+    cors_origins: str = "http://localhost:5173"
+
+    @property
+    def data_dir(self) -> Path:
+        return DATA_DIR
+
+    @property
+    def refs_dir(self) -> Path:
+        return REFS_DIR
+
+    @property
+    def regulations_dir(self) -> Path:
+        return REGULATIONS_DIR
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
