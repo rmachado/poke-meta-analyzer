@@ -22,10 +22,12 @@ class Settings(BaseSettings):
     )
 
     # ---- LLM (OpenAI-compatible) -------------------------------------------
-    # Point at your opencode subscription (Zen/Go), OpenAI, Ollama, OpenRouter…
+    # Point at OpenCode Go/Zen, OpenAI, Ollama, OpenRouter… Use the BARE model
+    # id in the HTTP API: the "opencode-go/<id>" form is only for opencode's own
+    # config, the API rejects it (e.g. https://opencode.ai/zen/go/v1 + "deepseek-v4-pro").
     llm_base_url: str = "http://127.0.0.1:11434/v1"
     llm_api_key: str = ""
-    llm_model: str = "opencode-go/deepseek-v4-pro"
+    llm_model: str = "deepseek-v4-pro"
     llm_max_tokens: int = 8192
     llm_temperature: float = 0.0
 

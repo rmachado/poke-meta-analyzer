@@ -1,6 +1,7 @@
 import type {
   AnalyzeRequest,
   BuildRequest,
+  Team,
   TeamSummary,
   ThreatModel,
   CounterMatrix,
@@ -27,6 +28,10 @@ export async function fetchProviders() {
     "/providers",
     {}
   );
+}
+
+export async function fetchTeamDetails(url: string): Promise<Team> {
+  return jsonPost<Team>("/providers/fetch-paste", { raw: url });
 }
 
 export async function fetchTopTeams(req: AnalyzeRequest): Promise<TeamSummary[]> {
