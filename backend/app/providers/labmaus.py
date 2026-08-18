@@ -71,7 +71,6 @@ class LabMausProvider(MetaProvider):
     async def list_top_teams(
         self, regulation: str, date_range: str, limit: int = 30
     ) -> list[Team]:
-        items: list[tuple[str, dict]] = []
         async with client() as hc:
             params = {"language": "en"}
             if date_range:
@@ -80,17 +79,28 @@ class LabMausProvider(MetaProvider):
             r.raise_for_status()
             data = r.json()
 
-            for comp in data:  # comp = {composition, teams: [...]}
+            # Only full 6-mon compositions; for each composition variant pick the
+            # single best team (they all share the same 6 mons). Keep the groups
+            # sorted by aggregate score so the best compositions come first.
+            best_per_group: list[dict] = []
+            for comp in data:
+                if comp.get("composition") != 6:
+                    continue
                 for group in comp.get("teams", []):
-                    group_score = group.get("score", 0)
-                    for item in group.get("teams", []):
-                        url = item.get("team_url", "")
-                        if url:
-                            item["_score"] = item.get("score", 0) + group_score
-                            items.append((url, item))
+                    variants = [
+                        it for it in group.get("teams", []) if it.get("team_url")
+                    ]
+                    if not variants:
+                        continue
+                    best = max(
+                        variants,
+                        key=lambda it: (it.get("score", 0), it.get("record", "")),
+                    )
+                    best["_group_score"] = group.get("score", 0)
+                    best_per_group.append(best)
 
-            # fetch only the strongest ~2x limit pastes, concurrently but bounded
-            items.sort(key=lambda t: t[1].get("_score", 0), reverse=True)
+            best_per_group.sort(key=lambda g: g.get("_group_score", 0), reverse=True)
+            items = [(g.get("team_url"), g) for g in best_per_group]
             items = items[: max(30, limit * 2)]
 
             import asyncio
@@ -105,17 +115,9 @@ class LabMausProvider(MetaProvider):
                 *(_fetch(url, meta) for url, meta in items)
             )
 
+        # preserve group-score ordering; drop fetch failures
         teams = [t for t in results if t is not None]
-        seen: set[str] = set()
-        ordered: list[Team] = []
-        for t in sorted(teams, key=lambda t: t.record_score(), reverse=True):
-            if t.source_url in seen:
-                continue
-            seen.add(t.source_url)
-            ordered.append(t)
-            if len(ordered) >= limit:
-                break
-        return ordered
+        return teams[:limit]
 
     # ------------------------------------------------------------- usage
     async def get_usage(
