@@ -12,7 +12,7 @@ export function spriteUrl(p: SpriteInfo): string | undefined {
   // Any 'ite' item is a Mega Stone; if the set runs one, show the mega sprite
   // (the parser only marks is_mega for names literally written "Mega X").
   const item = (p.item || "").toLowerCase();
-  const isMega = Boolean(p.is_mega) || (item !== "" && item.includes("ite"));
+  const isMega = Boolean(p.is_mega) || (item !== "" && item.endsWith("ite"));
   let suffix = "";
   if (isMega) {
     if (item.endsWith(" x")) suffix = "-mx";

@@ -64,7 +64,7 @@ export default function ReportView({ result, onBack, onRestart }: Props) {
             return (
               <div key={s.name} className="rounded-lg bg-slate-900 border border-slate-800 px-3 py-2 text-xs">
                 <div className="font-semibold flex items-center gap-1.5">
-                  <Sprite info={s} size={20} title={s.name} />
+                  <Sprite info={s} size={28} title={`${s.name} · ${s.item}`} />
                   {s.name} <span className="text-slate-500">×{t.teams_used_on}</span>
                 </div>
                 <div className="text-slate-400">{s.item} / {s.ability}</div>
@@ -119,7 +119,13 @@ function TeamCard({ team, index, copied, onCopy }: { team: ProposedTeam; index: 
         <div className="flex items-center gap-4">
           <div className="flex items-center">
             {team.team.pokemon.map((p) => (
-              <Sprite key={p.name} info={p} size={30} title={p.name} className="-ml-1 first:ml-0 rounded-full bg-slate-800 p-0.5 ring-1 ring-slate-700" />
+              <Sprite
+                key={p.name}
+                info={p}
+                size={44}
+                title={p.item ? `${p.name} · ${p.item}` : p.name}
+                className="-ml-1 first:ml-0 rounded-full bg-slate-800 p-0.5 ring-1 ring-slate-700"
+              />
             ))}
           </div>
           <div>

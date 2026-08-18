@@ -5,6 +5,9 @@ import BuildView from "./components/BuildView";
 import ReportView from "./components/ReportView";
 import type { BuildResult, TeamSummary } from "./types";
 
+const SEL_KEY = "pma.selected_teams.v1";
+const PASTE_KEY = "pma.pastes.v1";
+
 export default function App() {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [providers, setProviders] = useState<string[]>([]);
@@ -16,7 +19,22 @@ export default function App() {
     fetchProviders()
       .then((p) => setProviders(p.providers.map((x) => x.id)))
       .catch(() => {});
+    try {
+      const s = localStorage.getItem(SEL_KEY);
+      if (s) setSelected(JSON.parse(s));
+      const p = localStorage.getItem(PASTE_KEY);
+      if (p) setPasted(JSON.parse(p));
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    localStorage.setItem(SEL_KEY, JSON.stringify(selected));
+  }, [selected]);
+
+  useEffect(() => {
+    localStorage.setItem(PASTE_KEY, JSON.stringify(pasted));
+  }, [pasted]);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
@@ -77,6 +95,8 @@ export default function App() {
               setResult(null);
               setSelected([]);
               setPasted([]);
+              localStorage.removeItem(SEL_KEY);
+              localStorage.removeItem(PASTE_KEY);
               setStep(1);
             }}
           />

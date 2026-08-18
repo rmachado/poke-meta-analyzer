@@ -52,6 +52,18 @@ export default function TeamPicker({ selected, pasted, onSelect, onPasteChange, 
     }
   }
 
+  function tooltip(p: TeamSummary["pokemon"][number]) {
+    return p.item ? `${p.name} · ${p.item}` : p.name;
+  }
+
+  function hostOf(url: string) {
+    try {
+      return new URL(url).hostname.replace(/^www\./, "");
+    } catch {
+      return url;
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end gap-3">
@@ -126,20 +138,69 @@ export default function TeamPicker({ selected, pasted, onSelect, onPasteChange, 
                 <div className="text-xs text-slate-400 mt-0.5">
                   {t.record} · {t.pokemon.length} mons
                 </div>
-                <div className="mt-2 flex flex-wrap gap-1">
+                <div className="mt-2 flex gap-1.5">
                   {t.pokemon.slice(0, 6).map((p) => (
-                    <span
+                    <Sprite
                       key={p.name}
-                      className="inline-flex items-center gap-1 rounded bg-slate-800 px-1.5 py-0.5 text-xs"
-                    >
-                      <Sprite info={p} size={16} title={p.name} />
-                      {p.name}
-                    </span>
+                      info={p}
+                      size={40}
+                      title={tooltip(p)}
+                      className="rounded-lg bg-slate-800"
+                    />
                   ))}
                 </div>
               </button>
             );
           })}
+        </div>
+      )}
+
+      {selected.length > 0 && (
+        <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold">
+              Selected teams <span className="text-slate-500">({selected.length})</span>
+            </h2>
+            <button
+              onClick={() => onSelect([])}
+              className="text-xs text-slate-400 hover:text-red-400"
+            >
+              Clear all
+            </button>
+          </div>
+          <div className="space-y-2">
+            {selected.map((t) => (
+              <div
+                key={t.url}
+                className="flex items-center gap-3 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
+              >
+                <div className="flex items-center">
+                  {t.pokemon.slice(0, 6).map((p) => (
+                    <Sprite
+                      key={t.url + p.name}
+                      info={p}
+                      size={30}
+                      title={tooltip(p)}
+                      className="-ml-1 first:ml-0 rounded-full bg-slate-800/80 ring-1 ring-slate-700"
+                    />
+                  ))}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold truncate">{t.name || "Team"}</div>
+                  <div className="text-xs text-slate-400 truncate">
+                    {t.record} · via {hostOf(t.url)}
+                  </div>
+                </div>
+                <button
+                  onClick={() => toggle(t)}
+                  title="Remove"
+                  className="px-1 text-lg leading-none text-slate-500 hover:text-red-400"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
