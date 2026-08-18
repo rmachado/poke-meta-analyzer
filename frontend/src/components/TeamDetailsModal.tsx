@@ -85,7 +85,7 @@ export default function TeamDetailsModal({ team, onClose }: Props) {
                         {p.ability && <span className="text-xs text-slate-500">· {p.ability}</span>}
                       </div>
                       <div className="mt-0.5 text-[11px] text-slate-500">
-                        EVs: {ev} · Nature: {p.nature}
+                        EVs: {ev} · IVs: {iv} · Nature: {p.nature}
                       </div>
                       <div className="mt-2 flex flex-wrap gap-1">
                         {p.moves.map((m) => (

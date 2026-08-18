@@ -23,11 +23,17 @@ async function jsonPost<T>(path: string, body: unknown): Promise<T> {
   return r.json() as Promise<T>;
 }
 
+async function jsonGet<T>(path: string): Promise<T> {
+  const r = await fetch(BASE + path);
+  if (!r.ok) {
+    const text = await r.text();
+    throw new Error(`${path} ${r.status}: ${text.slice(0, 300)}`);
+  }
+  return r.json() as Promise<T>;
+}
+
 export async function fetchProviders() {
-  return jsonPost<{ providers: { id: string; name: string }[]; builders: { id: string; name: string }[] }>(
-    "/providers",
-    {}
-  );
+  return jsonGet<{ providers: { id: string; name: string }[]; builders: { id: string; name: string }[] }>("/providers");
 }
 
 export async function fetchTeamDetails(url: string): Promise<Team> {
