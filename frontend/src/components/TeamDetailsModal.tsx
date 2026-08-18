@@ -77,18 +77,15 @@ export default function TeamDetailsModal({ team, onClose }: Props) {
               return (
                 <div key={p.name + p.item} className="rounded-xl border border-slate-800 bg-slate-950 p-3">
                   <div className="flex items-start gap-3">
-                    <Sprite info={p} size={48} title={p.name} className="rounded-lg bg-slate-800" />
+                    <Sprite info={p} size={64} title={p.name} className="rounded-lg bg-slate-800" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <span className="font-semibold">{p.name}</span>
                         {p.item && <span className="text-xs text-slate-400">@{ p.item}</span>}
                         {p.ability && <span className="text-xs text-slate-500">· {p.ability}</span>}
                       </div>
-                      <div className="mt-0.5 text-xs text-slate-400">
-                        {p.nature} · Lv.{p.level} · {p.types.join("/") || "no type"}
-                      </div>
                       <div className="mt-0.5 text-[11px] text-slate-500">
-                        EVs: {ev} · IVs: {iv}
+                        EVs: {ev} · Nature: {p.nature}
                       </div>
                       <div className="mt-2 flex flex-wrap gap-1">
                         {p.moves.map((m) => (
