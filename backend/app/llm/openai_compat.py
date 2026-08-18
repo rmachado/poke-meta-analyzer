@@ -34,51 +34,76 @@ class OpenAICompatClient(LLMClient):
         messages: list[dict],
         *,
         temperature: float = 0.0,
-        max_tokens: int = 4096,
+        max_tokens: int | None = None,
         json_schema: Optional[dict] = None,
+        attempts: int = 3,
     ) -> dict:
+        s = get_settings()
+        if max_tokens is None:
+            max_tokens = int(s.llm_max_tokens)
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
-        payload: dict = {
-            "model": self.model,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
-            "messages": [{"role": "system", "content": system}] + messages,
-        }
-        if json_schema is not None:
-            # prefer structured output if the endpoint supports it; else ask
-            # the model to emit pure JSON.
-            payload["response_format"] = {"type": "json_object"}
-            payload["json_schema"] = json_schema
+        convo = [{"role": "system", "content": system}] + list(messages)
 
-        try:
-            async with httpx.AsyncClient(verify=False, timeout=120.0) as hc:
-                r = await hc.post(self.chat_endpoint, json=payload, headers=headers)
-                r.raise_for_status()
-                data = r.json()
-        except httpx.HTTPStatusError as e:
-            raise LLMError(f"LLM HTTP {e.response.status_code}: {e.response.text[:400]}") from e
-        except httpx.HTTPError as e:
-            raise LLMError(f"LLM request failed: {e}") from e
+        def _payload() -> dict:
+            payload: dict = {
+                "model": self.model,
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+                "messages": convo,
+            }
+            if json_schema is not None:
+                # prefer structured output if the endpoint supports it; else ask
+                # the model to emit pure JSON.
+                payload["response_format"] = {"type": "json_object"}
+                payload["json_schema"] = json_schema
+            return payload
 
-        try:
-            content = data["choices"][0]["message"]["content"]
-        except (KeyError, IndexError, TypeError) as e:
-            raise LLMError(f"Unexpected LLM response shape: {str(data)[:300]}") from e
-        if not content:
-            raise LLMError("Empty LLM response")
+        last_content = ""
+        for attempt in range(attempts):
+            try:
+                async with httpx.AsyncClient(verify=False, timeout=180.0) as hc:
+                    r = await hc.post(self.chat_endpoint, json=_payload(), headers=headers)
+                    r.raise_for_status()
+                    data = r.json()
+            except httpx.HTTPStatusError as e:
+                raise LLMError(f"LLM HTTP {e.response.status_code}: {e.response.text[:400]}") from e
+            except httpx.HTTPError as e:
+                raise LLMError(f"LLM request failed: {e}") from e
 
-        # strip markdown fences if present
-        content = content.strip()
-        if content.startswith("```"):
-            content = content.strip("`")
-            if content.startswith("json"):
-                content = content[4:]
-        try:
-            return json.loads(content)
-        except json.JSONDecodeError as e:
-            raise LLMError(f"LLM returned invalid JSON: {content[:300]}") from e
+            try:
+                content = data["choices"][0]["message"]["content"]
+            except (KeyError, IndexError, TypeError) as e:
+                raise LLMError(f"Unexpected LLM response shape: {str(data)[:300]}") from e
+            if not content:
+                raise LLMError("Empty LLM response")
+
+            # strip markdown fences if present
+            content = content.strip()
+            if content.startswith("```"):
+                content = content.strip("`")
+                if content.startswith("json"):
+                    content = content[4:]
+            last_content = content
+            try:
+                return json.loads(content)
+            except json.JSONDecodeError as e:
+                if attempt + 1 >= attempts:
+                    raise LLMError(
+                        f"LLM returned invalid JSON after {attempts} attempts: {content[:300]}"
+                    ) from e
+                convo = convo + [
+                    {"role": "assistant", "content": content},
+                    {
+                        "role": "user",
+                        "content": (
+                            "Your previous response was not valid JSON "
+                            f"(truncated or malformed). Re-emit the ENTIRE JSON "
+                            "object again, complete and valid, with no commentary."
+                        ),
+                    },
+                ]
 
 
 def get_llm_client() -> LLMClient:
