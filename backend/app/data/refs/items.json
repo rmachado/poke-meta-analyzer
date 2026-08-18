@@ -1,0 +1,3522 @@
+{
+ "abilityshield": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Ability Shield"
+ },
+ "abomasite": {
+  "item_user": [
+   "Abomasnow"
+  ],
+  "mega_stone": {
+   "Abomasnow": "Abomasnow-Mega"
+  },
+  "name": "Abomasite"
+ },
+ "absolite": {
+  "item_user": [
+   "Absol"
+  ],
+  "mega_stone": {
+   "Absol": "Absol-Mega"
+  },
+  "name": "Absolite"
+ },
+ "absolitez": {
+  "item_user": [
+   "Absol"
+  ],
+  "mega_stone": {
+   "Absol": "Absol-Mega-Z"
+  },
+  "name": "Absolite Z"
+ },
+ "absorbbulb": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Absorb Bulb"
+ },
+ "adamantcrystal": {
+  "item_user": [
+   "Dialga-Origin"
+  ],
+  "mega_stone": {},
+  "name": "Adamant Crystal"
+ },
+ "adamantorb": {
+  "item_user": [
+   "Dialga"
+  ],
+  "mega_stone": {},
+  "name": "Adamant Orb"
+ },
+ "adrenalineorb": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Adrenaline Orb"
+ },
+ "aerodactylite": {
+  "item_user": [
+   "Aerodactyl"
+  ],
+  "mega_stone": {
+   "Aerodactyl": "Aerodactyl-Mega"
+  },
+  "name": "Aerodactylite"
+ },
+ "aggronite": {
+  "item_user": [
+   "Aggron"
+  ],
+  "mega_stone": {
+   "Aggron": "Aggron-Mega"
+  },
+  "name": "Aggronite"
+ },
+ "aguavberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Aguav Berry"
+ },
+ "airballoon": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Air Balloon"
+ },
+ "alakazite": {
+  "item_user": [
+   "Alakazam"
+  ],
+  "mega_stone": {
+   "Alakazam": "Alakazam-Mega"
+  },
+  "name": "Alakazite"
+ },
+ "aloraichiumz": {
+  "item_user": [
+   "Raichu-Alola"
+  ],
+  "mega_stone": {},
+  "name": "Aloraichium Z"
+ },
+ "altarianite": {
+  "item_user": [
+   "Altaria"
+  ],
+  "mega_stone": {
+   "Altaria": "Altaria-Mega"
+  },
+  "name": "Altarianite"
+ },
+ "ampharosite": {
+  "item_user": [
+   "Ampharos"
+  ],
+  "mega_stone": {
+   "Ampharos": "Ampharos-Mega"
+  },
+  "name": "Ampharosite"
+ },
+ "apicotberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Apicot Berry"
+ },
+ "armorfossil": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Armor Fossil"
+ },
+ "aspearberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Aspear Berry"
+ },
+ "assaultvest": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Assault Vest"
+ },
+ "audinite": {
+  "item_user": [
+   "Audino"
+  ],
+  "mega_stone": {
+   "Audino": "Audino-Mega"
+  },
+  "name": "Audinite"
+ },
+ "auspiciousarmor": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Auspicious Armor"
+ },
+ "babiriberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Babiri Berry"
+ },
+ "banettite": {
+  "item_user": [
+   "Banette"
+  ],
+  "mega_stone": {
+   "Banette": "Banette-Mega"
+  },
+  "name": "Banettite"
+ },
+ "barbaracite": {
+  "item_user": [
+   "Barbaracle"
+  ],
+  "mega_stone": {
+   "Barbaracle": "Barbaracle-Mega"
+  },
+  "name": "Barbaracite"
+ },
+ "baxcalibrite": {
+  "item_user": [
+   "Baxcalibur"
+  ],
+  "mega_stone": {
+   "Baxcalibur": "Baxcalibur-Mega"
+  },
+  "name": "Baxcalibrite"
+ },
+ "beastball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Beast Ball"
+ },
+ "beedrillite": {
+  "item_user": [
+   "Beedrill"
+  ],
+  "mega_stone": {
+   "Beedrill": "Beedrill-Mega"
+  },
+  "name": "Beedrillite"
+ },
+ "belueberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Belue Berry"
+ },
+ "berry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Berry"
+ },
+ "berryjuice": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Berry Juice"
+ },
+ "berrysweet": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Berry Sweet"
+ },
+ "berserkgene": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Berserk Gene"
+ },
+ "bignugget": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Big Nugget"
+ },
+ "bigroot": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Big Root"
+ },
+ "bindingband": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Binding Band"
+ },
+ "bitterberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Bitter Berry"
+ },
+ "blackbelt": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Black Belt"
+ },
+ "blackglasses": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Black Glasses"
+ },
+ "blacksludge": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Black Sludge"
+ },
+ "blastoisinite": {
+  "item_user": [
+   "Blastoise"
+  ],
+  "mega_stone": {
+   "Blastoise": "Blastoise-Mega"
+  },
+  "name": "Blastoisinite"
+ },
+ "blazikenite": {
+  "item_user": [
+   "Blaziken"
+  ],
+  "mega_stone": {
+   "Blaziken": "Blaziken-Mega"
+  },
+  "name": "Blazikenite"
+ },
+ "blueorb": {
+  "item_user": [
+   "Kyogre"
+  ],
+  "mega_stone": {},
+  "name": "Blue Orb"
+ },
+ "blukberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Bluk Berry"
+ },
+ "blunderpolicy": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Blunder Policy"
+ },
+ "boosterenergy": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Booster Energy"
+ },
+ "bottlecap": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Bottle Cap"
+ },
+ "brightpowder": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Bright Powder"
+ },
+ "buggem": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Bug Gem"
+ },
+ "buginiumz": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Buginium Z"
+ },
+ "bugmemory": {
+  "item_user": [
+   "Silvally-Bug"
+  ],
+  "mega_stone": {},
+  "name": "Bug Memory"
+ },
+ "burndrive": {
+  "item_user": [
+   "Genesect-Burn"
+  ],
+  "mega_stone": {},
+  "name": "Burn Drive"
+ },
+ "burntberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Burnt Berry"
+ },
+ "cameruptite": {
+  "item_user": [
+   "Camerupt"
+  ],
+  "mega_stone": {
+   "Camerupt": "Camerupt-Mega"
+  },
+  "name": "Cameruptite"
+ },
+ "cellbattery": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Cell Battery"
+ },
+ "chandelurite": {
+  "item_user": [
+   "Chandelure"
+  ],
+  "mega_stone": {
+   "Chandelure": "Chandelure-Mega"
+  },
+  "name": "Chandelurite"
+ },
+ "charcoal": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Charcoal"
+ },
+ "charizardite": {
+  "item_user": [
+   "Charizard"
+  ],
+  "mega_stone": {
+   "Charizard": "Charizard-Mega"
+  },
+  "name": "Charizardite"
+ },
+ "charizarditex": {
+  "item_user": [
+   "Charizard"
+  ],
+  "mega_stone": {
+   "Charizard": "Charizard-Mega-X"
+  },
+  "name": "Charizardite X"
+ },
+ "charizarditey": {
+  "item_user": [
+   "Charizard"
+  ],
+  "mega_stone": {
+   "Charizard": "Charizard-Mega-Y"
+  },
+  "name": "Charizardite Y"
+ },
+ "chartiberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Charti Berry"
+ },
+ "cheriberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Cheri Berry"
+ },
+ "cherishball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Cherish Ball"
+ },
+ "chesnaughtite": {
+  "item_user": [
+   "Chesnaught"
+  ],
+  "mega_stone": {
+   "Chesnaught": "Chesnaught-Mega"
+  },
+  "name": "Chesnaughtite"
+ },
+ "chestoberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Chesto Berry"
+ },
+ "chilanberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Chilan Berry"
+ },
+ "chilldrive": {
+  "item_user": [
+   "Genesect-Chill"
+  ],
+  "mega_stone": {},
+  "name": "Chill Drive"
+ },
+ "chimechite": {
+  "item_user": [
+   "Chimecho"
+  ],
+  "mega_stone": {
+   "Chimecho": "Chimecho-Mega"
+  },
+  "name": "Chimechite"
+ },
+ "chippedpot": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Chipped Pot"
+ },
+ "choiceband": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Choice Band"
+ },
+ "choicescarf": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Choice Scarf"
+ },
+ "choicespecs": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Choice Specs"
+ },
+ "chopleberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Chople Berry"
+ },
+ "clawfossil": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Claw Fossil"
+ },
+ "clearamulet": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Clear Amulet"
+ },
+ "clefablite": {
+  "item_user": [
+   "Clefable"
+  ],
+  "mega_stone": {
+   "Clefable": "Clefable-Mega"
+  },
+  "name": "Clefablite"
+ },
+ "cloversweet": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Clover Sweet"
+ },
+ "cobaberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Coba Berry"
+ },
+ "colburberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Colbur Berry"
+ },
+ "cornerstonemask": {
+  "item_user": [
+   "Ogerpon-Cornerstone"
+  ],
+  "mega_stone": {},
+  "name": "Cornerstone Mask"
+ },
+ "cornnberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Cornn Berry"
+ },
+ "coverfossil": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Cover Fossil"
+ },
+ "covertcloak": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Covert Cloak"
+ },
+ "crabominite": {
+  "item_user": [
+   "Crabominable"
+  ],
+  "mega_stone": {
+   "Crabominable": "Crabominable-Mega"
+  },
+  "name": "Crabominite"
+ },
+ "crackedpot": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Cracked Pot"
+ },
+ "crucibellite": {
+  "item_user": [
+   "Crucibelle"
+  ],
+  "mega_stone": {
+   "Crucibelle": "Crucibelle-Mega"
+  },
+  "name": "Crucibellite"
+ },
+ "custapberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Custap Berry"
+ },
+ "damprock": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Damp Rock"
+ },
+ "darkgem": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Dark Gem"
+ },
+ "darkiniumz": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Darkinium Z"
+ },
+ "darkmemory": {
+  "item_user": [
+   "Silvally-Dark"
+  ],
+  "mega_stone": {},
+  "name": "Dark Memory"
+ },
+ "darkranite": {
+  "item_user": [
+   "Darkrai"
+  ],
+  "mega_stone": {
+   "Darkrai": "Darkrai-Mega"
+  },
+  "name": "Darkranite"
+ },
+ "dawnstone": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Dawn Stone"
+ },
+ "decidiumz": {
+  "item_user": [
+   "Decidueye"
+  ],
+  "mega_stone": {},
+  "name": "Decidium Z"
+ },
+ "deepseascale": {
+  "item_user": [
+   "Clamperl"
+  ],
+  "mega_stone": {},
+  "name": "Deep Sea Scale"
+ },
+ "deepseatooth": {
+  "item_user": [
+   "Clamperl"
+  ],
+  "mega_stone": {},
+  "name": "Deep Sea Tooth"
+ },
+ "delphoxite": {
+  "item_user": [
+   "Delphox"
+  ],
+  "mega_stone": {
+   "Delphox": "Delphox-Mega"
+  },
+  "name": "Delphoxite"
+ },
+ "destinyknot": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Destiny Knot"
+ },
+ "diancite": {
+  "item_user": [
+   "Diancie"
+  ],
+  "mega_stone": {
+   "Diancie": "Diancie-Mega"
+  },
+  "name": "Diancite"
+ },
+ "diveball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Dive Ball"
+ },
+ "domefossil": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Dome Fossil"
+ },
+ "dousedrive": {
+  "item_user": [
+   "Genesect-Douse"
+  ],
+  "mega_stone": {},
+  "name": "Douse Drive"
+ },
+ "dracoplate": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Draco Plate"
+ },
+ "dragalgite": {
+  "item_user": [
+   "Dragalge"
+  ],
+  "mega_stone": {
+   "Dragalge": "Dragalge-Mega"
+  },
+  "name": "Dragalgite"
+ },
+ "dragonfang": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Dragon Fang"
+ },
+ "dragongem": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Dragon Gem"
+ },
+ "dragoninite": {
+  "item_user": [
+   "Dragonite"
+  ],
+  "mega_stone": {
+   "Dragonite": "Dragonite-Mega"
+  },
+  "name": "Dragoninite"
+ },
+ "dragoniteite": {
+  "item_user": [
+   "Dragonite"
+  ],
+  "mega_stone": {
+   "Dragonite": "Dragonite-Mega"
+  },
+  "name": "Dragoniteite"
+ },
+ "dragoniumz": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Dragonium Z"
+ },
+ "dragonmemory": {
+  "item_user": [
+   "Silvally-Dragon"
+  ],
+  "mega_stone": {},
+  "name": "Dragon Memory"
+ },
+ "dragonscale": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Dragon Scale"
+ },
+ "drampanite": {
+  "item_user": [
+   "Drampa"
+  ],
+  "mega_stone": {
+   "Drampa": "Drampa-Mega"
+  },
+  "name": "Drampanite"
+ },
+ "dreadplate": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Dread Plate"
+ },
+ "dreamball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Dream Ball"
+ },
+ "dubiousdisc": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Dubious Disc"
+ },
+ "durinberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Durin Berry"
+ },
+ "duskball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Dusk Ball"
+ },
+ "duskstone": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Dusk Stone"
+ },
+ "earthplate": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Earth Plate"
+ },
+ "eelektrossite": {
+  "item_user": [
+   "Eelektross"
+  ],
+  "mega_stone": {
+   "Eelektross": "Eelektross-Mega"
+  },
+  "name": "Eelektrossite"
+ },
+ "eeviumz": {
+  "item_user": [
+   "Eevee"
+  ],
+  "mega_stone": {},
+  "name": "Eevium Z"
+ },
+ "ejectbutton": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Eject Button"
+ },
+ "ejectpack": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Eject Pack"
+ },
+ "electirizer": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Electirizer"
+ },
+ "electricgem": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Electric Gem"
+ },
+ "electricmemory": {
+  "item_user": [
+   "Silvally-Electric"
+  ],
+  "mega_stone": {},
+  "name": "Electric Memory"
+ },
+ "electricseed": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Electric Seed"
+ },
+ "electriumz": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Electrium Z"
+ },
+ "emboarite": {
+  "item_user": [
+   "Emboar"
+  ],
+  "mega_stone": {
+   "Emboar": "Emboar-Mega"
+  },
+  "name": "Emboarite"
+ },
+ "enigmaberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Enigma Berry"
+ },
+ "eviolite": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Eviolite"
+ },
+ "excadrillite": {
+  "item_user": [
+   "Excadrill"
+  ],
+  "mega_stone": {
+   "Excadrill": "Excadrill-Mega"
+  },
+  "name": "Excadrillite"
+ },
+ "excadrite": {
+  "item_user": [
+   "Excadrill"
+  ],
+  "mega_stone": {
+   "Excadrill": "Excadrill-Mega"
+  },
+  "name": "Excadrite"
+ },
+ "expertbelt": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Expert Belt"
+ },
+ "fairiumz": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Fairium Z"
+ },
+ "fairyfeather": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Fairy Feather"
+ },
+ "fairygem": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Fairy Gem"
+ },
+ "fairymemory": {
+  "item_user": [
+   "Silvally-Fairy"
+  ],
+  "mega_stone": {},
+  "name": "Fairy Memory"
+ },
+ "falinksite": {
+  "item_user": [
+   "Falinks"
+  ],
+  "mega_stone": {
+   "Falinks": "Falinks-Mega"
+  },
+  "name": "Falinksite"
+ },
+ "fastball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Fast Ball"
+ },
+ "feraligatrite": {
+  "item_user": [
+   "Feraligatr"
+  ],
+  "mega_stone": {
+   "Feraligatr": "Feraligatr-Mega"
+  },
+  "name": "Feraligatrite"
+ },
+ "feraligite": {
+  "item_user": [
+   "Feraligatr"
+  ],
+  "mega_stone": {
+   "Feraligatr": "Feraligatr-Mega"
+  },
+  "name": "Feraligite"
+ },
+ "fightinggem": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Fighting Gem"
+ },
+ "fightingmemory": {
+  "item_user": [
+   "Silvally-Fighting"
+  ],
+  "mega_stone": {},
+  "name": "Fighting Memory"
+ },
+ "fightiniumz": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Fightinium Z"
+ },
+ "figyberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Figy Berry"
+ },
+ "firegem": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Fire Gem"
+ },
+ "firememory": {
+  "item_user": [
+   "Silvally-Fire"
+  ],
+  "mega_stone": {},
+  "name": "Fire Memory"
+ },
+ "firestone": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Fire Stone"
+ },
+ "firiumz": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Firium Z"
+ },
+ "fistplate": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Fist Plate"
+ },
+ "flameorb": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Flame Orb"
+ },
+ "flameplate": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Flame Plate"
+ },
+ "floatstone": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Float Stone"
+ },
+ "floettite": {
+  "item_user": [
+   "Floette"
+  ],
+  "mega_stone": {
+   "Floette": "Floette-Mega"
+  },
+  "name": "Floettite"
+ },
+ "flowersweet": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Flower Sweet"
+ },
+ "flyinggem": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Flying Gem"
+ },
+ "flyingmemory": {
+  "item_user": [
+   "Silvally-Flying"
+  ],
+  "mega_stone": {},
+  "name": "Flying Memory"
+ },
+ "flyiniumz": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Flyinium Z"
+ },
+ "focusband": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Focus Band"
+ },
+ "focussash": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Focus Sash"
+ },
+ "fossilizedbird": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Fossilized Bird"
+ },
+ "fossilizeddino": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Fossilized Dino"
+ },
+ "fossilizeddrake": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Fossilized Drake"
+ },
+ "fossilizedfish": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Fossilized Fish"
+ },
+ "friendball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Friend Ball"
+ },
+ "froslassite": {
+  "item_user": [
+   "Froslass"
+  ],
+  "mega_stone": {
+   "Froslass": "Froslass-Mega"
+  },
+  "name": "Froslassite"
+ },
+ "fullincense": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Full Incense"
+ },
+ "galaricacuff": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Galarica Cuff"
+ },
+ "galaricawreath": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Galarica Wreath"
+ },
+ "galladite": {
+  "item_user": [
+   "Gallade"
+  ],
+  "mega_stone": {
+   "Gallade": "Gallade-Mega"
+  },
+  "name": "Galladite"
+ },
+ "ganlonberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Ganlon Berry"
+ },
+ "garchompite": {
+  "item_user": [
+   "Garchomp"
+  ],
+  "mega_stone": {
+   "Garchomp": "Garchomp-Mega"
+  },
+  "name": "Garchompite"
+ },
+ "garchompitez": {
+  "item_user": [
+   "Garchomp"
+  ],
+  "mega_stone": {
+   "Garchomp": "Garchomp-Mega-Z"
+  },
+  "name": "Garchompite Z"
+ },
+ "gardevoirite": {
+  "item_user": [
+   "Gardevoir"
+  ],
+  "mega_stone": {
+   "Gardevoir": "Gardevoir-Mega"
+  },
+  "name": "Gardevoirite"
+ },
+ "gengarite": {
+  "item_user": [
+   "Gengar"
+  ],
+  "mega_stone": {
+   "Gengar": "Gengar-Mega"
+  },
+  "name": "Gengarite"
+ },
+ "ghostgem": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Ghost Gem"
+ },
+ "ghostiumz": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Ghostium Z"
+ },
+ "ghostmemory": {
+  "item_user": [
+   "Silvally-Ghost"
+  ],
+  "mega_stone": {},
+  "name": "Ghost Memory"
+ },
+ "glalitite": {
+  "item_user": [
+   "Glalie"
+  ],
+  "mega_stone": {
+   "Glalie": "Glalie-Mega"
+  },
+  "name": "Glalitite"
+ },
+ "glimmoraite": {
+  "item_user": [
+   "Glimmora"
+  ],
+  "mega_stone": {
+   "Glimmora": "Glimmora-Mega"
+  },
+  "name": "Glimmoraite"
+ },
+ "glimmoranite": {
+  "item_user": [
+   "Glimmora"
+  ],
+  "mega_stone": {
+   "Glimmora": "Glimmora-Mega"
+  },
+  "name": "Glimmoranite"
+ },
+ "goldberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Gold Berry"
+ },
+ "goldbottlecap": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Gold Bottle Cap"
+ },
+ "golisopite": {
+  "item_user": [
+   "Golisopod"
+  ],
+  "mega_stone": {
+   "Golisopod": "Golisopod-Mega"
+  },
+  "name": "Golisopite"
+ },
+ "golurkite": {
+  "item_user": [
+   "Golurk"
+  ],
+  "mega_stone": {
+   "Golurk": "Golurk-Mega"
+  },
+  "name": "Golurkite"
+ },
+ "grassgem": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Grass Gem"
+ },
+ "grassiumz": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Grassium Z"
+ },
+ "grassmemory": {
+  "item_user": [
+   "Silvally-Grass"
+  ],
+  "mega_stone": {},
+  "name": "Grass Memory"
+ },
+ "grassyseed": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Grassy Seed"
+ },
+ "greatball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Great Ball"
+ },
+ "greninjite": {
+  "item_user": [
+   "Greninja"
+  ],
+  "mega_stone": {
+   "Greninja": "Greninja-Mega"
+  },
+  "name": "Greninjite"
+ },
+ "grepaberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Grepa Berry"
+ },
+ "gripclaw": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Grip Claw"
+ },
+ "griseouscore": {
+  "item_user": [
+   "Giratina-Origin"
+  ],
+  "mega_stone": {},
+  "name": "Griseous Core"
+ },
+ "griseousorb": {
+  "item_user": [
+   "Giratina"
+  ],
+  "mega_stone": {},
+  "name": "Griseous Orb"
+ },
+ "groundgem": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Ground Gem"
+ },
+ "groundiumz": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Groundium Z"
+ },
+ "groundmemory": {
+  "item_user": [
+   "Silvally-Ground"
+  ],
+  "mega_stone": {},
+  "name": "Ground Memory"
+ },
+ "gyaradosite": {
+  "item_user": [
+   "Gyarados"
+  ],
+  "mega_stone": {
+   "Gyarados": "Gyarados-Mega"
+  },
+  "name": "Gyaradosite"
+ },
+ "habanberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Haban Berry"
+ },
+ "hardstone": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Hard Stone"
+ },
+ "hawluchanite": {
+  "item_user": [
+   "Hawlucha"
+  ],
+  "mega_stone": {
+   "Hawlucha": "Hawlucha-Mega"
+  },
+  "name": "Hawluchanite"
+ },
+ "healball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Heal Ball"
+ },
+ "hearthflamemask": {
+  "item_user": [
+   "Ogerpon-Hearthflame"
+  ],
+  "mega_stone": {},
+  "name": "Hearthflame Mask"
+ },
+ "heatranite": {
+  "item_user": [
+   "Heatran"
+  ],
+  "mega_stone": {
+   "Heatran": "Heatran-Mega"
+  },
+  "name": "Heatranite"
+ },
+ "heatrock": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Heat Rock"
+ },
+ "heavyball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Heavy Ball"
+ },
+ "heavydutyboots": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Heavy-Duty Boots"
+ },
+ "helixfossil": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Helix Fossil"
+ },
+ "heracronite": {
+  "item_user": [
+   "Heracross"
+  ],
+  "mega_stone": {
+   "Heracross": "Heracross-Mega"
+  },
+  "name": "Heracronite"
+ },
+ "hondewberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Hondew Berry"
+ },
+ "houndoominite": {
+  "item_user": [
+   "Houndoom"
+  ],
+  "mega_stone": {
+   "Houndoom": "Houndoom-Mega"
+  },
+  "name": "Houndoominite"
+ },
+ "iapapaberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Iapapa Berry"
+ },
+ "iceberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Ice Berry"
+ },
+ "icegem": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Ice Gem"
+ },
+ "icememory": {
+  "item_user": [
+   "Silvally-Ice"
+  ],
+  "mega_stone": {},
+  "name": "Ice Memory"
+ },
+ "icestone": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Ice Stone"
+ },
+ "icicleplate": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Icicle Plate"
+ },
+ "iciumz": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Icium Z"
+ },
+ "icyrock": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Icy Rock"
+ },
+ "inciniumz": {
+  "item_user": [
+   "Incineroar"
+  ],
+  "mega_stone": {},
+  "name": "Incinium Z"
+ },
+ "insectplate": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Insect Plate"
+ },
+ "ironball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Iron Ball"
+ },
+ "ironplate": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Iron Plate"
+ },
+ "jabocaberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Jaboca Berry"
+ },
+ "jawfossil": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Jaw Fossil"
+ },
+ "kangaskhanite": {
+  "item_user": [
+   "Kangaskhan"
+  ],
+  "mega_stone": {
+   "Kangaskhan": "Kangaskhan-Mega"
+  },
+  "name": "Kangaskhanite"
+ },
+ "kasibberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Kasib Berry"
+ },
+ "kebiaberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Kebia Berry"
+ },
+ "keeberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Kee Berry"
+ },
+ "kelpsyberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Kelpsy Berry"
+ },
+ "kingsrock": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "King's Rock"
+ },
+ "kommoniumz": {
+  "item_user": [
+   "Kommo-o",
+   "Kommo-o-Totem"
+  ],
+  "mega_stone": {},
+  "name": "Kommonium Z"
+ },
+ "laggingtail": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Lagging Tail"
+ },
+ "lansatberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Lansat Berry"
+ },
+ "latiasite": {
+  "item_user": [
+   "Latias"
+  ],
+  "mega_stone": {
+   "Latias": "Latias-Mega"
+  },
+  "name": "Latiasite"
+ },
+ "latiosite": {
+  "item_user": [
+   "Latios"
+  ],
+  "mega_stone": {
+   "Latios": "Latios-Mega"
+  },
+  "name": "Latiosite"
+ },
+ "laxincense": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Lax Incense"
+ },
+ "leafstone": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Leaf Stone"
+ },
+ "leek": {
+  "item_user": [
+   "Farfetch\u2019d",
+   "Farfetch\u2019d-Galar",
+   "Sirfetch\u2019d"
+  ],
+  "mega_stone": {},
+  "name": "Leek"
+ },
+ "leftovers": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Leftovers"
+ },
+ "leppaberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Leppa Berry"
+ },
+ "levelball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Level Ball"
+ },
+ "liechiberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Liechi Berry"
+ },
+ "lifeorb": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Life Orb"
+ },
+ "lightball": {
+  "item_user": [
+   "Pikachu",
+   "Pikachu-Cosplay",
+   "Pikachu-Rock-Star",
+   "Pikachu-Belle",
+   "Pikachu-Pop-Star",
+   "Pikachu-PhD",
+   "Pikachu-Libre",
+   "Pikachu-Original",
+   "Pikachu-Hoenn",
+   "Pikachu-Sinnoh",
+   "Pikachu-Unova",
+   "Pikachu-Kalos",
+   "Pikachu-Alola",
+   "Pikachu-Partner",
+   "Pikachu-Starter",
+   "Pikachu-World"
+  ],
+  "mega_stone": {},
+  "name": "Light Ball"
+ },
+ "lightclay": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Light Clay"
+ },
+ "loadeddice": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Loaded Dice"
+ },
+ "lopunnite": {
+  "item_user": [
+   "Lopunny"
+  ],
+  "mega_stone": {
+   "Lopunny": "Lopunny-Mega"
+  },
+  "name": "Lopunnite"
+ },
+ "loveball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Love Ball"
+ },
+ "lovesweet": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Love Sweet"
+ },
+ "lucarionite": {
+  "item_user": [
+   "Lucario"
+  ],
+  "mega_stone": {
+   "Lucario": "Lucario-Mega"
+  },
+  "name": "Lucarionite"
+ },
+ "lucarionitez": {
+  "item_user": [
+   "Lucario"
+  ],
+  "mega_stone": {
+   "Lucario": "Lucario-Mega-Z"
+  },
+  "name": "Lucarionite Z"
+ },
+ "luckypunch": {
+  "item_user": [
+   "Chansey"
+  ],
+  "mega_stone": {},
+  "name": "Lucky Punch"
+ },
+ "lumberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Lum Berry"
+ },
+ "luminousmoss": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Luminous Moss"
+ },
+ "lunaliumz": {
+  "item_user": [
+   "Lunala",
+   "Necrozma-Dawn-Wings"
+  ],
+  "mega_stone": {},
+  "name": "Lunalium Z"
+ },
+ "lureball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Lure Ball"
+ },
+ "lustrousglobe": {
+  "item_user": [
+   "Palkia-Origin"
+  ],
+  "mega_stone": {},
+  "name": "Lustrous Globe"
+ },
+ "lustrousorb": {
+  "item_user": [
+   "Palkia"
+  ],
+  "mega_stone": {},
+  "name": "Lustrous Orb"
+ },
+ "luxuryball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Luxury Ball"
+ },
+ "lycaniumz": {
+  "item_user": [
+   "Lycanroc",
+   "Lycanroc-Midnight",
+   "Lycanroc-Dusk"
+  ],
+  "mega_stone": {},
+  "name": "Lycanium Z"
+ },
+ "machobrace": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Macho Brace"
+ },
+ "magearnite": {
+  "item_user": [
+   "Magearna",
+   "Magearna-Original"
+  ],
+  "mega_stone": {
+   "Magearna": "Magearna-Mega",
+   "Magearna-Original": "Magearna-Original-Mega"
+  },
+  "name": "Magearnite"
+ },
+ "magmarizer": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Magmarizer"
+ },
+ "magnet": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Magnet"
+ },
+ "magoberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Mago Berry"
+ },
+ "magostberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Magost Berry"
+ },
+ "mail": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Mail"
+ },
+ "malamarite": {
+  "item_user": [
+   "Malamar"
+  ],
+  "mega_stone": {
+   "Malamar": "Malamar-Mega"
+  },
+  "name": "Malamarite"
+ },
+ "maliciousarmor": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Malicious Armor"
+ },
+ "manectite": {
+  "item_user": [
+   "Manectric"
+  ],
+  "mega_stone": {
+   "Manectric": "Manectric-Mega"
+  },
+  "name": "Manectite"
+ },
+ "marangaberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Maranga Berry"
+ },
+ "marshadiumz": {
+  "item_user": [
+   "Marshadow"
+  ],
+  "mega_stone": {},
+  "name": "Marshadium Z"
+ },
+ "masterball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Master Ball"
+ },
+ "masterpieceteacup": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Masterpiece Teacup"
+ },
+ "mawilite": {
+  "item_user": [
+   "Mawile"
+  ],
+  "mega_stone": {
+   "Mawile": "Mawile-Mega"
+  },
+  "name": "Mawilite"
+ },
+ "meadowplate": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Meadow Plate"
+ },
+ "medichamite": {
+  "item_user": [
+   "Medicham"
+  ],
+  "mega_stone": {
+   "Medicham": "Medicham-Mega"
+  },
+  "name": "Medichamite"
+ },
+ "meganiumite": {
+  "item_user": [
+   "Meganium"
+  ],
+  "mega_stone": {
+   "Meganium": "Meganium-Mega"
+  },
+  "name": "Meganiumite"
+ },
+ "mentalherb": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Mental Herb"
+ },
+ "meowsticite": {
+  "item_user": [
+   "Meowstic",
+   "Meowstic-F"
+  ],
+  "mega_stone": {
+   "Meowstic": "Meowstic-M-Mega",
+   "Meowstic-F": "Meowstic-F-Mega"
+  },
+  "name": "Meowsticite"
+ },
+ "metagrossite": {
+  "item_user": [
+   "Metagross"
+  ],
+  "mega_stone": {
+   "Metagross": "Metagross-Mega"
+  },
+  "name": "Metagrossite"
+ },
+ "metalalloy": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Metal Alloy"
+ },
+ "metalcoat": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Metal Coat"
+ },
+ "metalpowder": {
+  "item_user": [
+   "Ditto"
+  ],
+  "mega_stone": {},
+  "name": "Metal Powder"
+ },
+ "metronome": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Metronome"
+ },
+ "mewniumz": {
+  "item_user": [
+   "Mew"
+  ],
+  "mega_stone": {},
+  "name": "Mewnium Z"
+ },
+ "mewtwonitex": {
+  "item_user": [
+   "Mewtwo"
+  ],
+  "mega_stone": {
+   "Mewtwo": "Mewtwo-Mega-X"
+  },
+  "name": "Mewtwonite X"
+ },
+ "mewtwonitey": {
+  "item_user": [
+   "Mewtwo"
+  ],
+  "mega_stone": {
+   "Mewtwo": "Mewtwo-Mega-Y"
+  },
+  "name": "Mewtwonite Y"
+ },
+ "micleberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Micle Berry"
+ },
+ "mimikiumz": {
+  "item_user": [
+   "Mimikyu",
+   "Mimikyu-Busted",
+   "Mimikyu-Totem",
+   "Mimikyu-Busted-Totem"
+  ],
+  "mega_stone": {},
+  "name": "Mimikium Z"
+ },
+ "mindplate": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Mind Plate"
+ },
+ "mintberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Mint Berry"
+ },
+ "miracleberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Miracle Berry"
+ },
+ "miracleseed": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Miracle Seed"
+ },
+ "mirrorherb": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Mirror Herb"
+ },
+ "mistyseed": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Misty Seed"
+ },
+ "moonball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Moon Ball"
+ },
+ "moonstone": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Moon Stone"
+ },
+ "muscleband": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Muscle Band"
+ },
+ "mysteryberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Mystery Berry"
+ },
+ "mysticwater": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Mystic Water"
+ },
+ "nanabberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Nanab Berry"
+ },
+ "nestball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Nest Ball"
+ },
+ "netball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Net Ball"
+ },
+ "nevermeltice": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Never-Melt Ice"
+ },
+ "nomelberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Nomel Berry"
+ },
+ "normalgem": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Normal Gem"
+ },
+ "normaliumz": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Normalium Z"
+ },
+ "occaberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Occa Berry"
+ },
+ "oddincense": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Odd Incense"
+ },
+ "oldamber": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Old Amber"
+ },
+ "oranberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Oran Berry"
+ },
+ "ovalstone": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Oval Stone"
+ },
+ "pamtreberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Pamtre Berry"
+ },
+ "parkball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Park Ball"
+ },
+ "passhoberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Passho Berry"
+ },
+ "payapaberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Payapa Berry"
+ },
+ "pechaberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Pecha Berry"
+ },
+ "persimberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Persim Berry"
+ },
+ "petayaberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Petaya Berry"
+ },
+ "pidgeotite": {
+  "item_user": [
+   "Pidgeot"
+  ],
+  "mega_stone": {
+   "Pidgeot": "Pidgeot-Mega"
+  },
+  "name": "Pidgeotite"
+ },
+ "pikaniumz": {
+  "item_user": [
+   "Pikachu"
+  ],
+  "mega_stone": {},
+  "name": "Pikanium Z"
+ },
+ "pikashuniumz": {
+  "item_user": [
+   "Pikachu-Original",
+   "Pikachu-Hoenn",
+   "Pikachu-Sinnoh",
+   "Pikachu-Unova",
+   "Pikachu-Kalos",
+   "Pikachu-Alola",
+   "Pikachu-Partner"
+  ],
+  "mega_stone": {},
+  "name": "Pikashunium Z"
+ },
+ "pinapberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Pinap Berry"
+ },
+ "pinkbow": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Pink Bow"
+ },
+ "pinsirite": {
+  "item_user": [
+   "Pinsir"
+  ],
+  "mega_stone": {
+   "Pinsir": "Pinsir-Mega"
+  },
+  "name": "Pinsirite"
+ },
+ "pixieplate": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Pixie Plate"
+ },
+ "plumefossil": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Plume Fossil"
+ },
+ "poisonbarb": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Poison Barb"
+ },
+ "poisongem": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Poison Gem"
+ },
+ "poisoniumz": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Poisonium Z"
+ },
+ "poisonmemory": {
+  "item_user": [
+   "Silvally-Poison"
+  ],
+  "mega_stone": {},
+  "name": "Poison Memory"
+ },
+ "pokeball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Poke Ball"
+ },
+ "polkadotbow": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Polkadot Bow"
+ },
+ "pomegberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Pomeg Berry"
+ },
+ "poweranklet": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Power Anklet"
+ },
+ "powerband": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Power Band"
+ },
+ "powerbelt": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Power Belt"
+ },
+ "powerbracer": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Power Bracer"
+ },
+ "powerherb": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Power Herb"
+ },
+ "powerlens": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Power Lens"
+ },
+ "powerweight": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Power Weight"
+ },
+ "premierball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Premier Ball"
+ },
+ "prettyfeather": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Pretty Feather"
+ },
+ "primariumz": {
+  "item_user": [
+   "Primarina"
+  ],
+  "mega_stone": {},
+  "name": "Primarium Z"
+ },
+ "prismscale": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Prism Scale"
+ },
+ "protectivepads": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Protective Pads"
+ },
+ "protector": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Protector"
+ },
+ "przcureberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "PRZ Cure Berry"
+ },
+ "psncureberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "PSN Cure Berry"
+ },
+ "psychicgem": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Psychic Gem"
+ },
+ "psychicmemory": {
+  "item_user": [
+   "Silvally-Psychic"
+  ],
+  "mega_stone": {},
+  "name": "Psychic Memory"
+ },
+ "psychicseed": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Psychic Seed"
+ },
+ "psychiumz": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Psychium Z"
+ },
+ "punchingglove": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Punching Glove"
+ },
+ "pyroarite": {
+  "item_user": [
+   "Pyroar"
+  ],
+  "mega_stone": {
+   "Pyroar": "Pyroar-Mega"
+  },
+  "name": "Pyroarite"
+ },
+ "qualotberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Qualot Berry"
+ },
+ "quickball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Quick Ball"
+ },
+ "quickclaw": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Quick Claw"
+ },
+ "quickpowder": {
+  "item_user": [
+   "Ditto"
+  ],
+  "mega_stone": {},
+  "name": "Quick Powder"
+ },
+ "rabutaberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Rabuta Berry"
+ },
+ "raichunite": {
+  "item_user": [
+   "Raichu"
+  ],
+  "mega_stone": {
+   "Raichu": "Raichu-Mega"
+  },
+  "name": "Raichunite"
+ },
+ "raichunitex": {
+  "item_user": [
+   "Raichu"
+  ],
+  "mega_stone": {
+   "Raichu": "Raichu-Mega-X"
+  },
+  "name": "Raichunite X"
+ },
+ "raichunitey": {
+  "item_user": [
+   "Raichu"
+  ],
+  "mega_stone": {
+   "Raichu": "Raichu-Mega-Y"
+  },
+  "name": "Raichunite Y"
+ },
+ "rarebone": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Rare Bone"
+ },
+ "rawstberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Rawst Berry"
+ },
+ "razorclaw": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Razor Claw"
+ },
+ "razorfang": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Razor Fang"
+ },
+ "razzberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Razz Berry"
+ },
+ "reapercloth": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Reaper Cloth"
+ },
+ "redcard": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Red Card"
+ },
+ "redorb": {
+  "item_user": [
+   "Groudon"
+  ],
+  "mega_stone": {},
+  "name": "Red Orb"
+ },
+ "repeatball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Repeat Ball"
+ },
+ "ribbonsweet": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Ribbon Sweet"
+ },
+ "rindoberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Rindo Berry"
+ },
+ "ringtarget": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Ring Target"
+ },
+ "rockgem": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Rock Gem"
+ },
+ "rockincense": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Rock Incense"
+ },
+ "rockiumz": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Rockium Z"
+ },
+ "rockmemory": {
+  "item_user": [
+   "Silvally-Rock"
+  ],
+  "mega_stone": {},
+  "name": "Rock Memory"
+ },
+ "rockyhelmet": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Rocky Helmet"
+ },
+ "roomservice": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Room Service"
+ },
+ "rootfossil": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Root Fossil"
+ },
+ "roseincense": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Rose Incense"
+ },
+ "roseliberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Roseli Berry"
+ },
+ "rowapberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Rowap Berry"
+ },
+ "rustedshield": {
+  "item_user": [
+   "Zamazenta-Crowned"
+  ],
+  "mega_stone": {},
+  "name": "Rusted Shield"
+ },
+ "rustedsword": {
+  "item_user": [
+   "Zacian-Crowned"
+  ],
+  "mega_stone": {},
+  "name": "Rusted Sword"
+ },
+ "sablenite": {
+  "item_user": [
+   "Sableye"
+  ],
+  "mega_stone": {
+   "Sableye": "Sableye-Mega"
+  },
+  "name": "Sablenite"
+ },
+ "sachet": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Sachet"
+ },
+ "safariball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Safari Ball"
+ },
+ "safetygoggles": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Safety Goggles"
+ },
+ "sailfossil": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Sail Fossil"
+ },
+ "salacberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Salac Berry"
+ },
+ "salamencite": {
+  "item_user": [
+   "Salamence"
+  ],
+  "mega_stone": {
+   "Salamence": "Salamence-Mega"
+  },
+  "name": "Salamencite"
+ },
+ "sceptilite": {
+  "item_user": [
+   "Sceptile"
+  ],
+  "mega_stone": {
+   "Sceptile": "Sceptile-Mega"
+  },
+  "name": "Sceptilite"
+ },
+ "scizorite": {
+  "item_user": [
+   "Scizor"
+  ],
+  "mega_stone": {
+   "Scizor": "Scizor-Mega"
+  },
+  "name": "Scizorite"
+ },
+ "scolipite": {
+  "item_user": [
+   "Scolipede"
+  ],
+  "mega_stone": {
+   "Scolipede": "Scolipede-Mega"
+  },
+  "name": "Scolipite"
+ },
+ "scopelens": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Scope Lens"
+ },
+ "scovillainite": {
+  "item_user": [
+   "Scovillain"
+  ],
+  "mega_stone": {
+   "Scovillain": "Scovillain-Mega"
+  },
+  "name": "Scovillainite"
+ },
+ "scraftinite": {
+  "item_user": [
+   "Scrafty"
+  ],
+  "mega_stone": {
+   "Scrafty": "Scrafty-Mega"
+  },
+  "name": "Scraftinite"
+ },
+ "seaincense": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Sea Incense"
+ },
+ "sharpbeak": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Sharp Beak"
+ },
+ "sharpedonite": {
+  "item_user": [
+   "Sharpedo"
+  ],
+  "mega_stone": {
+   "Sharpedo": "Sharpedo-Mega"
+  },
+  "name": "Sharpedonite"
+ },
+ "shedshell": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Shed Shell"
+ },
+ "shellbell": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Shell Bell"
+ },
+ "shinystone": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Shiny Stone"
+ },
+ "shockdrive": {
+  "item_user": [
+   "Genesect-Shock"
+  ],
+  "mega_stone": {},
+  "name": "Shock Drive"
+ },
+ "shucaberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Shuca Berry"
+ },
+ "silkscarf": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Silk Scarf"
+ },
+ "silverpowder": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Silver Powder"
+ },
+ "sitrusberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Sitrus Berry"
+ },
+ "skarmorite": {
+  "item_user": [
+   "Skarmory"
+  ],
+  "mega_stone": {
+   "Skarmory": "Skarmory-Mega"
+  },
+  "name": "Skarmorite"
+ },
+ "skullfossil": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Skull Fossil"
+ },
+ "skyplate": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Sky Plate"
+ },
+ "slowbronite": {
+  "item_user": [
+   "Slowbro"
+  ],
+  "mega_stone": {
+   "Slowbro": "Slowbro-Mega"
+  },
+  "name": "Slowbronite"
+ },
+ "smoothrock": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Smooth Rock"
+ },
+ "snorliumz": {
+  "item_user": [
+   "Snorlax"
+  ],
+  "mega_stone": {},
+  "name": "Snorlium Z"
+ },
+ "snowball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Snowball"
+ },
+ "softsand": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Soft Sand"
+ },
+ "solganiumz": {
+  "item_user": [
+   "Solgaleo",
+   "Necrozma-Dusk-Mane"
+  ],
+  "mega_stone": {},
+  "name": "Solganium Z"
+ },
+ "souldew": {
+  "item_user": [
+   "Latios",
+   "Latias"
+  ],
+  "mega_stone": {},
+  "name": "Soul Dew"
+ },
+ "spelltag": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Spell Tag"
+ },
+ "spelonberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Spelon Berry"
+ },
+ "splashplate": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Splash Plate"
+ },
+ "spookyplate": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Spooky Plate"
+ },
+ "sportball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Sport Ball"
+ },
+ "staraptite": {
+  "item_user": [
+   "Staraptor"
+  ],
+  "mega_stone": {
+   "Staraptor": "Staraptor-Mega"
+  },
+  "name": "Staraptite"
+ },
+ "starfberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Starf Berry"
+ },
+ "starminite": {
+  "item_user": [
+   "Starmie"
+  ],
+  "mega_stone": {
+   "Starmie": "Starmie-Mega"
+  },
+  "name": "Starminite"
+ },
+ "starmite": {
+  "item_user": [
+   "Starmie"
+  ],
+  "mega_stone": {
+   "Starmie": "Starmie-Mega"
+  },
+  "name": "Starmite"
+ },
+ "starsweet": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Star Sweet"
+ },
+ "steelgem": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Steel Gem"
+ },
+ "steeliumz": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Steelium Z"
+ },
+ "steelixite": {
+  "item_user": [
+   "Steelix"
+  ],
+  "mega_stone": {
+   "Steelix": "Steelix-Mega"
+  },
+  "name": "Steelixite"
+ },
+ "steelmemory": {
+  "item_user": [
+   "Silvally-Steel"
+  ],
+  "mega_stone": {},
+  "name": "Steel Memory"
+ },
+ "stick": {
+  "item_user": [
+   "Farfetch\u2019d"
+  ],
+  "mega_stone": {},
+  "name": "Stick"
+ },
+ "stickybarb": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Sticky Barb"
+ },
+ "stoneplate": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Stone Plate"
+ },
+ "strangeball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Strange Ball"
+ },
+ "strawberrysweet": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Strawberry Sweet"
+ },
+ "sunstone": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Sun Stone"
+ },
+ "swampertite": {
+  "item_user": [
+   "Swampert"
+  ],
+  "mega_stone": {
+   "Swampert": "Swampert-Mega"
+  },
+  "name": "Swampertite"
+ },
+ "sweetapple": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Sweet Apple"
+ },
+ "syrupyapple": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Syrupy Apple"
+ },
+ "tamatoberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Tamato Berry"
+ },
+ "tangaberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Tanga Berry"
+ },
+ "tapuniumz": {
+  "item_user": [
+   "Tapu Koko",
+   "Tapu Lele",
+   "Tapu Bulu",
+   "Tapu Fini"
+  ],
+  "mega_stone": {},
+  "name": "Tapunium Z"
+ },
+ "tartapple": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Tart Apple"
+ },
+ "tatsugirinite": {
+  "item_user": [
+   "Tatsugiri",
+   "Tatsugiri-Droopy",
+   "Tatsugiri-Stretchy"
+  ],
+  "mega_stone": {
+   "Tatsugiri": "Tatsugiri-Curly-Mega",
+   "Tatsugiri-Droopy": "Tatsugiri-Droopy-Mega",
+   "Tatsugiri-Stretchy": "Tatsugiri-Stretchy-Mega"
+  },
+  "name": "Tatsugirinite"
+ },
+ "terrainextender": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Terrain Extender"
+ },
+ "thickclub": {
+  "item_user": [
+   "Marowak",
+   "Marowak-Alola",
+   "Marowak-Alola-Totem",
+   "Cubone"
+  ],
+  "mega_stone": {},
+  "name": "Thick Club"
+ },
+ "throatspray": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Throat Spray"
+ },
+ "thunderstone": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Thunder Stone"
+ },
+ "timerball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Timer Ball"
+ },
+ "toxicorb": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Toxic Orb"
+ },
+ "toxicplate": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Toxic Plate"
+ },
+ "tr00": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR00"
+ },
+ "tr01": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR01"
+ },
+ "tr02": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR02"
+ },
+ "tr03": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR03"
+ },
+ "tr04": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR04"
+ },
+ "tr05": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR05"
+ },
+ "tr06": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR06"
+ },
+ "tr07": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR07"
+ },
+ "tr08": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR08"
+ },
+ "tr09": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR09"
+ },
+ "tr10": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR10"
+ },
+ "tr11": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR11"
+ },
+ "tr12": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR12"
+ },
+ "tr13": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR13"
+ },
+ "tr14": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR14"
+ },
+ "tr15": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR15"
+ },
+ "tr16": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR16"
+ },
+ "tr17": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR17"
+ },
+ "tr18": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR18"
+ },
+ "tr19": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR19"
+ },
+ "tr20": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR20"
+ },
+ "tr21": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR21"
+ },
+ "tr22": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR22"
+ },
+ "tr23": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR23"
+ },
+ "tr24": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR24"
+ },
+ "tr25": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR25"
+ },
+ "tr26": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR26"
+ },
+ "tr27": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR27"
+ },
+ "tr28": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR28"
+ },
+ "tr29": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR29"
+ },
+ "tr30": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR30"
+ },
+ "tr31": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR31"
+ },
+ "tr32": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR32"
+ },
+ "tr33": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR33"
+ },
+ "tr34": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR34"
+ },
+ "tr35": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR35"
+ },
+ "tr36": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR36"
+ },
+ "tr37": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR37"
+ },
+ "tr38": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR38"
+ },
+ "tr39": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR39"
+ },
+ "tr40": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR40"
+ },
+ "tr41": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR41"
+ },
+ "tr42": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR42"
+ },
+ "tr43": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR43"
+ },
+ "tr44": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR44"
+ },
+ "tr45": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR45"
+ },
+ "tr46": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR46"
+ },
+ "tr47": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR47"
+ },
+ "tr48": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR48"
+ },
+ "tr49": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR49"
+ },
+ "tr50": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR50"
+ },
+ "tr51": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR51"
+ },
+ "tr52": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR52"
+ },
+ "tr53": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR53"
+ },
+ "tr54": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR54"
+ },
+ "tr55": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR55"
+ },
+ "tr56": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR56"
+ },
+ "tr57": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR57"
+ },
+ "tr58": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR58"
+ },
+ "tr59": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR59"
+ },
+ "tr60": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR60"
+ },
+ "tr61": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR61"
+ },
+ "tr62": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR62"
+ },
+ "tr63": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR63"
+ },
+ "tr64": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR64"
+ },
+ "tr65": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR65"
+ },
+ "tr66": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR66"
+ },
+ "tr67": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR67"
+ },
+ "tr68": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR68"
+ },
+ "tr69": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR69"
+ },
+ "tr70": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR70"
+ },
+ "tr71": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR71"
+ },
+ "tr72": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR72"
+ },
+ "tr73": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR73"
+ },
+ "tr74": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR74"
+ },
+ "tr75": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR75"
+ },
+ "tr76": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR76"
+ },
+ "tr77": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR77"
+ },
+ "tr78": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR78"
+ },
+ "tr79": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR79"
+ },
+ "tr80": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR80"
+ },
+ "tr81": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR81"
+ },
+ "tr82": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR82"
+ },
+ "tr83": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR83"
+ },
+ "tr84": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR84"
+ },
+ "tr85": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR85"
+ },
+ "tr86": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR86"
+ },
+ "tr87": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR87"
+ },
+ "tr88": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR88"
+ },
+ "tr89": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR89"
+ },
+ "tr90": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR90"
+ },
+ "tr91": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR91"
+ },
+ "tr92": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR92"
+ },
+ "tr93": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR93"
+ },
+ "tr94": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR94"
+ },
+ "tr95": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR95"
+ },
+ "tr96": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR96"
+ },
+ "tr97": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR97"
+ },
+ "tr98": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR98"
+ },
+ "tr99": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "TR99"
+ },
+ "twistedspoon": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Twisted Spoon"
+ },
+ "tyranitarite": {
+  "item_user": [
+   "Tyranitar"
+  ],
+  "mega_stone": {
+   "Tyranitar": "Tyranitar-Mega"
+  },
+  "name": "Tyranitarite"
+ },
+ "ultraball": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Ultra Ball"
+ },
+ "ultranecroziumz": {
+  "item_user": [
+   "Necrozma-Ultra"
+  ],
+  "mega_stone": {},
+  "name": "Ultranecrozium Z"
+ },
+ "unremarkableteacup": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Unremarkable Teacup"
+ },
+ "upgrade": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Up-Grade"
+ },
+ "utilityumbrella": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Utility Umbrella"
+ },
+ "venusaurite": {
+  "item_user": [
+   "Venusaur"
+  ],
+  "mega_stone": {
+   "Venusaur": "Venusaur-Mega"
+  },
+  "name": "Venusaurite"
+ },
+ "victreebelite": {
+  "item_user": [
+   "Victreebel"
+  ],
+  "mega_stone": {
+   "Victreebel": "Victreebel-Mega"
+  },
+  "name": "Victreebelite"
+ },
+ "vilevial": {
+  "item_user": [
+   "Venomicon-Epilogue"
+  ],
+  "mega_stone": {},
+  "name": "Vile Vial"
+ },
+ "wacanberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Wacan Berry"
+ },
+ "watergem": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Water Gem"
+ },
+ "wateriumz": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Waterium Z"
+ },
+ "watermemory": {
+  "item_user": [
+   "Silvally-Water"
+  ],
+  "mega_stone": {},
+  "name": "Water Memory"
+ },
+ "waterstone": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Water Stone"
+ },
+ "watmelberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Watmel Berry"
+ },
+ "waveincense": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Wave Incense"
+ },
+ "weaknesspolicy": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Weakness Policy"
+ },
+ "wellspringmask": {
+  "item_user": [
+   "Ogerpon-Wellspring"
+  ],
+  "mega_stone": {},
+  "name": "Wellspring Mask"
+ },
+ "wepearberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Wepear Berry"
+ },
+ "whippeddream": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Whipped Dream"
+ },
+ "whiteherb": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "White Herb"
+ },
+ "widelens": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Wide Lens"
+ },
+ "wikiberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Wiki Berry"
+ },
+ "wiseglasses": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Wise Glasses"
+ },
+ "yacheberry": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Yache Berry"
+ },
+ "zapplate": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Zap Plate"
+ },
+ "zeraorite": {
+  "item_user": [
+   "Zeraora"
+  ],
+  "mega_stone": {
+   "Zeraora": "Zeraora-Mega"
+  },
+  "name": "Zeraorite"
+ },
+ "zoomlens": {
+  "item_user": [],
+  "mega_stone": {},
+  "name": "Zoom Lens"
+ },
+ "zygardite": {
+  "item_user": [
+   "Zygarde-Complete"
+  ],
+  "mega_stone": {
+   "Zygarde-Complete": "Zygarde-Mega"
+  },
+  "name": "Zygardite"
+ }
+}

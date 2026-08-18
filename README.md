@@ -41,9 +41,10 @@ cd backend
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 
 # (first time) snapshot reference data — Showdown stats/moves/typechart +
-# Champions mega stats from Serebii
+# Champions mega stats from Serebii + item/move legality lists
 .venv/bin/python -m scripts.snapshot_refs
 .venv/bin/python -m scripts.scrape_serebii
+.venv/bin/python scripts/build_legality_refs.py
 
 # configure your LLM (use your opencode subscription key)
 cp .env.example .env   # set PMA_LLM_BASE_URL / PMA_LLM_API_KEY / PMA_LLM_MODEL

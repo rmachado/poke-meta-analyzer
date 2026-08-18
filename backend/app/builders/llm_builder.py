@@ -7,6 +7,7 @@ from pathlib import Path
 
 from app.builders.base import TeamBuilder
 from app.config import REFS_DIR
+from app.engine.legality import LegalValidator
 from app.llm.openai_compat import get_llm_client
 from app.models.domain import Pokemon, Team
 from app.models.report import Matchup, ProposedTeam
@@ -41,6 +42,11 @@ Rules of the format:
 - EV spreads are for Level 50: reasonable competitive spreads (e.g. 252/252/4
   or tuned spreads vs common benchmarks). Natures must be standard.
 - Do NOT invent Pokémon, items, abilities, or moves that are not real.
+- LEGALITY IS MANDATORY: use ONLY Pokémon from the AVAILABLE ROSTER below
+  (copy names exactly, including the 'Mega X' form names), only real items,
+  only real abilities, and only real moves that the chosen species can learn.
+  Every generated team will be checked deterministically; illegal entries are
+  rejected and the team is re-generated.
 - Build ANTIMETA teams: they exist to beat the provided metagame, not mirror it.
 
 Your output MUST be valid JSON matching this exact structure:
@@ -74,19 +80,59 @@ class LLMTeamBuilder(TeamBuilder):
         request,
         progress=None,
     ) -> list[ProposedTeam]:
-        user = self._build_prompt(threat_model, counter_matrix, request)
         llm = get_llm_client()
-        data = await llm.complete(SYSTEM, [{"role": "user", "content": user}])
-        teams_raw = data.get("teams", [])
+        validator = LegalValidator(request.regulation_id)
+        base_prompt = self._build_prompt(threat_model, counter_matrix, request)
+        attempts = 0
+        max_attempts = 2
+        feedback = ""
+        accepted: list[ProposedTeam] = []
+        while attempts < max_attempts:
+            attempts += 1
+            user = base_prompt
+            if feedback:
+                user += "\n\n# PREVIOUS REJECTIONS — fix these and do not repeat them\n" + feedback
+            data = await llm.complete(SYSTEM, [{"role": "user", "content": user}])
+            teams_raw = data.get("teams", [])
+            ok, rejected, feedback = self._enforce(teams_raw, validator, request)
+            seen = {t.title for t in accepted}
+            accepted += [t for t in ok if t.title not in seen]
+            if not rejected or attempts >= max_attempts:
+                break
+            if progress:
+                progress(f"Auto-fixes applied; regenerating {len(rejected)} illegal team(s): {rejected}")
+        return accepted[: request.num_teams]
+
+    def _enforce(
+        self,
+        teams_raw: list[dict],
+        validator: LegalValidator,
+        request,
+    ) -> tuple[list[ProposedTeam], list[str], str]:
+        """Validate + repair LLM teams. Returns (good teams, rejected list, feedback)."""
         store = get_store()
-        out: list[ProposedTeam] = []
-        for raw in teams_raw[: request.num_teams]:
+        good: list[ProposedTeam] = []
+        rejected: list[str] = []
+        flagged: list[str] = []
+        for raw in teams_raw[: request.num_teams * 2 + 4]:
             try:
                 proposed = self._parse_team(raw, store)
-                out.append(proposed)
-            except Exception as e:  # pragma: no cover - defensive
+            except Exception:  # pragma: no cover - defensive
+                rejected.append(f"{raw.get('title', '?')}: malformed team data")
                 continue
-        return out
+            changes = []
+            for p in proposed.team.pokemon:
+                changes += validator.repair_pokemon(p)
+            structural = validator.team_issues(proposed.team)
+            species_fail = any(ch.startswith("species illegal") for ch in changes)
+            if structural or species_fail:
+                rejected.append(f"{proposed.title}: {'; '.join(structural or changes)}")
+                continue
+            if changes:
+                flagged.append(f"{proposed.title}: auto-fixed ({'; '.join(changes[:4])})")
+            good.append(proposed)
+        feedback = "\n".join(rejected + flagged)
+        return good, rejected, feedback
 
     # ------------------------------------------------------------ prompt
     def _build_prompt(

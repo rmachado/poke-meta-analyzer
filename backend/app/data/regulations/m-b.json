@@ -9,8 +9,10 @@
     "dynamax": false,
     "notes": "Pokémon Champions. Megas allowed (one active per battle). No Tera, no Dynamax."
   },
-  "roster": [],
-  "extra_moves": {},
-  "extra_abilities": [],
-  "extra_items": []
+"roster": [],
+ "extra_moves": {
+   "Floette": ["Light of Ruin"]
+ },
+ "extra_abilities": [],
+ "extra_items": []
 }

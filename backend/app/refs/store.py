@@ -122,7 +122,8 @@ class RefStore:
         self.pokedex: dict[str, dict] = {}          # key -> showdown entry
         self.moves: dict[str, dict] = {}
         self.abilities: dict[str, dict] = {}
-        self.items: dict[str, dict] = {}
+        self.items: dict[str, dict] = {}            # key -> {name, mega_stone, item_user}
+        self.learnsets: dict[str, list] = {}        # species key -> move keys
         self.type_chart: dict[str, dict[str, float]] = dict(DEFAULT_TYPE_CHART)
         self.overrides: dict[str, dict] = {}        # norm species name -> override
         self.mega_overrides: dict[str, dict] = {}   # mega stone -> override
@@ -136,6 +137,7 @@ class RefStore:
         self._load("moves.json", "moves")
         self._load("abilities.json", "abilities")
         self._load("items.json", "items")
+        self._load("learnsets.json", "learnsets")
         self._load_typechart()
         self._load_overrides()
 
@@ -256,6 +258,47 @@ class RefStore:
         if m is None:
             m = self.moves.get(name)
         return m
+
+    def item(self, name: str) -> Optional[dict]:
+        """Look up an item by its display name (e.g. 'Tyranitarite')."""
+        if not name:
+            return None
+        keyy = _norm(name)
+        for k, entry in self.items.items():
+            if _norm(entry.get("name", "")) == keyy or _norm(k) == keyy:
+                return entry
+        return None
+
+    def species_key_of(self, name: str) -> str:
+        """Showdown species key for a display name (megas -> their base species)."""
+        base = name
+        if base.lower().startswith("mega "):
+            base = base[5:].strip()
+        base = re.sub(r"\b[XZY]\b$", "", base.strip())
+        return _norm(base)
+
+    def learnset_moves(self, pokemon: Pokemon) -> Optional[set]:
+        """Legal move keys for a Pokémon (megas inherit the base species)."""
+        key = None
+        base = self.species_key_of(pokemon.name or pokemon.id)
+        if pokemon.is_mega or (pokemon.name or "").lower().startswith("mega "):
+            fk = MEGA_ITEM_TO_FORM.get(pokemon.item) or self.pokemon_key(pokemon.name or pokemon.id)
+            entry = self.pokedex.get(fk or "")
+            if entry and entry.get("baseSpecies"):
+                key = _norm(entry["baseSpecies"])
+        if key is None and base in self.learnsets:
+            key = base
+        if key is None and pokemon.id:
+            base_id = _norm(pokemon.id)
+            if base_id in self.learnsets:
+                key = base_id
+        return set(self.learnsets.get(key or "", []) or []) or None
+
+    def learnset_has(self, pokemon: Pokemon, move_name: str) -> bool:
+        moves = self.learnset_moves(pokemon)
+        if moves is None:
+            return True  # no learnset data -> fall back to existence check
+        return _norm(move_name) in moves
 
     def type_effectiveness(self, attack_type: str, defender_types: list[str]) -> float:
         mult = 1.0
