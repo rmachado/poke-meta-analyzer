@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { BuildResult, ProposedTeam } from "../types";
+import Sprite from "./Sprite";
 
 interface Props {
   result: BuildResult;
@@ -62,7 +63,8 @@ export default function ReportView({ result, onBack, onRestart }: Props) {
             const s = t.set_frequency.pokemon;
             return (
               <div key={s.name} className="rounded-lg bg-slate-900 border border-slate-800 px-3 py-2 text-xs">
-                <div className="font-semibold">
+                <div className="font-semibold flex items-center gap-1.5">
+                  <Sprite info={s} size={20} title={s.name} />
                   {s.name} <span className="text-slate-500">×{t.teams_used_on}</span>
                 </div>
                 <div className="text-slate-400">{s.item} / {s.ability}</div>
@@ -114,9 +116,16 @@ function TeamCard({ team, index, copied, onCopy }: { team: ProposedTeam; index: 
   return (
     <div className="rounded-2xl border border-slate-800 bg-slate-900/60 overflow-hidden">
       <div className="flex items-center justify-between px-5 py-3 border-b border-slate-800">
-        <div>
-          <h3 className="font-bold">{index}. {team.title}</h3>
-          <span className="text-xs text-slate-400">{team.archetype_label}</span>
+        <div className="flex items-center gap-4">
+          <div className="flex items-center">
+            {team.team.pokemon.map((p) => (
+              <Sprite key={p.name} info={p} size={30} title={p.name} className="-ml-1 first:ml-0 rounded-full bg-slate-800 p-0.5 ring-1 ring-slate-700" />
+            ))}
+          </div>
+          <div>
+            <h3 className="font-bold">{index}. {team.title}</h3>
+            <span className="text-xs text-slate-400">{team.archetype_label}</span>
+          </div>
         </div>
         <button
           onClick={onCopy}

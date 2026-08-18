@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { fetchTopTeams } from "../api";
 import type { TeamSummary } from "../types";
+import Sprite from "./Sprite";
 
 interface Props {
   selected: TeamSummary[];
@@ -127,8 +128,12 @@ export default function TeamPicker({ selected, pasted, onSelect, onPasteChange, 
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1">
                   {t.pokemon.slice(0, 6).map((p) => (
-                    <span key={p} className="text-xs bg-slate-800 rounded px-1.5 py-0.5">
-                      {p}
+                    <span
+                      key={p.name}
+                      className="inline-flex items-center gap-1 rounded bg-slate-800 px-1.5 py-0.5 text-xs"
+                    >
+                      <Sprite info={p} size={16} title={p.name} />
+                      {p.name}
                     </span>
                   ))}
                 </div>

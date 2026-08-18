@@ -24,11 +24,18 @@ export interface Team {
   source_provider: string;
 }
 
+export interface TeamPokemonSummary {
+  name: string;
+  id: string;
+  is_mega: boolean;
+  item: string;
+}
+
 export interface TeamSummary {
   name: string;
   record: string;
   placement: number;
-  pokemon: string[];
+  pokemon: TeamPokemonSummary[];
   url: string;
 }
 

@@ -69,7 +69,15 @@ async def provider_teams(body: AnalyzeRequest):
                 "name": t.name,
                 "record": t.record,
                 "placement": t.placement,
-                "pokemon": [p.display_name for p in t.pokemon],
+                "pokemon": [
+                    {
+                        "name": p.display_name,
+                        "id": p.id,
+                        "is_mega": p.is_mega,
+                        "item": p.item,
+                    }
+                    for p in t.pokemon
+                ],
                 "url": t.source_url,
             }
             for t in teams
