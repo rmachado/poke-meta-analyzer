@@ -51,7 +51,15 @@ class BuildJob(BaseModel):
 # ---------------------------------------------------------------- providers
 @app.get("/api/providers")
 def providers():
-    return {"providers": list_providers(), "builders": list_builders()}
+    # expose the active (global) regulation so the frontend never hardcodes it
+    reg_id = get_settings().default_regulation
+    reg_name = f"Regulation {reg_id.upper()}"
+    return {
+        "providers": list_providers(),
+        "builders": list_builders(),
+        "regulation_id": reg_id,
+        "regulation_name": reg_name,
+    }
 
 
 @app.post("/api/providers/teams")

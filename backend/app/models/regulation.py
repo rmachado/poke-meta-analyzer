@@ -1,10 +1,18 @@
 """Regulation model — the single source of truth for format rules."""
 from __future__ import annotations
 
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field
+
+
+@lru_cache(maxsize=1)
+def _default_reg_id() -> str:
+    from app.config import get_settings
+
+    return get_settings().default_regulation
 
 
 class RegulationRules(BaseModel):
@@ -20,8 +28,8 @@ class RegulationRules(BaseModel):
 class Regulation(BaseModel):
     """A battle format. All reference data + engine behavior flows from this."""
 
-    id: str = "m-b"
-    name: str = "Regulation M-B"
+    id: str = Field(default_factory=_default_reg_id)
+    name: str = Field(default_factory=lambda: f"Regulation {_default_reg_id().upper()}")
     rules: RegulationRules = Field(default_factory=RegulationRules)
     # canonical roster: species/form ids allowed in this regulation
     roster: list[str] = Field(default_factory=list)

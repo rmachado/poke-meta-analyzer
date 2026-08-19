@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { configRegulationId } from "../config";
 import type { AnalyzeRequest, BuildRequest, TeamSummary } from "../types";
 
 interface Props {
@@ -19,7 +20,7 @@ export default function BuildView({ teams, pastes, error, onBack, onBuildStart }
   async function run() {
     setRunning(true);
     const analyze: AnalyzeRequest = {
-      regulation_id: "m-b",
+      regulation_id: configRegulationId(),
       date_range: "2026-07-21 to 2026-08-18",
       team_urls: teams.length > 0 ? teams.map((t) => t.url) : [],
       pastes,
@@ -28,7 +29,7 @@ export default function BuildView({ teams, pastes, error, onBack, onBuildStart }
       top_threats: numThreats,
     };
     const buildReq: BuildRequest = {
-      regulation_id: "m-b",
+      regulation_id: configRegulationId(),
       builder_id: "llm",
       num_teams: numTeams,
       targets: targets.split(",").map((s) => s.trim()).filter(Boolean),

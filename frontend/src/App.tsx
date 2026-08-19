@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { build, fetchProviders } from "./api";
+import { configRegulationName, loadConfig } from "./config";
 import TeamPicker from "./components/TeamPicker";
 import BuildView from "./components/BuildView";
 import ReportView from "./components/ReportView";
@@ -50,6 +51,7 @@ export default function App() {
   const [buildError, setBuildError] = useState("");
 
   useEffect(() => {
+    loadConfig();
     fetchProviders()
       .then((p) => setProviders(p.providers.map((x) => x.id)))
       .catch(() => {});
@@ -121,7 +123,7 @@ export default function App() {
         <div>
           <h1 className="text-lg font-bold tracking-tight">Poke Meta Analyzer</h1>
           <p className="text-xs text-slate-400">
-            Anti-meta VGC team building · Regulation M-B · {providers.join(", ") || "…"}
+            Anti-meta VGC team building · {configRegulationName()} · {providers.join(", ") || "…"}
           </p>
         </div>
         <div className="flex gap-1 text-xs font-medium">

@@ -1,11 +1,20 @@
 """Report models — output of the team builder + renderers."""
 from __future__ import annotations
 
+from functools import lru_cache
+
 from pydantic import BaseModel, Field
 from pydantic import computed_field
 
 from .domain import Team
 from .threat import CounterMatrix, ThreatModel
+
+
+@lru_cache(maxsize=1)
+def _default_regulation() -> str:
+    from app.config import get_settings
+
+    return get_settings().default_regulation
 
 
 class Matchup(BaseModel):
@@ -37,7 +46,7 @@ class ProposedTeam(BaseModel):
 
 
 class BuildRequest(BaseModel):
-    regulation_id: str = "m-b"
+    regulation_id: str = Field(default_factory=_default_regulation)
     builder_id: str = "llm"
     num_teams: int = 5
     targets: list[str] = Field(default_factory=list)  # archetype/playstyle hints
@@ -46,7 +55,7 @@ class BuildRequest(BaseModel):
 
 class BuildResult(BaseModel):
     report_id: str = ""
-    regulation_id: str = ""
+    regulation_id: str = Field(default_factory=_default_regulation)
     threat_model: ThreatModel = Field(default_factory=ThreatModel)
     counter_matrix: CounterMatrix = Field(default_factory=CounterMatrix)
     teams: list[ProposedTeam] = Field(default_factory=list)
@@ -54,7 +63,7 @@ class BuildResult(BaseModel):
 
 
 class AnalyzeRequest(BaseModel):
-    regulation_id: str = "m-b"
+    regulation_id: str = Field(default_factory=_default_regulation)
     date_range: str = ""
     team_urls: list[str] = Field(default_factory=list)
     pastes: list[str] = Field(default_factory=list)  # raw pokepaste text

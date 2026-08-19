@@ -63,7 +63,11 @@ class LegalValidator:
     """Regulation-aware legality checks + safe repairs."""
 
     def __init__(self, regulation_id: str = ""):
-        self.regulation_id = regulation_id or "m-b"
+        if not regulation_id:
+            from app.config import get_settings
+
+            regulation_id = get_settings().default_regulation
+        self.regulation_id = regulation_id
         self.reg = _regulation(self.regulation_id)
         self.available_names, self.available_ids, self.mega_names = _roster(self.regulation_id)
         self.store = get_store()

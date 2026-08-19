@@ -39,7 +39,7 @@ MEGA_ITEMS = {
     "Audinite", "Venusaurite", "Diancite",
 }
 
-SYSTEM = """You are a top VGC (Pokémon Champions) team builder for Regulation M-B.
+SYSTEM = """You are a top VGC (Pokémon Champions) team builder for Regulation __REGULATION_NAME__.
 Rules of the format:
 - Doubles, Level 50. No Terastallization, no Dynamax.
 - Mega Evolution is allowed: at most ONE Pokémon per team holds a Mega Stone.
@@ -107,9 +107,9 @@ def _roster_names() -> tuple[list[str], list[str], set]:
     return base, megas, alllower
 
 
-# Classic-but-ILLEGAL VGC mons that the teambuilding playbook references as good
-# meta picks but which are NOT in the M-B roster. Telling the LLM these are off-
-# limits up front stops it reaching for them instead of the legal roster.
+# Classic-but-often-ILLEGAL VGC mons that the teambuilding playbook references as
+# good meta picks but which are not in the active regulation's roster. Telling
+# the LLM these are off-limits up front stops it reaching for them.
 _ILLEGAL_COMMON = [
     "Amoonguss", "Cresselia", "Rillaboom", "Indeedee", "Indeedee-F",
     "Porygon2", "Porygon-Z", "Dusclops", "Urshifu", "Urshifu-Rapid-Strike",
@@ -125,14 +125,15 @@ _ILLEGAL_COMMON = [
 
 
 @lru_cache(maxsize=None)
-def _build_system_prompt() -> str:
+def _build_system_prompt(regulation_id: str = "") -> str:
+    reg_name = regulation_id.upper() or "M-B"
     base, megas, alllower = _roster_names()
     base_list = ", ".join(sorted(base))
     mega_list = ", ".join(sorted(megas))
     preamble = (
         "# LEGALITY (non-negotiable). You MUST generate Pokémon, moves, items and "
-        "abilities ONLY from this Regulation M-B roster and real game data. These "
-        "are the ONLY legal Pokémon — do NOT invent or reuse others.\n"
+        f"abilities ONLY from this Regulation {reg_name} roster and real game data. "
+        "These are the ONLY legal Pokémon — do NOT invent or reuse others.\n"
         f"LEGAL base Pokémon: {base_list}\n"
         f"LEGAL Mega forms (write them as 'Mega X'): {mega_list}\n"
         "# IMPORTANT: the teambuilding methodology below mentions many meta Pokémon "
@@ -143,7 +144,9 @@ def _build_system_prompt() -> str:
         + ", ".join(_ILLEGAL_COMMON)
         + "\n\n"
     )
-    return preamble + SYSTEM + (
+    return preamble + SYSTEM.replace(
+        "__REGULATION_NAME__", reg_name
+    ) + (
         "\n\n# VGC TEAMBUILDING PLAYBOOK (follow this methodology, but remember: "
         "only LEGAL roster Pokémon above)\n"
         + _PLAYBOOK
@@ -209,9 +212,10 @@ class LLMTeamBuilder(TeamBuilder):
     ) -> ProposedTeam | None:
         """Generate one team with a legality repair loop (fresh LLM feedback)."""
         store = get_store()
+        regulation_id = validator.regulation_id
         last_reasons: list[str] = []
         for attempt in range(repair_attempts + 1):
-            data = await self._gen_one(llm, base_prompt, slot, total, last_reasons)
+            data = await self._gen_one(llm, base_prompt, slot, total, last_reasons, regulation_id)
             raw_teams = data.get("teams", [])
             if not raw_teams:
                 log.info("  slot %d/%d: no team JSON (attempt %d)",
@@ -257,6 +261,7 @@ class LLMTeamBuilder(TeamBuilder):
         slot: int,
         total: int,
         feedback: list[str] = (),
+        regulation_id: str = "",
     ) -> dict:
         lines = [base_prompt, ""]
         lines.append("# REQUEST")
@@ -279,7 +284,7 @@ class LLMTeamBuilder(TeamBuilder):
         user = "\n".join(lines)
         t0 = _time.perf_counter()
         data = await llm.complete(
-            _build_system_prompt(),
+            _build_system_prompt(regulation_id),
             [{"role": "user", "content": user}],
             max_tokens=int(get_settings().llm_max_tokens),  # 8192 by default
         )
@@ -298,9 +303,10 @@ class LLMTeamBuilder(TeamBuilder):
         store = get_store()
         lines = []
         lines.append("# TASK")
+        reg_name = (request.regulation_id or "").upper()
         lines.append(
             f"Build {request.num_teams} DIFFERENT anti-meta teams for Regulation "
-            "M-B that beat the following metagame. Make each team a distinct "
+            f"{reg_name} that beat the following metagame. Make each team a distinct "
             "composition (different weather/control/archetype) so together they "
             "cover the whole field, not just the #1 team."
         )

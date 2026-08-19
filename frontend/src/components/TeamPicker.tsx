@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { fetchTopTeams } from "../api";
+import { configRegulationId } from "../config";
 import type { TeamSummary } from "../types";
 import Sprite from "./Sprite";
 import TeamDetailsModal from "./TeamDetailsModal";
@@ -30,7 +31,7 @@ export default function TeamPicker({ selected, pasted, onSelect, onPasteChange, 
     setError("");
     try {
       const t = await fetchTopTeams({
-        regulation_id: "m-b",
+        regulation_id: configRegulationId(),
         date_range: range,
         team_urls: [],
         provider,
