@@ -190,3 +190,36 @@ def test_illegal_species_never_returned_even_after_repairs(monkeypatch):
     assert len(teams) == 0
     returned_names = {p["name"] for t in teams for p in t["team"]["pokemon"]}
     assert "Amoonguss" not in returned_names and "Cresselia" not in returned_names
+
+
+def test_move_feedback_includes_legal_moves(monkeypatch):
+    # when a move is rejected, the repair feedback must show the species' legal
+    # moves (regulation-agnostic, derived from current data) so the model has
+    # concrete options instead of guessing from memory
+    bad = json_copy(VALID_TEAM)
+    bad["pokemon"][0] = {"name": "Conkeldurr", "item": "Assault Vest", "ability": "Iron Fist",
+                         "nature": "Adamant", "evs": {"hp": 252, "atk": 252},
+                         "moves": ["Mach Punch", "Fissure", "Protect"]}  # Fissure illegal
+
+    class Recording:
+        def __init__(self):
+            self.prompts = []
+            self.calls = 0
+
+        async def complete(self, system, messages, **kw):
+            self.calls += 1
+            self.prompts.append(messages[-1]["content"])
+            if self.calls == 1:
+                return {"teams": [bad]}  # illegal: Fissure on Conkeldurr
+            return {"teams": [json_copy(VALID_TEAM)]}  # corrected
+
+    builder = LLMTeamBuilder()
+    fake = Recording()
+    monkeypatch.setattr("app.builders.llm_builder.get_llm_client", lambda: fake)
+    tm = ThreatModel(regulation_id="m-b", date_range="", threats=[], archetypes=[])
+    cm = CounterMatrix(entries=[])
+    teams = asyncio.run(builder.build(tm, cm, _req(1), progress=lambda m: None))
+    assert len(teams) == 1
+    # the repair prompt told the model Conkeldurr's legal moves
+    assert any("Fissure" in p for p in fake.prompts)
+    assert any("Legal moves for" in p and "Conkeldurr" in p for p in fake.prompts)

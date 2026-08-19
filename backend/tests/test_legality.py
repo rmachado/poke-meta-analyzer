@@ -112,6 +112,22 @@ def test_hyphenated_move_resolved_correctly():
     assert "Will-O-Wisp" in p.moves
 
 
+def test_pre_evo_move_inheritance():
+    # regression: evolved Pokémon inherit their pre-evolutions' egg/level moves,
+    # which Showdown's learnset.json does NOT inline. Kingambit should have
+    # Sucker Punch (Pawniard's gen-9 egg move) and Conkeldurr Mach Punch (via
+    # Timburr).
+    v = LegalValidator("m-b")
+    king = _pk("Kingambit", id_="983", moves=["Kowtow Cleave", "Sucker Punch", "Protect"])
+    assert v.move_legal(king, "Sucker Punch")
+    v.repair_pokemon(king)
+    assert "Sucker Punch" in king.moves
+    conk = _pk("Conkeldurr", id_="534", moves=["Mach Punch", "Drain Punch", "Protect"])
+    assert v.move_legal(conk, "Mach Punch")
+    v.repair_pokemon(conk)
+    assert "Mach Punch" in conk.moves
+
+
 def test_champion_extra_move_allowed():
     # Light of Ruin is not in Floette's SV learnset but is legal in M-B
     v = LegalValidator("m-b")

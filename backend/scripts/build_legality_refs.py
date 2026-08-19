@@ -23,6 +23,7 @@ from app.config import REFS_DIR  # noqa: E402
 ITEMS_URL = "https://play.pokemonshowdown.com/data/items.js"
 LEARNSETS_URL = "https://play.pokemonshowdown.com/data/learnsets.json"
 ABILITIES_URL = "https://play.pokemonshowdown.com/data/abilities.js"
+POKEDEX_URL = "https://play.pokemonshowdown.com/data/pokedex.js"
 
 _CHAMP_ROSTER = REFS_DIR / "champions_roster.json"
 _CHAMP_OVERRIDES = REFS_DIR / "champions_overrides.json"
@@ -96,17 +97,59 @@ def build_abilities() -> dict:
     return {key: {"name": entry.get("name") or key} for key, entry in battle.items()}
 
 
+def build_prevo_map() -> dict:
+    """Species key -> set of ALL pre-evolution species keys (walk the chain).
+
+    Evolved Pokémon inherit their pre-evolutions' (egg/level) moves — the
+    Showdown learnset.json does NOT inline those, so e.g. Bisharp/Kingambit
+    miss Sucker Punch (which Pawniard has) and Conkeldurr misses Mach Punch
+    (which Timburr has). We recompute them from the pokedex prevo chain.
+    """
+    raw = _fetch(POKEDEX_URL).decode()
+    tmp = Path("/tmp/opencode/pma_pokedex.js")
+    tmp.parent.mkdir(parents=True, exist_ok=True)
+    tmp.write_text(raw)
+    out = subprocess.check_output(
+        ["node", "-e", "console.log(JSON.stringify(require('/tmp/opencode/pma_pokedex.js').BattlePokedex||{}))"],
+        text=True,
+    )
+    pokedex = json.loads(out)
+    prevo_of: dict[str, str] = {}
+    for key, entry in pokedex.items():
+        pv = entry.get("prevo")
+        if isinstance(pv, str):
+            prevo_of[key] = species_key(pv)
+    result: dict[str, set] = {}
+    for key in pokedex:
+        chain: set = set()
+        cur = prevo_of.get(key)
+        guard = 0
+        while cur and guard < 20:
+            chain.add(cur)
+            cur = prevo_of.get(cur)
+            guard += 1
+        result[key] = chain
+    return result
+
+
 def build_learnsets() -> dict:
     roster = json.loads(_CHAMP_ROSTER.read_text(encoding="utf-8"))
     names = [r["name"] for r in roster.get("available", [])]
     names += [r["name"] for r in roster.get("mega_forms", [])]
     keys = {species_key(n) for n in names}
     raw = json.loads(_fetch(LEARNSETS_URL).decode())
+    prevo = build_prevo_map()
     out = {}
     for key in keys:
-        entry = raw.get(key)
-        if entry and entry.get("learnset"):
-            out[key] = sorted(entry["learnset"].keys())
+        moves: set = set()
+        for sk in [key] + sorted(
+            s for s in prevo.get(key, set()) if s in raw
+        ):
+            entry = raw.get(sk)
+            if entry and entry.get("learnset"):
+                moves |= set(entry["learnset"].keys())
+        if moves:
+            out[key] = sorted(moves)
     return out
 
 

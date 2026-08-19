@@ -53,6 +53,11 @@ Rules of the format:
   only real abilities, and only real moves that the chosen species can learn.
   Every generated team will be checked deterministically; illegal entries are
   rejected and the team is re-generated.
+- DO NOT rely on memory for a species' movepool or availability — movepools
+  change between generations and many popular moves were removed or are
+  unavailable this regulation. Only use moves that exist in THIS regulation's
+  data. If told a move is illegal, replace it with one from the species' legal
+  move list you are given.
 - Build ANTIMETA teams: they exist to beat the provided metagame, not mirror it.
 
 Your output MUST be valid JSON matching this exact structure:
@@ -238,7 +243,7 @@ class LLMTeamBuilder(TeamBuilder):
                     f"Team {slot + 1}: fixing {len(issues)} legality issue(s) "
                     f"(attempt {attempt + 1}/{repair_attempts + 1})..."
                 )
-            last_reasons = issues
+            last_reasons = self._enrich_feedback(issues, proposed.team, validator)
         # exhausted repair attempts: fall back to in-place auto-fixing, then
         # require the team to be FULLY legal (species included) or drop it
         for p in proposed.team.pokemon:
@@ -253,6 +258,49 @@ class LLMTeamBuilder(TeamBuilder):
     @staticmethod
     def _select_teams(accepted, targets, need):
         return accepted[:need]
+
+    def _enrich_feedback(
+        self,
+        issues: list[str],
+        team,
+        validator: LegalValidator,
+    ) -> list[str]:
+        """Append a species' legal moves when an illegal move is flagged.
+
+        This is regulation-agnostic: it's derived from the current data, so it
+        never goes stale like a hardcoded substitute would. It gives the LLM
+        concrete legal moves to reach for instead of guessing from memory.
+        """
+        import re as _re
+
+        out = list(issues)
+        for p in team.pokemon:
+            flagged = [
+                _re.search(r"'([^']+)' is not a legal move", e)
+                for e in issues
+            ]
+            if not any(f and f.group(1) for f in flagged):
+                continue
+            legal = validator.store.learnset_moves(p)
+            if not legal:
+                continue
+            names = sorted(
+                (validator.store.move(m) or {}).get("name", m) for m in legal
+            )
+            # cap the list to keep the prompt compact but useful
+            preview = names[:80]
+            out.append(
+                f"Legal moves for {p.name or p.id}: {', '.join(preview)}"
+                + ("..." if len(names) > 80 else "")
+            )
+        # de-dupe while preserving order
+        seen = set()
+        deduped = []
+        for e in out:
+            if e not in seen:
+                seen.add(e)
+                deduped.append(e)
+        return deduped
 
     async def _gen_one(
         self,
