@@ -22,6 +22,7 @@ from app.config import REFS_DIR  # noqa: E402
 
 ITEMS_URL = "https://play.pokemonshowdown.com/data/items.js"
 LEARNSETS_URL = "https://play.pokemonshowdown.com/data/learnsets.json"
+ABILITIES_URL = "https://play.pokemonshowdown.com/data/abilities.js"
 
 _CHAMP_ROSTER = REFS_DIR / "champions_roster.json"
 _CHAMP_OVERRIDES = REFS_DIR / "champions_overrides.json"
@@ -82,6 +83,19 @@ def build_items() -> dict:
     return items
 
 
+def build_abilities() -> dict:
+    raw = _fetch(ABILITIES_URL).decode()
+    tmp = Path("/tmp/opencode/pma_abilities.js")
+    tmp.parent.mkdir(parents=True, exist_ok=True)
+    tmp.write_text(raw)
+    out = subprocess.check_output(
+        ["node", "-e", "console.log(JSON.stringify(require('/tmp/opencode/pma_abilities.js').BattleAbilities||{}))"],
+        text=True,
+    )
+    battle = json.loads(out)
+    return {key: {"name": entry.get("name") or key} for key, entry in battle.items()}
+
+
 def build_learnsets() -> dict:
     roster = json.loads(_CHAMP_ROSTER.read_text(encoding="utf-8"))
     names = [r["name"] for r in roster.get("available", [])]
@@ -105,8 +119,13 @@ def main() -> None:
     (REFS_DIR / "learnsets.json").write_text(
         json.dumps(learnsets, indent=1, sort_keys=True), encoding="utf-8"
     )
+    abilities = build_abilities()
+    (REFS_DIR / "abilities.json").write_text(
+        json.dumps(abilities, indent=1, sort_keys=True), encoding="utf-8"
+    )
     print(f"items.json:      {len(items)} items -> {REFS_DIR / 'items.json'}")
     print(f"learnsets.json:  {len(learnsets)} species -> {REFS_DIR / 'learnsets.json'}")
+    print(f"abilities.json:  {len(abilities)} abilities -> {REFS_DIR / 'abilities.json'}")
 
 
 if __name__ == "__main__":

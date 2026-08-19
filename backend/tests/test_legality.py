@@ -151,3 +151,18 @@ def test_full_legal_team_clean():
     for p in t.pokemon:
         v.repair_pokemon(p)
     assert v.team_issues(t) == []
+
+
+def test_weather_abilities_known_and_kept():
+    # regression: abilities.json was missing entirely, so every ability was
+    # stripped by repair_pokemon, which broke playstyle coverage downstream
+    v = LegalValidator("m-b")
+    assert "sandstream" in v.store.abilities
+    assert "snowwarning" in v.store.abilities
+    assert "drizzle" in v.store.abilities
+    p = _pk("Tyranitar", id_="248", ab="Sand Stream")
+    v.repair_pokemon(p)
+    assert p.ability == "Sand Stream"
+    d = _pk("Excadrill", id_="530", ab="Sand Rush")
+    v.repair_pokemon(d)
+    assert d.ability == "Sand Rush"
