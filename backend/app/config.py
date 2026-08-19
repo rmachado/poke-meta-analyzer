@@ -28,7 +28,10 @@ class Settings(BaseSettings):
     llm_base_url: str = "http://127.0.0.1:11434/v1"
     llm_api_key: str = ""
     llm_model: str = "deepseek-v4-pro"
-    llm_max_tokens: int = 8192
+    # Per-call max OUTPUT tokens. The full VGC playbook is inlined into the
+    # system prompt (~8k tokens of input), which with verbose model output can
+    # still push one team's response to the cap — keep this generous (16384).
+    llm_max_tokens: int = 16384
     llm_temperature: float = 0.0
     # dump every LLM request/response to files for debugging; empty -> backend/.pma_llm_dumps
     llm_dump_dir: str = ""
