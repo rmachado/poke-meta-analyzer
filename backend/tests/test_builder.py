@@ -157,3 +157,36 @@ def test_illegal_team_is_fed_back_and_corrected(monkeypatch):
     # the repair prompt carried the concrete legality problem
     assert "not a legal move" in fake.prompt
     assert "Will-O-Wisp" in fake.prompt
+
+
+def test_illegal_species_never_returned_even_after_repairs(monkeypatch):
+    # regression: an illegal species (Amoonguss/Cresselia are not in M-B's
+    # roster) must NOT end up in a returned team, even when the LLM keeps
+    # returning it across all repair attempts — it should be dropped instead
+    bad = json_copy(VALID_TEAM)
+    bad["pokemon"][0] = {"name": "Amoonguss", "item": "Focus Sash", "ability": "Regenerator",
+                         "nature": "Bold", "evs": {"hp": 252, "def": 252},
+                         "moves": ["Spore", "Rage Powder", "Protect"]}
+    too = json_copy(VALID_TEAM)
+    too["pokemon"][1] = {"name": "Cresselia", "item": "Sitrus Berry", "ability": "Levitate",
+                         "nature": "Sassy", "evs": {"hp": 252, "def": 252},
+                         "moves": ["Ice Beam", "Trick Room", "Protect"]}
+
+    class StubbornLLM:
+        # always returns an illegal-team response regardless of feedback
+        async def complete(self, system, messages, **kw):
+            # alternate so both illegal species are exercised
+            if "Amoonguss" in messages[-1]["content"] and "LEGALITY" in messages[-1]["content"]:
+                return {"teams": [too]}
+            return {"teams": [bad]}
+
+    builder = LLMTeamBuilder()
+    fake = StubbornLLM()
+    monkeypatch.setattr("app.builders.llm_builder.get_llm_client", lambda: fake)
+    tm = ThreatModel(regulation_id="m-b", date_range="", threats=[], archetypes=[])
+    cm = CounterMatrix(entries=[])
+    teams = asyncio.run(builder.build(tm, cm, _req(1), progress=lambda m: None))
+    # nothing should be returned — no illegal species may slip through
+    assert len(teams) == 0
+    returned_names = {p["name"] for t in teams for p in t["team"]["pokemon"]}
+    assert "Amoonguss" not in returned_names and "Cresselia" not in returned_names

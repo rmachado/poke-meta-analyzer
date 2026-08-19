@@ -190,10 +190,11 @@ class LLMTeamBuilder(TeamBuilder):
                     f"(attempt {attempt + 1}/{repair_attempts + 1})..."
                 )
             last_reasons = issues
-        # exhausted repair attempts: fall back to in-place auto-fixing
+        # exhausted repair attempts: fall back to in-place auto-fixing, then
+        # require the team to be FULLY legal (species included) or drop it
         for p in proposed.team.pokemon:
             validator.repair_pokemon(p)
-        if not validator.team_issues(proposed.team):
+        if not validator.legality_report(proposed.team):
             log.info("  slot %d/%d: auto-fixed as fallback", slot + 1, total)
             return proposed
         log.info("  slot %d/%d: abandoned after %d repair attempts",
