@@ -3,6 +3,8 @@ counter matrix and threat model."""
 from __future__ import annotations
 
 import json
+import logging
+import time as _time
 from functools import lru_cache
 from pathlib import Path
 
@@ -14,6 +16,8 @@ from app.models.domain import Pokemon, Team
 from app.models.report import Matchup, ProposedTeam
 from app.models.threat import CounterMatrix, ThreatModel
 from app.refs.store import get_store
+
+log = logging.getLogger("pma.builder")
 
 MEGA_ITEMS = {
     "Floettite", "Staraptite", "Froslassite", "Scovillainite", "Excadrillite",
@@ -109,6 +113,8 @@ class LLMTeamBuilder(TeamBuilder):
         llm = get_llm_client()
         validator = LegalValidator(request.regulation_id)
         base_prompt = self._build_prompt(threat_model, counter_matrix, request)
+        log.info("building %s teams: %d threats, %d matrix entries, targets=%s",
+                 request.num_teams, len(threat_model.threats), len(counter_matrix.entries), request.targets)
         attempts = 0
         max_attempts = 3
         feedback = ""
@@ -118,9 +124,18 @@ class LLMTeamBuilder(TeamBuilder):
             user = base_prompt
             if feedback:
                 user += "\n\n# PREVIOUS REJECTIONS — fix these and do not repeat them\n" + feedback
+            t0 = _time.perf_counter()
+            if progress:
+                progress(f"LLM: generating teams (attempt {attempts}/{max_attempts})…")
             data = await llm.complete(_build_system_prompt(), [{"role": "user", "content": user}])
+            dt = _time.perf_counter() - t0
             teams_raw = data.get("teams", [])
+            log.info("LLM round %d: %d raw teams in %.1fs (prompt %d chars)",
+                     attempts, len(teams_raw), dt, len(user))
+            t1 = _time.perf_counter()
             ok, rejected, feedback = self._enforce(teams_raw, validator, request)
+            log.info("validation round %d: %d accepted, %d rejected (%.1fs)",
+                     attempts, len(ok), len(rejected), _time.perf_counter() - t1)
             seen = {t.title for t in accepted}
             accepted += [t for t in ok if t.title not in seen]
 
@@ -136,12 +151,14 @@ class LLMTeamBuilder(TeamBuilder):
                     "(e.g. Drizzle + Swift Swim for rain, Trick Room + slow mons, "
                     "Sand Stream for sand, Reflect/Light Screen for screens)."
                 )
+                log.info("playstyles missing: %s", missing)
                 if progress:
                     progress(f"Missing requested playstyles: {', '.join(missing)}")
             if (not rejected and not missing) or attempts >= max_attempts:
                 break
             if progress and rejected:
                 progress(f"Auto-fixes applied; regenerating {len(rejected)} illegal team(s): {rejected}")
+        log.info("done: %d legal teams after %d round(s)", len(accepted), attempts)
         return accepted[: request.num_teams]
 
     def _enforce(

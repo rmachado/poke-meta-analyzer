@@ -11,7 +11,7 @@ interface Props {
 
 export default function BuildView({ teams, pastes, error, onBack, onBuildStart }: Props) {
   const [numTeams, setNumTeams] = useState(5);
-  const [numThreats, setNumThreats] = useState(15);
+  const [numThreats, setNumThreats] = useState(20);
   const [targets, setTargets] = useState("");
   const [instructions, setInstructions] = useState("");
   const [running, setRunning] = useState(false);

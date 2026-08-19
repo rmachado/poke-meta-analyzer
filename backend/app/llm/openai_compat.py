@@ -2,12 +2,16 @@
 from __future__ import annotations
 
 import json
+import logging
+import time
 from typing import Optional
 
 import httpx
 
 from app.config import get_settings
 from app.llm.base import LLMClient, LLMError
+
+log = logging.getLogger("pma.llm")
 
 
 class OpenAICompatClient(LLMClient):
@@ -62,15 +66,30 @@ class OpenAICompatClient(LLMClient):
 
         last_content = ""
         for attempt in range(attempts):
+            t0 = time.perf_counter()
+            log.info(
+                "chat.completions attempt %d/%d: model=%s max_tokens=%d messages=%d",
+                attempt + 1, attempts, self.model, max_tokens, len(convo),
+            )
             try:
                 async with httpx.AsyncClient(verify=False, timeout=180.0) as hc:
                     r = await hc.post(self.chat_endpoint, json=_payload(), headers=headers)
                     r.raise_for_status()
+                    status = r.status_code
                     data = r.json()
             except httpx.HTTPStatusError as e:
                 raise LLMError(f"LLM HTTP {e.response.status_code}: {e.response.text[:400]}") from e
             except httpx.HTTPError as e:
                 raise LLMError(f"LLM request failed: {e}") from e
+            dt = time.perf_counter() - t0
+            usage = data.get("usage") or {}
+            log.info(
+                "chat.completions responded in %.1fs (http %d, tokens in=%s out=%s total=%s)",
+                dt, status,
+                usage.get("prompt_tokens", "?"),
+                usage.get("completion_tokens", "?"),
+                usage.get("total_tokens", "?"),
+            )
 
             content = self._extract_text(data)
             if content is None:

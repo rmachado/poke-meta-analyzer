@@ -13,6 +13,7 @@ def _make_client(monkeypatch, responses):
     class FakeResponse:
         def __init__(self, payload):
             self._payload = payload
+            self.status_code = 200
 
         def raise_for_status(self):
             pass

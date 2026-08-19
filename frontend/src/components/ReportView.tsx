@@ -18,6 +18,18 @@ function verdictColor(v: string) {
   return "text-slate-400";
 }
 
+function koColor(v: string) {
+  if (v === "OHKO") return "bg-emerald-500/15 text-emerald-300 border-emerald-500/40";
+  if (v === "2HKO") return "bg-lime-500/10 text-lime-300 border-lime-500/30";
+  return "bg-sky-500/10 text-sky-300 border-sky-500/30";
+}
+
+function surviveColor(v: string) {
+  if (v === "always") return "bg-emerald-500";
+  if (v === "never") return "bg-red-500";
+  return "bg-amber-500";
+}
+
 export default function ReportView({ result, building, log, error, onBack, onRestart }: Props) {
   const [copied, setCopied] = useState<Record<string, boolean>>({});
   const [showMarkdown, setShowMarkdown] = useState(false);
@@ -61,39 +73,66 @@ export default function ReportView({ result, building, log, error, onBack, onRes
       )}
 
       <Section title={`Metagame snapshot (${result.threat_model.threats.length} threats)`}>
-        <div className="flex flex-wrap gap-2">
-          {result.threat_model.threats.slice(0, 10).map((t) => {
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
+          {result.threat_model.threats.map((t) => {
             const s = t.set_frequency.pokemon;
             return (
               <div key={s.name} className="rounded-lg bg-slate-900 border border-slate-800 px-3 py-2 text-xs">
                 <div className="font-semibold flex items-center gap-1.5">
                   <Sprite info={s} size={28} title={`${s.name} · ${s.item}`} />
-                  {s.name} <span className="text-slate-500">×{t.teams_used_on}</span>
+                  <span className="truncate">{s.name}</span>
+                  <span className="text-slate-500 ml-auto shrink-0">×{t.teams_used_on}</span>
                 </div>
-                <div className="text-slate-400">{s.item} / {s.ability}</div>
-                <div className="text-slate-500">{s.moves.join(", ")}</div>
+                <div className="text-slate-400 mt-1 truncate">{s.item} / {s.ability}</div>
+                <div className="text-slate-500 truncate">{s.moves.join(", ")}</div>
               </div>
             );
           })}
         </div>
       </Section>
 
-      <Section title="Deterministic counter matrix">
-        <div className="grid md:grid-cols-2 gap-3">
-          {result.counter_matrix.entries.map((e) => (
-            <div key={e.threat_name} className="rounded-xl bg-slate-900 border border-slate-800 p-3">
-              <div className="font-semibold text-sm mb-2">vs {e.threat_name}</div>
-              <ul className="space-y-1 text-xs text-slate-300">
-                {e.counters.slice(0, 5).map((c, i) => (
-                  <li key={i}>
-                    <span className="text-slate-100 font-medium">{c.pokemon}</span>{" "}
-                    <span className={c.ko_after === "OHKO" ? "text-emerald-400" : ""}>{c.ko_after}</span>
-                    <span className="text-slate-500"> · {c.survives} · {c.calc_note}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+      <Section title="Counter matrix">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+          {result.counter_matrix.entries.map((e) => {
+            const threat = result.threat_model.threats.find(
+              (t) => t.set_frequency.pokemon.name === e.threat_name
+            );
+            return (
+              <div key={e.threat_name} className="rounded-xl bg-slate-900 border border-slate-800 p-3 flex flex-col">
+                <div className="flex items-center gap-2 mb-2">
+                  <Sprite info={threat?.set_frequency.pokemon ?? {}} size={30} title={e.threat_name} className="rounded-md bg-slate-800" />
+                  <h4 className="font-semibold text-sm truncate">
+                    vs {e.threat_name}
+                    {threat && <span className="text-slate-500 font-normal"> ×{threat.teams_used_on}</span>}
+                  </h4>
+                </div>
+                <ul className="space-y-1.5 flex-1">
+                  {e.counters.slice(0, 5).map((c, i) => (
+                    <li key={i} className="rounded-lg bg-slate-950/70 border border-slate-800/70 px-2 py-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-slate-100 text-xs">{c.pokemon}</span>
+                        <span className={`shrink-0 rounded-full border px-1.5 py-px text-[10px] font-semibold ${koColor(c.ko_after)}`}>
+                          {c.ko_after}
+                        </span>
+                      </div>
+                      {c.roles.length > 0 && (
+                        <div className="text-[11px] text-slate-400 mt-0.5">{c.roles.join(" · ")}</div>
+                      )}
+                      <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">{c.reasoning}</div>
+                      <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500">
+                        <span className={`inline-block h-1.5 w-1.5 rounded-full ${surviveColor(c.survives)}`} />
+                        <span className="capitalize">{c.survives}</span>
+                        <span className="text-slate-600">· {c.calc_note}</span>
+                      </div>
+                    </li>
+                  ))}
+                  {e.counters.length === 0 && (
+                    <li className="text-xs text-slate-500">no deterministic counter found in pool</li>
+                  )}
+                </ul>
+              </div>
+            );
+          })}
         </div>
       </Section>
 

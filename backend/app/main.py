@@ -22,6 +22,10 @@ from app.render.markdown import render_markdown
 from app.render.pokepaste import to_pokepaste
 from app.services.analysis import build_context
 
+from app.logging_setup import configure as configure_logging
+
+configure_logging()
+
 app = FastAPI(title="Poke Meta Analyzer", version="0.1.0")
 
 settings = get_settings()
@@ -127,34 +131,58 @@ async def analyze(body: AnalyzeRequest):
 # ---------------------------------------------------------------- build
 @app.post("/api/build")
 async def build(body: BuildJob):
-    try:
-        _, threat_model, matrix = await build_context(body.analyze)
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"analyze error: {e}")
-
-    def _progress(label: str):
-        return {"event": "progress", "data": json.dumps({"message": label})}
-
     async def _stream():
-        # milestone: analysis is ready — emit threats + counter matrix immediately
-        # so the UI can render the report while teams are still being built
-        yield f"data: {json.dumps({'event':'analysis','data':{'threat_model':threat_model.model_dump(mode='json'),'counter_matrix':matrix.model_dump(mode='json')}})}\n\n"
+        q: asyncio.Queue = asyncio.Queue()
+
+        def _progress(label: str) -> None:
+            q.put_nowait({"event": "progress", "data": json.dumps({"message": label})})
+
+        async def _producer():
+            try:
+                _progress("Fetching meta teams and analyzing…")
+                _, threat_model, matrix = await build_context(body.analyze)
+                # milestone: analysis is ready — emit threats + counter matrix
+                # immediately so the UI can render the report while teams build
+                q.put_nowait(
+                    {
+                        "event": "analysis",
+                        "data": {
+                            "threat_model": threat_model.model_dump(mode="json"),
+                            "counter_matrix": matrix.model_dump(mode="json"),
+                        },
+                    }
+                )
+                _progress(
+                    f"Analysis done: {len(threat_model.threats)} threats, "
+                    f"{len(matrix.entries)} entries in the counter matrix"
+                )
+                builder = get_builder(body.build.builder_id)
+                results = await builder.build(threat_model, matrix, body.build, progress=_progress)
+                proposed = [t.model_dump(mode="json") for t in results]
+                result = BuildResult(
+                    report_id=uuid.uuid4().hex[:12],
+                    regulation_id=body.analyze.regulation_id,
+                    threat_model=threat_model,
+                    counter_matrix=matrix,
+                    teams=results,
+                )
+                result.markdown = render_markdown(result)
+                q.put_nowait({"event": "result", "data": result.model_dump(mode="json")})
+            except Exception as e:
+                q.put_nowait({"event": "error", "data": str(e)})
+            finally:
+                q.put_nowait(None)  # sentinel
+
+        task = asyncio.create_task(_producer())
         try:
-            builder = get_builder(body.build.builder_id)
-            results = await builder.build(threat_model, matrix, body.build, progress=_progress)
-        except Exception as e:
-            yield f"data: {json.dumps({'event':'error','data':str(e)})}\n\n"
-            return
-        proposed = [t.model_dump(mode="json") for t in results]
-        result = BuildResult(
-            report_id=uuid.uuid4().hex[:12],
-            regulation_id=body.analyze.regulation_id,
-            threat_model=threat_model,
-            counter_matrix=matrix,
-            teams=results,
-        )
-        result.markdown = render_markdown(result)
-        yield f"data: {json.dumps({'event':'result','data':result.model_dump(mode='json')})}\n\n"
+            while True:
+                ev = await q.get()
+                if ev is None:
+                    break
+                yield f"data: {json.dumps(ev)}\n\n"
+        finally:
+            if not task.done():
+                task.cancel()
 
     return StreamingResponse(
         _stream(),
