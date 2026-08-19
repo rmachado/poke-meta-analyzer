@@ -123,6 +123,28 @@ _ILLEGAL_COMMON = [
     "Gouging Fire", "Iron Crown",
 ]
 
+# Common illegal picks -> a LEGAL roster mon that fills the same role. The model
+# has strong priors for these banned archetypes, so give it a legal substitute
+# to reach for instead of listing only an abstract roster. All values are legal.
+_LEGAL_SUBSTITUTES = {
+    "Amoonguss": "Sinistcha (redirection/Rage Powder + healing) or Araquanid or Toxapex",
+    "Indeedee": "Farigiraf (Armor Tail + Follow Me/redirect) or Hatterene",
+    "Indeedee-F": "Farigiraf (Armor Tail + redirect) or Hatterene",
+    "Cresselia": "Milotic or Farigiraf or Reuniclus or Slowbro (bulky support/TR)",
+    "Rillaboom": "Milotic or Azumarill or Scovillain (Grass attacker) or Flapple",
+    "Porygon2": "Reuniclus (bulky TR + Regenerator) or Milotic",
+    "Porygon-Z": "Gengar or Reuniclus or Sylveon (special attacker)",
+    "Dusclops": "Farigiraf (TR setter) or Reuniclus or Slowbro (TR)",
+    "Urshifu": "Staraptor or Sneasler or Conkeldurr (Fighting attacker)",
+    "Incineroar": "Incineroar is LEGAL - keep it",
+    "Toxapex": "Toxapex is LEGAL - keep it",
+    "Ferrothorn": "Archaludon or Scizor or Corviknight or Aegislash (Steel)",
+    "Landorus-Therian": "Garchomp or Gliscor or Glimmora (Ground attacker)",
+    "Zacian": "Kingambit (Steel attacker)",
+    "Xerneas": "Floette or Sylveon or Primarina (Fairy attacker)",
+    "Calyrex-Shadow": "Gengar or Dragapult or Chandelure (Ghost attacker)",
+}
+
 
 @lru_cache(maxsize=None)
 def _build_system_prompt(regulation_id: str = "") -> str:
@@ -142,6 +164,12 @@ def _build_system_prompt(regulation_id: str = "") -> str:
         "name NOT in the two legal lists above. Pick only from those lists.\n"
         "Illegal examples to NEVER use: "
         + ", ".join(_ILLEGAL_COMMON)
+        + "\n"
+        "# If you were thinking of one of these common-but-illegal roles, use the "
+        "LEGAL substitute instead:\n"
+        + "\n".join(
+            f"- {k} -> {v}" for k, v in _LEGAL_SUBSTITUTES.items() if "is LEGAL" not in v
+        )
         + "\n\n"
     )
     return preamble + SYSTEM.replace(
@@ -200,6 +228,14 @@ class LLMTeamBuilder(TeamBuilder):
                  len(tasks), _time.perf_counter() - t0, len(accepted))
         return accepted[:need]
 
+    @staticmethod
+    def _species_in(issue: str) -> str:
+        """Extract a bare species name from a legality issue string ('' if none)."""
+        import re as _re
+
+        m = _re.search(r"'([^']+)'", issue)
+        return m.group(1) if m else ""
+
     async def _build_one(
         self,
         llm,
@@ -238,7 +274,13 @@ class LLMTeamBuilder(TeamBuilder):
                     f"Team {slot + 1}: fixing {len(issues)} legality issue(s) "
                     f"(attempt {attempt + 1}/{repair_attempts + 1})..."
                 )
-            last_reasons = issues
+            # append a legal-substitute hint for any named illegal species
+            last_reasons = []
+            for e in issues:
+                hit = self._species_in(e)
+                if hit in _LEGAL_SUBSTITUTES:
+                    e = f"{e} -> instead use {_LEGAL_SUBSTITUTES[hit]}"
+                last_reasons.append(e)
         # exhausted repair attempts: fall back to in-place auto-fixing, then
         # require the team to be FULLY legal (species included) or drop it
         for p in proposed.team.pokemon:
