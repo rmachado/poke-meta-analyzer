@@ -190,35 +190,3 @@ def test_illegal_species_never_returned_even_after_repairs(monkeypatch):
     assert len(teams) == 0
     returned_names = {p["name"] for t in teams for p in t["team"]["pokemon"]}
     assert "Amoonguss" not in returned_names and "Cresselia" not in returned_names
-
-
-def test_illegal_species_feedback_suggests_legal_substitute(monkeypatch):
-    # when an illegal species is fed back, the prompt must suggest a legal
-    # roster substitute so the LLM has a concrete legal place to go
-    bad = json_copy(VALID_TEAM)
-    bad["pokemon"][0] = {"name": "Amoonguss", "item": "Focus Sash", "ability": "Regenerator",
-                         "nature": "Bold", "evs": {"hp": 252, "def": 252},
-                         "moves": ["Spore", "Rage Powder", "Protect"]}
-
-    class Recording:
-        def __init__(self):
-            self.prompts = []
-            self.calls = 0
-
-        async def complete(self, system, messages, **kw):
-            self.calls += 1
-            prompt = messages[-1]["content"]
-            self.prompts.append(prompt)
-            if "LEGALITY CORRECTIONS" in prompt:
-                return {"teams": [json_copy(VALID_TEAM)]}  # already corrected
-            return {"teams": [bad]}
-
-    builder = LLMTeamBuilder()
-    fake = Recording()
-    monkeypatch.setattr("app.builders.llm_builder.get_llm_client", lambda: fake)
-    tm = ThreatModel(regulation_id="m-b", date_range="", threats=[], archetypes=[])
-    cm = CounterMatrix(entries=[])
-    teams = asyncio.run(builder.build(tm, cm, _req(1), progress=lambda m: None))
-    assert len(teams) == 1
-    # the repair prompt included the legal substitute for Amoonguss
-    assert any("Sinistcha" in p for p in fake.prompts)

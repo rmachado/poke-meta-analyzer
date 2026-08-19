@@ -113,12 +113,13 @@ working, move on. Scrapping a team is fine — "teambuilding is a muscle."
   metagame**, not the whole type chart. You do NOT need to hit every type super-effectively
   or resist every type — cover what you'll *actually face* (check usage stats).
 - A Pokémon only uses its typing defensively if it has the **stats to back it up**
-  (Buzzwole before Pheromosa for Fighting/Bug; Kartana/Bisharp are Steel but not defensive).
+  (a high-BST Fighting/Bug mon is far more usable than a frail preview of the same typing,
+  and a Steel-typed mon with poor bulk is not a defensive Steel).
 - Good typing lets you: (1) switch in on threats, (2) survive and take control, (3) pressure
   offensively.
 - Heuristic: 3 Pokémon weak to Bug is probably fine; 3 weak to Fairy is a red flag.
 - Don't hunt "perfect typing that solves everything" — that's 6th-Pokémon-Syndrome thinking.
-- In restricted formats (Xerneas, Primal Groudon/Kyogre, Calyrex-Shadow), typing that
+- In restricted formats (the format's big legendary hitters that are legal), typing that
   resists the big hitters matters far more than the rest of the chart.
 
 ### 3.2 Utility moves
@@ -150,8 +151,9 @@ Fast frail sweepers run more attacks; bulky support runs more utility.
 - **Setup** — Swords Dance / Belly Drum / Nasty Plot / Dragon Dance / Quiver Dance. Risky in
   doubles (two opponents); best with priority/speed or Fake Out/Follow Me protection. Most
   successful setup raises *offense* (defensive-only setup struggles to close games).
-- **Recovery** — for naturally bulky Pokémon that chip opponents (Porygon2, Dusclops,
-  Milotic). Use it when most neutral hits do ≤40%.
+- **Recovery** — for naturally bulky Pokémon that chip opponents (e.g. a bulky
+  normal-type TR-setter, a bulky ghost-type Trick Room setter, or a bulky water-type).
+  Use it when most neutral hits do ≤40%.
 - **Anti-setup** — Haze (resets all stat changes), Roar/Whirlwind/Dragon Tail (force switches,
   reset boosts; nearly always move last, so they beat Trick Room's -7 priority). 
 - **Manual weather** (Sunny Day/Rain Dance) — re-set weather *after* the opponent's setter.
@@ -164,8 +166,9 @@ forms of speed control per team.** From Gen 8 on, speed changes apply *immediate
 a turn (dynamic speed), so first-turn Tailwind/Trick-Room combos are devastating.
 
 - **Tailwind** — doubles your side's Speed 4 turns (3 effective turns for the setter).
-  Prankster/fast users (Whimsicott, Talonflame). Pairs with offensive pressure. Struggles
-  hard vs Trick Room.
+  Best on a Prankster user (priority Tailwind) or a fast, naturally quick user, ideally
+  one with good defensive typing or secondary utility (e.g. resetting weather, Encore).
+  Pairs with offensive pressure. Struggles hard vs Trick Room.
 - **Trick Room** — reverses order 5 turns, -7 priority, sets last → 4 effective turns.
   Historically the strongest speed control (won 7 of 12 Worlds). See §3.6.
 - **Speed drops** — Icy Wind / Electroweb / Bulldoze. Low commitment, high value late game
@@ -173,11 +176,12 @@ a turn (dynamic speed), so first-turn Tailwind/Trick-Room combos are devastating
 - **Speed boosts** — generally better than dropping (your boost persists; their drop is gone
   when they faint). Dragon Dance, Quiver Dance, Max Airstream (Dynamax formats).
 - **Priority** — bypasses speed control; great for picking off low-HP targets or finishing
-  what a partner started (Grassy Glide Rillaboom, Sucker Punch, Aqua Jet, Extreme Speed).
+  what a partner started (a priority Grass move from a physical Grass attacker, Sucker Punch,
+  Aqua Jet, Extreme Speed).
 - **Natural speed** — fast Pokémon win when no control is up and force opponents to burn
   resources on their own control. All-slow teams are "unlucky"; all-fast teams are frail.
-- **Others** (situational): Thunder Wave, Quash (Sableye), Trick + Lagging Tail, Speed Swap.
-  Generally not consistent enough to rely on.
+- **Others** (situational): Thunder Wave, Quash (a Prankster user), Trick + Lagging Tail,
+  Speed Swap. Generally not consistent enough to rely on.
 
 ### 3.4 Items
 Four categories; pick to **bolster a strength** or **mitigate a weakness**. ~10–15 items
@@ -187,7 +191,7 @@ dominate any format.
   33% berries (Figy/Iapapa/Aguav/Wiki/Mago — for bulky or recoil Pokémon).
 - **Damage output**: Life Orb, Choice Specs/Band, Weakness Policy, type-boosting items.
   Choice items for Pokémon with one clear best attack; type-boosting if it wants to
-  Protect/switch moves (Mystic Water Urshifu over Choice Band).
+  Protect/switch moves (a type-boosting item on a Water attacker if it needs to Protect).
 - **Mitigation/survival**: Assault Vest, type-resist berries (Shuca/Coba etc.), Focus Sash,
   Eviolite.
 - **Support**: Safety Goggles (Spore immunity), Lum Berry, Light Clay, Mental Herb.
@@ -203,7 +207,7 @@ Protect wastes their turn, but they can't safely ignore your Pokémon.
 
 - **Decide via two numbers:** if the Pokémon takes ≥50% from a chunk of the metagame, it
   needs Protect. If it's bulky and takes <50% widely, recovery or another move may beat
-  Protect (Cresselia/Dusclops/Porygon2 often skip it).
+  Protect (bulky defensive supports often skip it).
 - Loose target: **~4 of 6** Pokémon carry Protect. Choice-item and Assault Vest holders can't.
 - Weigh Protect vs the next-best move: extra coverage is useless if you faint without Protect.
 
@@ -214,11 +218,14 @@ first. Stronger in doubles (two attackers per turn).
 
 - **Hard Trick Room team:** 2 setters, 1–2 helpers, 1–2 sweepers. Run a fallback fast mode
   in case you can't set.
-- **Setters** — bulky (Cresselia, Dusclops, Porygon2) or offensive (Hatterene, Reuniclus).
-- **Helpers** — Fake Out (Incineroar, Scrafty) or redirection (Amoonguss, Indeedee-F).
-  A redirector getting KO'd turn 1 can be *good* (free switch into a sweeper).
-- **Sweepers** — slow, bulky, hard-hitting, hard to switch into (Rhyperior, Torkoal,
-  Glastrier), often Life Orb/Weakness Policy.
+- **Setters** — bulky (e.g. a bulky Psychic/Normal support with great defenses) or
+  offensive (a fragile high-SpA setter that trades set-ability for damage).
+- **Helpers** — a bulky Intimidate + Fake Out pivot, or a redirector (bulky Follow Me /
+  Rage Powder user). A redirector getting KO'd turn 1 can be *good* (free switch into a
+  sweeper).
+- **Sweepers** — slow, bulky, hard-hitting, hard to switch into (a slow Rock attacker, a
+  slow Fire-type weather setter, an Ice-type Trick Room sweeper), often Life Orb/Weakness
+  Policy.
 - **Counters:** Taunt, Roar/Dragon Tail (beat -7 priority), re-using Trick Room to cancel it,
   Imprison + Trick Room, and your own slow Pokémon that exploit the opponent's Trick Room.
   You don't need your whole team to benefit — a 2-mon Trick Room *mode* is often enough.
@@ -232,14 +239,17 @@ first. Stronger in doubles (two attackers per turn).
   *signal*, not the definition. Good = matches *your* criteria for winning.
 - **Aaron Traylor:** a good Pokémon *fundamentally challenges the opponent* — does so much
   that opponents lack tools to deal with it even when prepared.
-- **Wolfe:** (1) **field/board presence** — impact just by being on the field (Kyogre's
-  damage, Incineroar's support); without it a Pokémon is *ignorable*; (2) **consistency** —
-  doesn't lose value once revealed, reduces variance; (3) **base stats** — must do one thing
-  well (Raichu is good on Speed alone); (4) **enables teammates** (a 4-vs-4, not four 1-vs-1s).
+- **Wolfe:** (1) **field/board presence** — impact just by being on the field (a weather
+  setter's passive damage/weather, a bulky Intimidate Fake-Out pivot's support); without it
+  a Pokémon is *ignorable*; (2) **consistency** — doesn't lose value once revealed, reduces
+  variance; (3) **base stats** — must do one thing well (a mon is good on raw Speed alone);
+  (4) **enables teammates** (a 4-vs-4, not four 1-vs-1s).
 - **Aaron Zheng:** a good Pokémon matches up well vs the most common Pokémon, and commands
-  pressure **with no setup required** (Zacian-C). Red flags: needs a setup move/item or a
-  field state to matter, needs hard predictions, no safe plays, no coverage.
-- Sejun Park's 2014 Worlds Pachirisu = uncommon ≠ bad. Don't assume "good" = "common."
+  pressure **with no setup required** (a high-powered Beast-like attacker with instant
+  presence). Red flags: needs a setup move/item or a field state to matter, needs hard
+  predictions, no safe plays, no coverage.
+- A famously unorthodox 2014 Worlds winner (a far-from-meta pick) shows uncommon ≠ bad.
+  Don't assume "good" = "common."
 - Self-audit: are you picking Pokémon that meet your criteria, or *band-aids* for holes? If a
   Pokémon doesn't meet your own definition of good, rethink the team from a new angle.
 
@@ -252,8 +262,9 @@ How Pokémon cover each other's weaknesses and enable each other's strengths.
 - **Defensive synergy** = **switchability** — one switches in for the other (typing + bulk +
   abilities). In doubles, great defense alone isn't enough (they target your partner); use
   Intimidate/Screens to protect *both*.
-- **Anti-synergy** = getting in each other's way (Tapu Fini's Misty Surge vs Amoonguss's
-  Spore; weather/terrain wars; Prankster vs Psychic Terrain). Some anti-synergy is tolerable.
+- **Anti-synergy** = getting in each other's way (a terrain setter's terrain cancelling a
+  sleep-user's Spore; weather/terrain wars; Prankster vs Psychic Terrain). Some anti-synergy
+  is tolerable.
 - Classic defensive cores: **Fire/Water/Grass** (bulky offense, each resists the others'
   threats) and **Dragon/Fairy/Steel** ("Fantasy" — high BST, flexible). No blueprint is
   universal; which types you need is metagame-dependent.
@@ -263,12 +274,13 @@ How Pokémon cover each other's weaknesses and enable each other's strengths.
 - **Teambuilding mode** = 2–3 Pokémon that work together in a way the rest of the team
   doesn't (a rain mode, a Trick Room mode on a fast team). Adds depth but can restrict your
   lead options and make the team disjointed.
-- **Battling mode** = the reusable game plan you actually bring to games (e.g. "Xerneas setup
-  mode" vs "late-game Xerneas mode"). "Do I always need the same four in certain matchups?"
+- **Battling mode** = the reusable game plan you actually bring to games (e.g. a powerful
+  set-up mode you protect vs the same mode used as a late-game cleaner). "Do I always need
+  the same four in certain matchups?"
 - **Archetype** = a popularized, optimized core with defined strengths/weaknesses that
-  defines a team type (e.g. "Standard Zacian"). Identify them from tournament results
-  (Victory Road). Build *against* them via a threat list; solving popular cores is the
-  hardest, most rewarding part of VGC.
+  defines a team type (e.g. a standard Steel-type attacker build). Identify them from
+  tournament results (Victory Road). Build *against* them via a threat list; solving popular
+  cores is the hardest, most rewarding part of VGC.
 
 ### 4.4 Consistency (and "your team determines your luck")
 Consistency = winning regardless of variation (opponent knowledge, teams, RNG). Three levels:
@@ -294,8 +306,8 @@ Consistency = winning regardless of variation (opponent knowledge, teams, RNG). 
 - Wolfe's soft floor: **don't go below ~90% accuracy** without a good reason. Valid reasons:
   a more accurate version already on the set, no substitute (Precipice Blades, Rock Slide),
   accuracy support (Gravity), or the move is a bonus-not-required play.
-- Some Pokémon inherently rely on inaccurate moves (Rotom-W's Hydro Pump is its only Water
-  move). Prefer Pokémon that don't.
+- Some Pokémon inherently rely on inaccurate moves (e.g. a bulky Water-type whose only
+  strong Water move is Hydro Pump). Prefer Pokémon that don't.
 
 ### 4.6 Surprise factor (and Bo1 vs Bo3)
 - Pokémon is an **imperfect-information** game: moves/items/natures/EVs are hidden.
@@ -311,8 +323,8 @@ Consistency = winning regardless of variation (opponent knowledge, teams, RNG). 
   popular — a descriptive concept, context-specific (ladder vs your local vs a specific event).
 - You can often win knowing only the **top ~50** legal Pokémon.
 - You can't build tools to beat opponents without knowing what they'll use. Build a
-  **threat list**. A Pokémon that matches up well against the metagame (Rillaboom when
-  Water-types dominate) is valuable. A **metagame shift** (e.g. after a big tournament)
+  **threat list**. A Pokémon that matches up well against the metagame (e.g. a Grass attacker
+  when Water-types dominate) is valuable. A **metagame shift** (e.g. after a big tournament)
   changes which strengths matter.
 - Learn it via: playing games, usage stats (Pikalytics), streamers, recent tournament
   results, and peers. You don't need 100% accuracy — a rough idea is enough to build.
@@ -338,8 +350,9 @@ Consistency = winning regardless of variation (opponent knowledge, teams, RNG). 
 - **Always invest in an odd number of stats** (3 or 5), never 2/4/6 — otherwise you waste EVs.
 - Nature = +10% one stat, −10% another (rounded down). A neutral nature is never optimal.
 - Get the most nature value by boosting the stat that is **highest after EVs**.
-- Diminishing marginal returns: a point on a *low* stat (Kartana SpD) shifts damage more than
-  a point on a *high* stat (Blissey SpD). You get the most value from the *lowest* stats.
+- Diminishing marginal returns: a point on a *low* stat (e.g. a fragile Grass/Steel's
+  pitiful SpD) shifts damage more than a point on a *high* stat (e.g. a fat Pink-type's
+  huge SpD). You get the most value from the *lowest* stats.
 - HP scaling interactions: Life Orb recoil (10%, prefers a low last digit), Grassy Terrain
   (1/16, wants HP just above a multiple of 16), Sandstorm (1/16, wants just *below*).
 
@@ -378,7 +391,8 @@ A complex spread optimizes a *specific* goal (survive X, outspeed Y, KO Z). Proc
 - Surviving "with a sliver" is fragile (Sand, Fake Out, entry damage, weak spread moves break it).
 - Over-engineering can change how the Pokémon *functions* — you may lose the role you added
   it for.
-- Taking Speed EVs for bulk loses you the mirror (two Terrakion: the faster wins).
+- Taking Speed EVs for bulk loses you the mirror (two identical fast physical attackers:
+  the faster wins).
 - **When in doubt, start simple.** Most players keep simple spreads; complex ones grow out
   of practice games ("I got KO'd by something I expected to survive → open the calculator").
 
@@ -393,7 +407,7 @@ A complex spread optimizes a *specific* goal (survive X, outspeed Y, KO Z). Proc
 - **Island Pokémon** — a Pokémon the opponent can safely *ignore* while 2v1-ing its partners.
   Test: "can my opponent safely ignore this without consequence?" Every Pokémon must be an
   *active participant* (offensive or supportive pressure). Don't port Singles stall/walls
-  (Toxapex, Shuckle) into doubles.
+  (a pure defensive sponge or a pure hazard-setter) into doubles.
 - **Beating a Pokémon is hard** — you can't KO something 100% of the time (Fake Out,
   redirection, Protect, Intimidate, switching). A **counter** nearly always beats it; a
   **check** is favored but not always. Walls that don't deal damage back are useless. Aim for
