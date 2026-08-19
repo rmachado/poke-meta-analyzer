@@ -98,11 +98,56 @@ _PLAYBOOK = _load_playbook()
 
 
 @lru_cache(maxsize=None)
+def _roster_names() -> tuple[list[str], list[str], set]:
+    """Load the Champions roster: (base names, mega names, all-lowercase set)."""
+    data = json.loads((REFS_DIR / "champions_roster.json").read_text(encoding="utf-8"))
+    base = [r["name"] for r in data.get("available", [])]
+    megas = [r["name"] for r in data.get("mega_forms", [])]
+    alllower = {n.lower() for n in base} | {m.lower() for m in megas}
+    return base, megas, alllower
+
+
+# Classic-but-ILLEGAL VGC mons that the teambuilding playbook references as good
+# meta picks but which are NOT in the M-B roster. Telling the LLM these are off-
+# limits up front stops it reaching for them instead of the legal roster.
+_ILLEGAL_COMMON = [
+    "Amoonguss", "Cresselia", "Rillaboom", "Indeedee", "Indeedee-F",
+    "Porygon2", "Porygon-Z", "Dusclops", "Urshifu", "Urshifu-Rapid-Strike",
+    "Urshifu-Single-Strike", "Landorus-Therian", "Iron Hands",
+    "Iron Bundle", "Baxcalibur", "Ogerpon", "Regieleki", "Calyrex",
+    "Calyrex-Shadow", "Calyrex-Ice", "Zacian", "Zamazenta", "Eternatus",
+    "Xerneas", "Yveltal", "Kyogre", "Groudon", "Rayquaza", "Dialga",
+    "Palkia", "Giratina", "Mewtwo", "Mew", "Arceus", "Lugia", "Ho-Oh",
+    "Celebi", "Solgaleo", "Lunala", "Necrozma", "Koraidon", "Miraidon",
+    "Terapagos", "Zygarde", "Glastrier", "Spectrier", "Raging Bolt",
+    "Gouging Fire", "Iron Crown",
+]
+
+
+@lru_cache(maxsize=None)
 def _build_system_prompt() -> str:
-    base = SYSTEM
-    if _PLAYBOOK:
-        base += "\n\n# VGC TEAMBUILDING PLAYBOOK (follow this methodology)\n" + _PLAYBOOK
-    return base
+    base, megas, alllower = _roster_names()
+    base_list = ", ".join(sorted(base))
+    mega_list = ", ".join(sorted(megas))
+    preamble = (
+        "# LEGALITY (non-negotiable). You MUST generate Pokémon, moves, items and "
+        "abilities ONLY from this Regulation M-B roster and real game data. These "
+        "are the ONLY legal Pokémon — do NOT invent or reuse others.\n"
+        f"LEGAL base Pokémon: {base_list}\n"
+        f"LEGAL Mega forms (write them as 'Mega X'): {mega_list}\n"
+        "# IMPORTANT: the teambuilding methodology below mentions many meta Pokémon "
+        "that are NOT legal in this regulation (e.g. Amoonguss, Cresselia, Rillaboom, "
+        "Indeedee, Porygon2, Dusclops, Urshifu, restricted legendaries). Ignore every "
+        "name NOT in the two legal lists above. Pick only from those lists.\n"
+        "Illegal examples to NEVER use: "
+        + ", ".join(_ILLEGAL_COMMON)
+        + "\n\n"
+    )
+    return preamble + SYSTEM + (
+        "\n\n# VGC TEAMBUILDING PLAYBOOK (follow this methodology, but remember: "
+        "only LEGAL roster Pokémon above)\n"
+        + _PLAYBOOK
+    )
 
 
 class LLMTeamBuilder(TeamBuilder):
