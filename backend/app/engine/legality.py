@@ -170,6 +170,53 @@ class LegalValidator:
             return True, closest[0].upper() + closest[1:]
         return False, ""
 
+    # ------------------------------------------------------------ report
+    def legality_report(self, team: Team) -> list[str]:
+        """Return concrete, actionable legality issues (no auto-fixing).
+
+        Each string is phrased so the LLM can correct it directly, e.g.
+        "'Will-O-Wisp' is not a legal move for Gengar"; empty = fully legal.
+        """
+        issues = []
+        for p in team.pokemon:
+            name = p.name or p.id or "?"
+            ok, canonical = self.species_legal(p)
+            if not ok:
+                if canonical:
+                    issues.append(
+                        f"'{name}' is not a Recognized species. If you meant "
+                        f"'{canonical}', use exactly that name."
+                    )
+                else:
+                    issues.append(
+                        f"'{name}' is NOT in the legal roster. Pick a Pokémon from "
+                        "the AVAILABLE ROSTER provided."
+                    )
+                continue  # without a valid species, move/item checks are meaningless
+            if (p.name or "").lower() != canonical.lower() and canonical:
+                issues.append(
+                    f"Rename '{p.name}' to '{canonical}' (the legal spelling)."
+                )
+            # item
+            msg = self.item_legal(p)
+            if msg:
+                issues.append(f"{canonical}'s item: {msg}.")
+            # moves
+            for m in p.moves:
+                if not self.move_legal(p, m):
+                    issues.append(
+                        f"'{m}' is not a legal move for {canonical}. Replace it with "
+                        "a legal move from its learnset."
+                    )
+            # ability
+            if p.ability and not self.ability_legal(p):
+                issues.append(
+                    f"'{p.ability}' is not a legal ability for {canonical}. "
+                    "Use one of its real abilities."
+                )
+        issues += self.team_issues(team)
+        return issues
+
     # ------------------------------------------------------------ repair
     def repair_pokemon(self, pokemon: Pokemon) -> list[str]:
         """Fix what's safe to fix in place; return a list of changes made."""

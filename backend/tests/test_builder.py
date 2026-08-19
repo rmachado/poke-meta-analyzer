@@ -17,12 +17,12 @@ VALID_TEAM = {
         {"name": "Excadrill", "item": "Life Orb", "ability": "Sand Rush",
          "nature": "Jolly", "evs": {"atk": 252, "spe": 252, "hp": 4},
          "moves": ["Earthquake", "Iron Head", "Rock Slide", "Protect"]},
-        {"name": "Floette", "item": "Floettite", "ability": "Flower Veil",
+        {"name": "Mega Floette", "item": "Floettite", "ability": "Fairy Aura",
          "nature": "Modest", "evs": {"hp": 252, "spa": 252},
          "moves": ["Moonblast", "Light of Ruin", "Dazzling Gleam", "Protect"]},
         {"name": "Kingambit", "item": "Black Glasses", "ability": "Defiant",
          "nature": "Adamant", "evs": {"hp": 252, "atk": 252},
-         "moves": ["Kowtow Cleave", "Sucker Punch", "Iron Head", "Protect"]},
+         "moves": ["Kowtow Cleave", "Iron Head", "Low Kick", "Protect"]},
         {"name": "Whimsicott", "item": "Focus Sash", "ability": "Prankster",
          "nature": "Timid", "evs": {"hp": 4, "spe": 252, "spa": 252},
          "moves": ["Tailwind", "Moonblast", "Encore", "Protect"]},
@@ -124,3 +124,36 @@ def test_playstyle_request_is_hint_only(monkeypatch):
     assert len(streamed) >= 2
     assert calls == 2  # exactly one call per team, no retry rounds for styles
     assert not any("Still missing playstyles" in m for m in logs)
+
+
+def test_illegal_team_is_fed_back_and_corrected(monkeypatch):
+    # first response has an illegal move; the repair loop must feed the problem
+    # back to the LLM and only accept once the corrected team is returned
+    bad = json_copy(VALID_TEAM)
+    bad["pokemon"][0]["moves"] = ["Will-O-Wisp", "Protect"]  # illegal for Tyranitar
+    responses = [
+        {"teams": [bad]},
+        {"teams": [json_copy(VALID_TEAM)]},
+    ]
+
+    class SeqLLM:
+        def __init__(self):
+            self.calls = 0
+            self.prompt = None
+
+        async def complete(self, system, messages, **kw):
+            self.calls += 1
+            self.prompt = messages[-1]["content"]
+            return responses[min(self.calls, len(responses)) - 1]
+
+    builder = LLMTeamBuilder()
+    fake = SeqLLM()
+    monkeypatch.setattr("app.builders.llm_builder.get_llm_client", lambda: fake)
+    tm = ThreatModel(regulation_id="m-b", date_range="", threats=[], archetypes=[])
+    cm = CounterMatrix(entries=[])
+    teams = asyncio.run(builder.build(tm, cm, _req(1), progress=lambda m: None))
+    assert len(teams) == 1
+    assert fake.calls == 2  # initial attempt + one repair attempt
+    # the repair prompt carried the concrete legality problem
+    assert "not a legal move" in fake.prompt
+    assert "Will-O-Wisp" in fake.prompt

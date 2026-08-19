@@ -121,36 +121,84 @@ class LLMTeamBuilder(TeamBuilder):
         validator = LegalValidator(request.regulation_id)
         base_prompt = self._build_prompt(threat_model, counter_matrix, request)
         need = request.num_teams
+        repair_attempts = 2
         log.info("building %s teams: %d threats, %d matrix entries, targets=%s",
                  need, len(threat_model.threats), len(counter_matrix.entries), request.targets)
         if progress:
             progress(f"LLM: building {need} team(s)...")
         t0 = _time.perf_counter()
-        # one small LLM call PER team, all in parallel; process each result the
-        # moment it lands so teams stream to the UI instead of waiting for the last.
+        # one small LLM call PER team, all in parallel; each team is validated and
+        # if it fails legality, the concrete problems are fed BACK to the LLM to
+        # correct (repair loop) before we fall back to auto-fixing.
         tasks = {
-            asyncio.ensure_future(self._gen_one(llm, base_prompt, i, need))
+            asyncio.ensure_future(
+                self._build_one(llm, validator, base_prompt, i, need, repair_attempts, progress)
+            )
             for i in range(need)
         }
         accepted: list[ProposedTeam] = []
         seen: set[str] = set()
         for fut in asyncio.as_completed(tasks):
-            raw_set = await fut
-            ok, rejected, _ = self._enforce(raw_set.get("teams", []), validator, request)
-            added = [t for t in ok if t.title not in seen]
-            log.info("  +%d accepted, %d rejected | %s",
-                     len(added), len(rejected), rejected[:2])
-            for t in added:
-                seen.add(t.title)
-                accepted.append(t)
-                if on_team:
-                    on_team(t.model_dump(mode="json"))
-                if progress:
-                    progress(f"Team ready: {t.title}")
-        log.info("LLM round processed %d candidate sets in %.1fs",
-                 len(tasks), _time.perf_counter() - t0)
-        log.info("done: %d legal teams (targets=%s)", len(accepted), request.targets)
+            team = await fut
+            if team is None or team.title in seen:
+                continue
+            seen.add(team.title)
+            accepted.append(team)
+            if on_team:
+                on_team(team.model_dump(mode="json"))
+            if progress:
+                progress(f"Team ready: {team.title}")
+        log.info("LLM round processed %d slots in %.1fs -> %d legal teams",
+                 len(tasks), _time.perf_counter() - t0, len(accepted))
         return accepted[:need]
+
+    async def _build_one(
+        self,
+        llm,
+        validator: LegalValidator,
+        base_prompt: str,
+        slot: int,
+        total: int,
+        repair_attempts: int,
+        progress=None,
+    ) -> ProposedTeam | None:
+        """Generate one team with a legality repair loop (fresh LLM feedback)."""
+        store = get_store()
+        last_reasons: list[str] = []
+        for attempt in range(repair_attempts + 1):
+            data = await self._gen_one(llm, base_prompt, slot, total, last_reasons)
+            raw_teams = data.get("teams", [])
+            if not raw_teams:
+                log.info("  slot %d/%d: no team JSON (attempt %d)",
+                         slot + 1, total, attempt + 1)
+                break
+            raw = raw_teams[0]
+            try:
+                proposed = self._parse_team(raw, store)
+            except Exception:  # pragma: no cover - defensive
+                log.info("  slot %d/%d: malformed team (attempt %d)",
+                         slot + 1, total, attempt + 1)
+                break
+            issues = validator.legality_report(proposed.team)
+            if not issues:
+                return proposed
+            log.info("  slot %d/%d: %d legality issue(s) | %s",
+                     slot + 1, total, len(issues), issues[:3])
+            if progress:
+                progress(
+                    f"Team {slot + 1}: fixing {len(issues)} legality issue(s) "
+                    f"(attempt {attempt + 1}/{repair_attempts + 1})..."
+                )
+            last_reasons = issues
+        # exhausted repair attempts: fall back to in-place auto-fixing
+        for p in proposed.team.pokemon:
+            validator.repair_pokemon(p)
+        if not validator.team_issues(proposed.team):
+            log.info("  slot %d/%d: auto-fixed as fallback", slot + 1, total)
+            return proposed
+        log.info("  slot %d/%d: abandoned after %d repair attempts",
+                 slot + 1, total, repair_attempts + 1)
+        return None
 
     @staticmethod
     def _select_teams(accepted, targets, need):
@@ -162,6 +210,7 @@ class LLMTeamBuilder(TeamBuilder):
         base_prompt: str,
         slot: int,
         total: int,
+        feedback: list[str] = (),
     ) -> dict:
         lines = [base_prompt, ""]
         lines.append("# REQUEST")
@@ -170,6 +219,11 @@ class LLMTeamBuilder(TeamBuilder):
             "beats the metagame above. Output the team as the JSON structure "
             "specified in the system prompt (a `teams` array with a single element)."
         )
+        if feedback:
+            lines.append(
+                "# LEGALITY CORRECTIONS REQUIRED - fix ALL of these and re-output "
+                "the FULL team JSON, corrected:\n" + "\n".join(f"- {r}" for r in feedback)
+            )
         lines.append(
             "Keep the JSON compact. Output ONLY the JSON, no markdown fences, "
             "no commentary. If you include reasoning/notes, keep them OUTSIDE the "
@@ -183,40 +237,10 @@ class LLMTeamBuilder(TeamBuilder):
             [{"role": "user", "content": user}],
             max_tokens=int(get_settings().llm_max_tokens),  # 8192 by default
         )
-        log.info("  slot %d/%d: LLM call %.1fs | raw teams=%d",
-                 slot + 1, total, _time.perf_counter() - t0, len(data.get("teams", [])))
+        log.info("  slot %d/%d: LLM call %.1fs | raw teams=%d | feedback=%d",
+                 slot + 1, total, _time.perf_counter() - t0,
+                 len(data.get("teams", [])), len(feedback))
         return data
-
-    def _enforce(
-        self,
-        teams_raw: list[dict],
-        validator: LegalValidator,
-        request,
-    ) -> tuple[list[ProposedTeam], list[str], str]:
-        """Validate + repair LLM teams. Returns (good teams, rejected list, feedback)."""
-        store = get_store()
-        good: list[ProposedTeam] = []
-        rejected: list[str] = []
-        flagged: list[str] = []
-        for raw in teams_raw[: request.num_teams * 2 + 4]:
-            try:
-                proposed = self._parse_team(raw, store)
-            except Exception:  # pragma: no cover - defensive
-                rejected.append(f"{raw.get('title', '?')}: malformed team data")
-                continue
-            changes = []
-            for p in proposed.team.pokemon:
-                changes += validator.repair_pokemon(p)
-            structural = validator.team_issues(proposed.team)
-            species_fail = any(ch.startswith("species illegal") for ch in changes)
-            if structural or species_fail:
-                rejected.append(f"{proposed.title}: {'; '.join(structural or changes)}")
-                continue
-            if changes:
-                flagged.append(f"{proposed.title}: auto-fixed ({'; '.join(changes[:4])})")
-            good.append(proposed)
-        feedback = "\n".join(rejected + flagged)
-        return good, rejected, feedback
 
     # ------------------------------------------------------------ prompt
     def _build_prompt(
