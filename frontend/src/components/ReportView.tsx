@@ -137,13 +137,10 @@ export default function ReportView({ result, building, log, error, onBack, onRes
       </Section>
 
       <div className="space-y-8">
-        {result.teams.length === 0 && building && (
-          <BuildingNotice log={log ?? []} error={error} />
-        )}
-        {(!building || result.teams.length > 0) &&
-          result.teams.map((team, idx) => (
-            <TeamCard key={idx} team={team} index={idx + 1} copied={!!copied[team.title]} onCopy={() => copy(team)} />
-          ))}
+        {building && <BuildingNotice log={log ?? []} error={error} />}
+        {result.teams.map((team, idx) => (
+          <TeamCard key={idx} team={team} index={idx + 1} copied={!!copied[team.title]} onCopy={() => copy(team)} />
+        ))}
       </div>
     </div>
   );

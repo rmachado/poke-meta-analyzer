@@ -10,7 +10,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from app.builders.base import TeamBuilder
-from app.config import REFS_DIR
+from app.config import REFS_DIR, get_settings
 from app.engine.legality import LegalValidator
 from app.llm.openai_compat import get_llm_client
 from app.models.domain import Pokemon, Team
@@ -110,6 +110,7 @@ class LLMTeamBuilder(TeamBuilder):
         counter_matrix: CounterMatrix,
         request,
         progress=None,
+        on_team=None,
     ) -> list[ProposedTeam]:
         llm = get_llm_client()
         validator = LegalValidator(request.regulation_id)
@@ -127,23 +128,30 @@ class LLMTeamBuilder(TeamBuilder):
             if progress:
                 progress(f"LLM: building {slots} team(s) — round {iteration}/{max_iterations}…")
             t0 = _time.perf_counter()
-            # one LLM call PER team: output per call stays small, so responses
-            # are never truncated by max_tokens (the old all-in-one call hit the
-            # 8k ceiling every time -> invalid JSON -> 100s timeout per attempt).
-            tasks = [
-                self._gen_one(llm, base_prompt, i, accepted, styles, iteration, max_iterations)
+            # one small LLM call PER team; process each result the moment it
+            # lands so teams stream to the UI instead of waiting for the last one.
+            tasks = {
+                asyncio.ensure_future(
+                    self._gen_one(llm, base_prompt, i, accepted, styles, iteration, max_iterations)
+                )
                 for i in range(slots)
-            ]
-            raws = await asyncio.gather(*tasks)
-            log.info("LLM round %d: generated %d candidate sets in %.1fs",
-                     iteration, len(raws), _time.perf_counter() - t0)
-            for raw_set in raws:
+            }
+            seen = {t.title for t in accepted}
+            for fut in asyncio.as_completed(tasks):
+                raw_set = await fut
                 ok, rejected, _ = self._enforce(raw_set.get("teams", []), validator, request)
-                seen = {t.title for t in accepted}
                 added = [t for t in ok if t.title not in seen]
                 log.info("  round %d: +%d accepted, %d rejected | %s",
                          iteration, len(added), len(rejected), rejected[:2])
-                accepted += added
+                for t in added:
+                    seen.add(t.title)
+                    accepted.append(t)
+                    if on_team:
+                        on_team(t.model_dump(mode="json"))
+                    if progress:
+                        progress(f"Team ready: {t.title}")
+            log.info("LLM round %d: processed %d candidate sets in %.1fs",
+                     iteration, len(tasks), _time.perf_counter() - t0)
 
             from app.engine.playstyle import uncovered_styles
 
@@ -214,15 +222,16 @@ class LLMTeamBuilder(TeamBuilder):
             lines.append("Prefer a DIFFERENT composition (different weather/control/archetype).")
         lines.append(
             "Keep the JSON compact. Output ONLY the JSON, no markdown fences, "
-            "no commentary. Note: if your response risks being cut off, drop the "
-            "long prose and keep the team data complete and valid."
+            "no commentary. If you include reasoning/notes, keep them OUTSIDE the "
+            "JSON fields' values and very brief — the JSON must be complete and "
+            "valid above all."
         )
         user = "\n".join(lines)
         t0 = _time.perf_counter()
         data = await llm.complete(
             _build_system_prompt(),
             [{"role": "user", "content": user}],
-            max_tokens=4096,  # one team fits comfortably under this
+            max_tokens=int(get_settings().llm_max_tokens),  # 8192 by default
         )
         log.info("  slot %d (iter %d/%d): LLM call %.1fs | raw teams=%d",
                  slot + 1, iteration, max_iterations, _time.perf_counter() - t0,

@@ -63,6 +63,13 @@ export default function App() {
           setLog((l) => [...l, "Analysis complete — building teams…"]);
           setStep(3);
           window.scrollTo(0, 0);
+        } else if (e.event === "team") {
+          // stream each team into the report the moment it's validated
+          setResult((prev) => {
+            if (!prev) return prev;
+            if (prev.teams.some((t) => t.title === e.data.title)) return prev;
+            return { ...prev, teams: [...prev.teams, e.data] };
+          });
         } else if (e.event === "result") {
           setResult(e.data);
           setLog((l) => [...l, "Done ✓"]);

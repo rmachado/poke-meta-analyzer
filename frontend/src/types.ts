@@ -132,5 +132,6 @@ export interface BuildRequest {
 export type SSEEvent =
   | { event: "progress"; data: string | { stage: string; threats?: number; message?: string } }
   | { event: "analysis"; data: { threat_model: ThreatModel; counter_matrix: CounterMatrix } }
+  | { event: "team"; data: ProposedTeam }
   | { event: "error"; data: string }
   | { event: "result"; data: BuildResult };

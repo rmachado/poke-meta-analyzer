@@ -24,6 +24,7 @@ class TeamBuilder(abc.ABC):
         counter_matrix: CounterMatrix,
         request: BuildRequest,
         progress=None,
+        on_team=None,
     ) -> list[ProposedTeam]:
         ...
 

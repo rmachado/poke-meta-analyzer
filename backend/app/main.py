@@ -156,8 +156,15 @@ async def build(body: BuildJob):
                     f"Analysis done: {len(threat_model.threats)} threats, "
                     f"{len(matrix.entries)} entries in the counter matrix"
                 )
+
+                def _on_team(team_json: dict) -> None:
+                    # stream each validated team as soon as it's ready
+                    q.put_nowait({"event": "team", "data": team_json})
+
                 builder = get_builder(body.build.builder_id)
-                results = await builder.build(threat_model, matrix, body.build, progress=_progress)
+                results = await builder.build(
+                    threat_model, matrix, body.build, progress=_progress, on_team=_on_team
+                )
                 proposed = [t.model_dump(mode="json") for t in results]
                 result = BuildResult(
                     report_id=uuid.uuid4().hex[:12],

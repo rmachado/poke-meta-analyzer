@@ -3,6 +3,7 @@ import asyncio
 import pytest
 
 from app.builders.llm_builder import LLMTeamBuilder
+from app.config import get_settings
 from app.engine.legality import LegalValidator
 from app.models.threat import CounterMatrix, ThreatModel
 
@@ -46,7 +47,7 @@ class FakeLLM:
     async def complete(self, system, messages, **kw):
         self.calls += 1
         max_tokens = kw.get("max_tokens")
-        assert max_tokens is not None and max_tokens <= 4096  # one team only
+        assert max_tokens is not None and max_tokens <= int(get_settings().llm_max_tokens)
         if self.response is not None:
             return self.response
         self.titlen += 1
@@ -73,24 +74,27 @@ async def _run(monkeypatch, n, targets=None):
     tm = ThreatModel(regulation_id="m-b", date_range="", threats=[], archetypes=[])
     cm = CounterMatrix(entries=[])
     logs = []
-    teams = await builder.build(tm, cm, req, progress=logs.append)
-    return teams, fake.calls, logs
+    streamed = []
+    teams = await builder.build(
+        tm, cm, req, progress=logs.append, on_team=streamed.append
+    )
+    return teams, fake.calls, logs, streamed
 
 
 def test_parallel_one_call_per_team(monkeypatch):
-    teams, calls, _ = asyncio.run(_run(monkeypatch, 4))
+    teams, calls, _, _ = asyncio.run(_run(monkeypatch, 4))
     assert len(teams) == 4
     assert calls == 4  # exactly one LLM call per requested team
 
 
 def test_single_team_single_call(monkeypatch):
-    teams, calls, _ = asyncio.run(_run(monkeypatch, 1))
+    teams, calls, _, _ = asyncio.run(_run(monkeypatch, 1))
     assert len(teams) == 1
     assert calls == 1
 
 
 def test_all_generated_teams_are_legal(monkeypatch):
-    teams, _, _ = asyncio.run(_run(monkeypatch, 3))
+    teams, _, _, _ = asyncio.run(_run(monkeypatch, 3))
     v = LegalValidator("m-b")
     for t in teams:
         assert v.team_issues(t.team) == []
@@ -99,15 +103,23 @@ def test_all_generated_teams_are_legal(monkeypatch):
 
 
 def test_progress_events_emitted(monkeypatch):
-    _, calls, logs = asyncio.run(_run(monkeypatch, 2))
+    _, calls, logs, _ = asyncio.run(_run(monkeypatch, 2))
     assert any("LLM: building" in m for m in logs)
     assert calls == 2
+
+
+def test_teams_stream_as_they_arrive(monkeypatch):
+    # every accepted team must be emitted via on_team immediately
+    teams, calls, _, streamed = asyncio.run(_run(monkeypatch, 3))
+    assert len(streamed) == len(teams) == 3
+    assert {t["title"] for t in streamed} == {t.title for t in teams}
 
 
 def test_uncovered_playstyle_retried(monkeypatch):
     # fake always returns a sand team, so a rain request can never be satisfied;
     # the builder still returns whatever legal teams it got (best effort)
-    teams, calls, logs = asyncio.run(_run(monkeypatch, 2, targets=["rain"]))
+    teams, calls, logs, streamed = asyncio.run(_run(monkeypatch, 2, targets=["rain"]))
     assert len(teams) == 2
+    assert len(streamed) >= 2
     assert any("Still missing playstyles" in m for m in logs)
     assert calls >= 4  # second round re-attempts the missing style
