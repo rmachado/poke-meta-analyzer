@@ -59,6 +59,15 @@ class OpenAICompatClient(LLMClient):
                 "max_tokens": max_tokens,
                 "messages": convo,
             }
+            # Reasoning models (DeepSeek et al.) count "thinking" toward the same
+            # output budget and can return empty content after burning it all.
+            effort = (s.llm_reasoning_effort or "").strip().lower()
+            if effort:
+                if effort == "disabled":
+                    # turn reasoning off entirely (DeepSeek's non-thinking mode)
+                    payload["thinking"] = {"type": "disabled"}
+                else:
+                    payload["reasoning_effort"] = effort
             if json_schema is not None:
                 # prefer structured output if the endpoint supports it; else ask
                 # the model to emit pure JSON.

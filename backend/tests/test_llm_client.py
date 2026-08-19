@@ -80,6 +80,23 @@ def test_max_tokens_explicit_override(monkeypatch):
     assert calls[0]["max_tokens"] == 123
 
 
+def test_reasoning_effort_sent(monkeypatch):
+    c, calls = _make_client(
+        monkeypatch, [{"choices": [{"message": {"content": "{}"}}]}]
+    )
+    import asyncio
+
+    async def go():
+        return await c.complete("sys", [{"role": "user", "content": "u"}])
+    asyncio.run(go())
+    effort = get_settings().llm_reasoning_effort
+    if effort == "disabled":
+        assert calls[0]["thinking"] == {"type": "disabled"}
+        assert "reasoning_effort" not in calls[0]
+    elif effort:
+        assert calls[0]["reasoning_effort"] == effort
+
+
 def test_retries_after_invalid_json(monkeypatch):
     first = '{"teams": [{"title": "Sandstorm Bulwark", "pokemon": ['
     second = '{"teams": [{"title": "Sandstorm Bulwark"}]}'

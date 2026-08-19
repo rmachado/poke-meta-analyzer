@@ -33,6 +33,13 @@ class Settings(BaseSettings):
     # still push one team's response to the cap — keep this generous (16384).
     llm_max_tokens: int = 16384
     llm_temperature: float = 0.0
+    # Reasoning models (e.g. DeepSeek) burn the output budget on "thinking" and
+    # can then return an empty content. Options to keep the answer rich:
+    #   "high" | "medium" | "low"   (reasoning_effort)
+    #   "disabled"                  (turn thinking off entirely)
+    # Leave empty to send nothing (provider default). Default "low" keeps a
+    # little reasoning while leaving room for the actual JSON answer.
+    llm_reasoning_effort: str = "low"
     # dump every LLM request/response to files for debugging; empty -> backend/.pma_llm_dumps
     llm_dump_dir: str = ""
 
