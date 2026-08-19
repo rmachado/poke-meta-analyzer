@@ -223,3 +223,37 @@ def test_move_feedback_includes_legal_moves(monkeypatch):
     # the repair prompt told the model Conkeldurr's legal moves
     assert any("Fissure" in p for p in fake.prompts)
     assert any("Legal moves for" in p and "Conkeldurr" in p for p in fake.prompts)
+
+def test_refills_abandoned_slots_across_batches(monkeypatch):
+    # request 2 teams; the model's first batch returns teams that are partly
+    # illegal. The builder must REFILL abandoned slots in a second batch so it
+    # still delivers the requested count instead of returning fewer.
+    bad = json_copy(VALID_TEAM)
+    bad["pokemon"][0] = {"name": "Amoonguss", "item": "Focus Sash", "ability": "Regenerator",
+                         "nature": "Bold", "evs": {"hp": 252, "def": 252},
+                         "moves": ["Spore", "Rage Powder", "Protect"]}
+
+    class Refilling:
+        def __init__(self):
+            self.calls = 0
+            self.n = 0
+
+        async def complete(self, system, messages, **kw):
+            self.calls += 1
+            # first batch (2 calls): both illegal -> both dropped
+            if self.calls <= 2:
+                return {"teams": [bad]}
+            # refill batch: legal teams
+            self.n += 1
+            t = json_copy(VALID_TEAM)
+            t["title"] = f"Legal {self.n}"
+            return {"teams": [t]}
+
+    builder = LLMTeamBuilder()
+    fake = Refilling()
+    monkeypatch.setattr("app.builders.llm_builder.get_llm_client", lambda: fake)
+    tm = ThreatModel(regulation_id="m-b", date_range="", threats=[], archetypes=[])
+    cm = CounterMatrix(entries=[])
+    teams = asyncio.run(builder.build(tm, cm, _req(2), progress=lambda m: None))
+    assert len(teams) == 2  # requested 2, got 2 via refill
+    assert fake.calls >= 4  # 2 (failed batch) + at least 2 (refill batch)
