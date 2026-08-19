@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
-import { fetchProviders } from "./api";
+import { useCallback, useEffect, useState } from "react";
+import { build, fetchProviders } from "./api";
 import TeamPicker from "./components/TeamPicker";
 import BuildView from "./components/BuildView";
 import ReportView from "./components/ReportView";
-import type { BuildResult, TeamSummary } from "./types";
+import type { AnalyzeRequest, BuildRequest, BuildResult, TeamSummary } from "./types";
 
 const SEL_KEY = "pma.selected_teams.v1";
 const PASTE_KEY = "pma.pastes.v1";
@@ -14,6 +14,9 @@ export default function App() {
   const [selected, setSelected] = useState<TeamSummary[]>([]);
   const [pasted, setPasted] = useState<string[]>([]);
   const [result, setResult] = useState<BuildResult | null>(null);
+  const [building, setBuilding] = useState(false);
+  const [log, setLog] = useState<string[]>([]);
+  const [buildError, setBuildError] = useState("");
 
   useEffect(() => {
     fetchProviders()
@@ -35,6 +38,46 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(PASTE_KEY, JSON.stringify(pasted));
   }, [pasted]);
+
+  const runBuild = useCallback(async (analyzeReq: AnalyzeRequest, buildReq: BuildRequest) => {
+    setResult(null);
+    setLog([]);
+    setBuildError("");
+    setBuilding(true);
+    try {
+      await build({ analyze: analyzeReq, build: buildReq }, (e) => {
+        if (e.event === "progress") {
+          const msg =
+            typeof e.data === "string" ? e.data : (e.data as { message?: string }).message ?? JSON.stringify(e.data);
+          setLog((l) => [...l, msg]);
+        } else if (e.event === "analysis") {
+          // paints the report the moment threats + counter matrix are ready
+          setResult({
+            report_id: "",
+            regulation_id: analyzeReq.regulation_id,
+            threat_model: e.data.threat_model,
+            counter_matrix: e.data.counter_matrix,
+            teams: [],
+            markdown: "",
+          });
+          setLog((l) => [...l, "Analysis complete — building teams…"]);
+          setStep(3);
+          window.scrollTo(0, 0);
+        } else if (e.event === "result") {
+          setResult(e.data);
+          setLog((l) => [...l, "Done ✓"]);
+        } else if (e.event === "error") {
+          setBuildError(e.data);
+          setLog((l) => [...l, "⚠️ " + e.data]);
+        }
+      });
+    } catch (err: any) {
+      setBuildError(String(err.message || err));
+      setLog((l) => [...l, "⚠️ " + String(err.message || err)]);
+    } finally {
+      setBuilding(false);
+    }
+  }, []);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
@@ -79,22 +122,25 @@ export default function App() {
           <BuildView
             teams={selected}
             pastes={pasted}
+            error={buildError}
             onBack={() => setStep(1)}
-            onResult={(res) => {
-              setResult(res);
-              setStep(3);
-              window.scrollTo(0, 0);
-            }}
+            onBuildStart={runBuild}
           />
         )}
         {step === 3 && result && (
           <ReportView
             result={result}
+            building={building}
+            log={log}
+            error={buildError}
             onBack={() => setStep(2)}
             onRestart={() => {
               setResult(null);
+              setBuilding(false);
               setSelected([]);
               setPasted([]);
+              setLog([]);
+              setBuildError("");
               localStorage.removeItem(SEL_KEY);
               localStorage.removeItem(PASTE_KEY);
               setStep(1);

@@ -115,6 +115,7 @@ export interface AnalyzeRequest {
   regulation_id: string;
   date_range: string;
   team_urls: string[];
+  pastes?: string[];
   provider: string;
   num_teams: number;
   top_threats: number;
@@ -130,5 +131,6 @@ export interface BuildRequest {
 
 export type SSEEvent =
   | { event: "progress"; data: string | { stage: string; threats?: number; message?: string } }
+  | { event: "analysis"; data: { threat_model: ThreatModel; counter_matrix: CounterMatrix } }
   | { event: "error"; data: string }
   | { event: "result"; data: BuildResult };

@@ -3,6 +3,7 @@ counter matrix and threat model."""
 from __future__ import annotations
 
 import json
+from functools import lru_cache
 from pathlib import Path
 
 from app.builders.base import TeamBuilder
@@ -68,6 +69,31 @@ Your output MUST be valid JSON matching this exact structure:
 }
 Emit ONLY the JSON object, no markdown fences, no commentary."""
 
+_PLAYBOOK_PATH = Path(__file__).resolve().parent / "prompts" / "vgc_teambuilding_playbook.md"
+
+
+def _load_playbook() -> str:
+    if not _PLAYBOOK_PATH.exists():
+        return ""
+    text = _PLAYBOOK_PATH.read_text(encoding="utf-8")
+    # strip YAML frontmatter if present
+    if text.startswith("---"):
+        end = text.find("\n---", 3)
+        if end != -1:
+            text = text[end + 4 :]
+    return text.strip()
+
+
+_PLAYBOOK = _load_playbook()
+
+
+@lru_cache(maxsize=None)
+def _build_system_prompt() -> str:
+    base = SYSTEM
+    if _PLAYBOOK:
+        base += "\n\n# VGC TEAMBUILDING PLAYBOOK (follow this methodology)\n" + _PLAYBOOK
+    return base
+
 
 class LLMTeamBuilder(TeamBuilder):
     id = "llm"
@@ -84,7 +110,7 @@ class LLMTeamBuilder(TeamBuilder):
         validator = LegalValidator(request.regulation_id)
         base_prompt = self._build_prompt(threat_model, counter_matrix, request)
         attempts = 0
-        max_attempts = 2
+        max_attempts = 3
         feedback = ""
         accepted: list[ProposedTeam] = []
         while attempts < max_attempts:
@@ -92,14 +118,29 @@ class LLMTeamBuilder(TeamBuilder):
             user = base_prompt
             if feedback:
                 user += "\n\n# PREVIOUS REJECTIONS — fix these and do not repeat them\n" + feedback
-            data = await llm.complete(SYSTEM, [{"role": "user", "content": user}])
+            data = await llm.complete(_build_system_prompt(), [{"role": "user", "content": user}])
             teams_raw = data.get("teams", [])
             ok, rejected, feedback = self._enforce(teams_raw, validator, request)
             seen = {t.title for t in accepted}
             accepted += [t for t in ok if t.title not in seen]
-            if not rejected or attempts >= max_attempts:
+
+            # requested playstyles must be mechanically present in at least one team
+            from app.engine.playstyle import uncovered_styles
+
+            missing = uncovered_styles([t.team for t in accepted], request.targets)
+            if missing:
+                feedback += (  # noqa: PLW2901
+                    "\n- Playstyle coverage: the following requested playstyles are "
+                    f"NOT actually present in any generated team: {', '.join(missing)}. "
+                    "Add/rework at least one team that genuinely uses each mechanic "
+                    "(e.g. Drizzle + Swift Swim for rain, Trick Room + slow mons, "
+                    "Sand Stream for sand, Reflect/Light Screen for screens)."
+                )
+                if progress:
+                    progress(f"Missing requested playstyles: {', '.join(missing)}")
+            if (not rejected and not missing) or attempts >= max_attempts:
                 break
-            if progress:
+            if progress and rejected:
                 progress(f"Auto-fixes applied; regenerating {len(rejected)} illegal team(s): {rejected}")
         return accepted[: request.num_teams]
 
@@ -151,7 +192,10 @@ class LLMTeamBuilder(TeamBuilder):
             "cover the whole field, not just the #1 team."
         )
         if request.targets:
-            lines.append(f"Preferred playstyles: {', '.join(request.targets)}")
+            lines.append(
+                f"Preferred playstyles that MUST be genuinely present in at least one "
+                f"team each (real mechanics, not just the label): {', '.join(request.targets)}"
+            )
         if request.extra_instructions:
             lines.append(f"Extra instructions: {request.extra_instructions}")
         lines.append("")

@@ -72,15 +72,21 @@ class OpenAICompatClient(LLMClient):
             except httpx.HTTPError as e:
                 raise LLMError(f"LLM request failed: {e}") from e
 
-            try:
-                content = data["choices"][0]["message"]["content"]
-            except (KeyError, IndexError, TypeError) as e:
-                raise LLMError(f"Unexpected LLM response shape: {str(data)[:300]}") from e
-            if not content:
-                raise LLMError("Empty LLM response")
+            content = self._extract_text(data)
+            if content is None:
+                if attempt + 1 >= attempts:
+                    raise LLMError(f"Empty or unparsable LLM response: {str(data)[:300]}")
+                convo = convo + [
+                    {
+                        "role": "user",
+                        "content": (
+                            "Your previous response contained no usable text. "
+                            "Re-emit the ENTIRE JSON object now, complete and valid."
+                        ),
+                    }
+                ]
+                continue
 
-            # strip markdown fences if present
-            content = content.strip()
             if content.startswith("```"):
                 content = content.strip("`")
                 if content.startswith("json"):
@@ -104,6 +110,33 @@ class OpenAICompatClient(LLMClient):
                         ),
                     },
                 ]
+
+    @staticmethod
+    def _extract_text(data: dict) -> str | None:
+        """Pull the assistant text out of a chat-completions response.
+
+        Tolerates the plain string form, OpenAI content-block lists, and
+        empty/null content (returned as None so the caller can retry).
+        """
+        try:
+            msg = data["choices"][0]["message"]
+        except (KeyError, IndexError, TypeError):
+            return None
+        content = msg.get("content")
+        if content is None:
+            return None
+        if isinstance(content, list):
+            parts = []
+            for block in content:
+                if isinstance(block, dict):
+                    if block.get("type") in ("text", "output_text"):
+                        parts.append(block.get("text", ""))
+                elif isinstance(block, str):
+                    parts.append(block)
+            content = "".join(parts)
+        if not isinstance(content, str) or not content.strip():
+            return None
+        return content.strip()
 
 
 def get_llm_client() -> LLMClient:

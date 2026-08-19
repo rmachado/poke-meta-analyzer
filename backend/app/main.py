@@ -136,7 +136,9 @@ async def build(body: BuildJob):
         return {"event": "progress", "data": json.dumps({"message": label})}
 
     async def _stream():
-        yield f"data: {json.dumps({'event':'progress','data':{'stage':'analyzed','threats':len(threat_model.threats)}})}\n\n"
+        # milestone: analysis is ready — emit threats + counter matrix immediately
+        # so the UI can render the report while teams are still being built
+        yield f"data: {json.dumps({'event':'analysis','data':{'threat_model':threat_model.model_dump(mode='json'),'counter_matrix':matrix.model_dump(mode='json')}})}\n\n"
         try:
             builder = get_builder(body.build.builder_id)
             results = await builder.build(threat_model, matrix, body.build, progress=_progress)

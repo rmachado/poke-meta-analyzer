@@ -5,6 +5,9 @@ import Sprite from "./Sprite";
 
 interface Props {
   result: BuildResult;
+  building?: boolean;
+  log?: string[];
+  error?: string;
   onBack: () => void;
   onRestart: () => void;
 }
@@ -15,7 +18,7 @@ function verdictColor(v: string) {
   return "text-slate-400";
 }
 
-export default function ReportView({ result, onBack, onRestart }: Props) {
+export default function ReportView({ result, building, log, error, onBack, onRestart }: Props) {
   const [copied, setCopied] = useState<Record<string, boolean>>({});
   const [showMarkdown, setShowMarkdown] = useState(false);
 
@@ -95,10 +98,31 @@ export default function ReportView({ result, onBack, onRestart }: Props) {
       </Section>
 
       <div className="space-y-8">
-        {result.teams.map((team, idx) => (
-          <TeamCard key={idx} team={team} index={idx + 1} copied={!!copied[team.title]} onCopy={() => copy(team)} />
-        ))}
+        {result.teams.length === 0 && building && (
+          <BuildingNotice log={log ?? []} error={error} />
+        )}
+        {(!building || result.teams.length > 0) &&
+          result.teams.map((team, idx) => (
+            <TeamCard key={idx} team={team} index={idx + 1} copied={!!copied[team.title]} onCopy={() => copy(team)} />
+          ))}
       </div>
+    </div>
+  );
+}
+
+function BuildingNotice({ log, error }: { log: string[]; error?: string }) {
+  return (
+    <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6 space-y-4">
+      <div className="flex items-center gap-3">
+        <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-sky-400 border-t-transparent" />
+        <h3 className="font-semibold">Building anti-meta teams…</h3>
+      </div>
+      {log.length > 0 && (
+        <pre className="rounded-xl bg-slate-950 border border-slate-800 p-3 font-mono text-xs text-slate-300 whitespace-pre-wrap max-h-48 overflow-auto">
+          {log.join("\n")}
+        </pre>
+      )}
+      {error && <p className="text-sm text-red-400">⚠️ {error}</p>}
     </div>
   );
 }

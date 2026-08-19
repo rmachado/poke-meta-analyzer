@@ -121,3 +121,47 @@ def test_fails_after_all_attempts(monkeypatch):
     except LLMError:
         pass
     assert len(calls) == 3
+
+
+def test_retries_on_empty_content(monkeypatch):
+    empty = {"choices": [{"message": {"content": None}}]}
+    valid = {"choices": [{"message": {"content": '{"teams": []}'}}]}
+    c, calls = _make_client(monkeypatch, [empty, valid])
+    import asyncio
+
+    async def go():
+        return await c.complete("sys", [{"role": "user", "content": "u"}])
+    result = asyncio.run(go())
+    assert result == {"teams": []}
+    assert len(calls) == 2
+
+
+def test_parses_content_block_list(monkeypatch):
+    blocks = {
+        "choices": [
+            {"message": {"content": [{"type": "text", "text": '{"ok": '}, {"type": "text", "text": "true}"}]}}
+        ]
+    }
+    c, calls = _make_client(monkeypatch, [blocks])
+    import asyncio
+
+    async def go():
+        return await c.complete("sys", [{"role": "user", "content": "u"}])
+    assert asyncio.run(go()) == {"ok": True}
+
+
+def test_rails_on_persistent_empty_content(monkeypatch):
+    empty = {"choices": [{"message": {"content": None}}]}
+    c, calls = _make_client(
+        monkeypatch, [empty, empty, empty]
+    )
+    import asyncio
+
+    async def go():
+        return await c.complete("sys", [{"role": "user", "content": "u"}], attempts=3)
+    try:
+        asyncio.run(go())
+        raise AssertionError("expected LLMError")
+    except LLMError as e:
+        assert "Empty or unparsable" in str(e)
+    assert len(calls) == 3
