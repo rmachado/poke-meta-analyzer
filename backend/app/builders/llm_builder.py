@@ -53,11 +53,16 @@ Rules of the format:
   only real abilities, and only real moves that the chosen species can learn.
   Every generated team will be checked deterministically; illegal entries are
   rejected and the team is re-generated.
-- DO NOT rely on memory for a species' movepool or availability — movepools
-  change between generations and many popular moves were removed or are
-  unavailable this regulation. Only use moves that exist in THIS regulation's
-  data. If told a move is illegal, replace it with one from the species' legal
-  move list you are given.
+- DO NOT rely on memory for which Pokémon are available: a species' legality
+  changes between games and regulations, and many popular Pokémon (e.g.
+  Amoonguss, Indeedee, Cresselia, Rillaboom) might NOT legal in the current format. Only
+  use Pokémon from the AVAILABLE ROSTER above. If told a Pokémon is illegal
+  look through the legal roster and pick a different one that fills the same role.
+- DO NOT rely on memory for a species' movepool — movepools change between
+  generations and many popular moves were removed or are unavailable this
+  regulation. Only use moves that exist in THIS regulation's data. If told a
+  move is illegal, replace it with one from the species' legal move list you are
+  given.
 - Build ANTIMETA teams: they exist to beat the provided metagame, not mirror it.
 
 Your output MUST be valid JSON matching this exact structure:
@@ -112,23 +117,6 @@ def _roster_names() -> tuple[list[str], list[str], set]:
     return base, megas, alllower
 
 
-# Classic-but-often-ILLEGAL VGC mons that the teambuilding playbook references as
-# good meta picks but which are not in the active regulation's roster. Telling
-# the LLM these are off-limits up front stops it reaching for them.
-_ILLEGAL_COMMON = [
-    "Amoonguss", "Cresselia", "Rillaboom", "Indeedee", "Indeedee-F",
-    "Porygon2", "Porygon-Z", "Dusclops", "Urshifu", "Urshifu-Rapid-Strike",
-    "Urshifu-Single-Strike", "Landorus-Therian", "Iron Hands",
-    "Iron Bundle", "Baxcalibur", "Ogerpon", "Regieleki", "Calyrex",
-    "Calyrex-Shadow", "Calyrex-Ice", "Zacian", "Zamazenta", "Eternatus",
-    "Xerneas", "Yveltal", "Kyogre", "Groudon", "Rayquaza", "Dialga",
-    "Palkia", "Giratina", "Mewtwo", "Mew", "Arceus", "Lugia", "Ho-Oh",
-    "Celebi", "Solgaleo", "Lunala", "Necrozma", "Koraidon", "Miraidon",
-    "Terapagos", "Zygarde", "Glastrier", "Spectrier", "Raging Bolt",
-    "Gouging Fire", "Iron Crown",
-]
-
-
 @lru_cache(maxsize=None)
 def _build_system_prompt(regulation_id: str = "") -> str:
     reg_name = regulation_id.upper() or "M-B"
@@ -141,12 +129,7 @@ def _build_system_prompt(regulation_id: str = "") -> str:
         "These are the ONLY legal Pokémon — do NOT invent or reuse others.\n"
         f"LEGAL base Pokémon: {base_list}\n"
         f"LEGAL Mega forms (write them as 'Mega X'): {mega_list}\n"
-        "# IMPORTANT: the teambuilding methodology below mentions many meta Pokémon "
-        "that are NOT legal in this regulation (e.g. Amoonguss, Cresselia, Rillaboom, "
-        "Indeedee, Porygon2, Dusclops, Urshifu, restricted legendaries). Ignore every "
-        "name NOT in the two legal lists above. Pick only from those lists.\n"
-        "Illegal examples to NEVER use: "
-        + ", ".join(_ILLEGAL_COMMON)
+        "#Ignore every name NOT in the two legal lists above. Pick only from those lists.\n"
         + "\n\n"
     )
     return preamble + SYSTEM.replace(
@@ -265,33 +248,48 @@ class LLMTeamBuilder(TeamBuilder):
         team,
         validator: LegalValidator,
     ) -> list[str]:
-        """Append a species' legal moves when an illegal move is flagged.
+        """Enrich legality feedback with data-driven hints.
 
-        This is regulation-agnostic: it's derived from the current data, so it
-        never goes stale like a hardcoded substitute would. It gives the LLM
-        concrete legal moves to reach for instead of guessing from memory.
+        Regulation-agnostic: everything is derived from current refs, never
+        hardcoded, so it can't go stale. Two enrichments:
+          - a rejected move -> append that species' LEGAL moves
+          - a rejected Pokémon -> append the LEGAL roster and ask for a same-role
+            replacement from among them
         """
         import re as _re
 
         out = list(issues)
+        species_rejected = False
         for p in team.pokemon:
-            flagged = [
-                _re.search(r"'([^']+)' is not a legal move", e)
-                for e in issues
-            ]
-            if not any(f and f.group(1) for f in flagged):
-                continue
-            legal = validator.store.learnset_moves(p)
-            if not legal:
-                continue
-            names = sorted(
-                (validator.store.move(m) or {}).get("name", m) for m in legal
+            # --- move rejection -> legal moves for that species
+            flagged_move = any(
+                _re.search(r"'([^']+)' is not a legal move", e) and True for e in issues
             )
-            # cap the list to keep the prompt compact but useful
-            preview = names[:80]
+            if flagged_move:
+                legal = validator.store.learnset_moves(p)
+                if legal:
+                    names = sorted(
+                        (validator.store.move(m) or {}).get("name", m) for m in legal
+                    )
+                    out.append(
+                        f"Legal moves for {p.name or p.id}: {', '.join(names[:80])}"
+                        + ("..." if len(names) > 80 else "")
+                    )
+            # --- species rejection -> legal roster + role hint
+            if not validator.species_legal(p)[0]:
+                species_rejected = True
+        if species_rejected:
+            base = validator.available_names
+            megas = validator.mega_names
+            base_list = ", ".join(sorted(base)) if base else "(no base forms)"
+            mega_list = ", ".join(sorted(megas)) if megas else "(none)"
             out.append(
-                f"Legal moves for {p.name or p.id}: {', '.join(preview)}"
-                + ("..." if len(names) > 80 else "")
+                "Legal roster to choose from — pick a replacement for any illegal "
+                "Pokémon that fills the SAME ROLE (weather setter / redirector / "
+                "Fake-Out pivot / TR setter / sweeper / speed control, etc.) from "
+                "this list only.\n"
+                f"Legal base Pokémon: {base_list}\n"
+                f"Legal Mega forms (write as 'Mega X'): {mega_list}"
             )
         # de-dupe while preserving order
         seen = set()
