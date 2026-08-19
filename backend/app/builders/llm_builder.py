@@ -121,110 +121,55 @@ class LLMTeamBuilder(TeamBuilder):
         validator = LegalValidator(request.regulation_id)
         base_prompt = self._build_prompt(threat_model, counter_matrix, request)
         need = request.num_teams
-        max_iterations = 3
         log.info("building %s teams: %d threats, %d matrix entries, targets=%s",
                  need, len(threat_model.threats), len(counter_matrix.entries), request.targets)
+        if progress:
+            progress(f"LLM: building {need} team(s)...")
+        t0 = _time.perf_counter()
+        # one small LLM call PER team, all in parallel; process each result the
+        # moment it lands so teams stream to the UI instead of waiting for the last.
+        tasks = {
+            asyncio.ensure_future(self._gen_one(llm, base_prompt, i, need))
+            for i in range(need)
+        }
         accepted: list[ProposedTeam] = []
-        styles = list(request.targets or [])
-        for iteration in range(1, max_iterations + 1):
-            slots = (need - len(accepted)) if len(accepted) < need else len(styles)
-            if slots == 0:
-                break
-            if progress:
-                progress(f"LLM: building {slots} team(s) — round {iteration}/{max_iterations}…")
-            t0 = _time.perf_counter()
-            # one small LLM call PER team; process each result the moment it
-            # lands so teams stream to the UI instead of waiting for the last one.
-            tasks = {
-                asyncio.ensure_future(
-                    self._gen_one(llm, base_prompt, i, accepted, styles, iteration, max_iterations)
-                )
-                for i in range(slots)
-            }
-            seen = {t.title for t in accepted}
-            for fut in asyncio.as_completed(tasks):
-                raw_set = await fut
-                ok, rejected, _ = self._enforce(raw_set.get("teams", []), validator, request)
-                added = [t for t in ok if t.title not in seen]
-                log.info("  round %d: +%d accepted, %d rejected | %s",
-                         iteration, len(added), len(rejected), rejected[:2])
-                for t in added:
-                    seen.add(t.title)
-                    accepted.append(t)
-                    if on_team:
-                        on_team(t.model_dump(mode="json"))
-                    if progress:
-                        progress(f"Team ready: {t.title}")
-            log.info("LLM round %d: processed %d candidate sets in %.1fs",
-                     iteration, len(tasks), _time.perf_counter() - t0)
-
-            from app.engine.playstyle import uncovered_styles
-
-            styles = uncovered_styles([t.team for t in accepted], request.targets or [])
-            if progress and styles:
-                progress(f"Still missing playstyles: {', '.join(styles)}")
-            if not styles:
-                break
-        log.info("done: %d legal teams after %d iteration(s) (targets=%s)",
-                 len(accepted), iteration, request.targets)
-        return self._select_teams(accepted, request.targets or [], need)
+        seen: set[str] = set()
+        for fut in asyncio.as_completed(tasks):
+            raw_set = await fut
+            ok, rejected, _ = self._enforce(raw_set.get("teams", []), validator, request)
+            added = [t for t in ok if t.title not in seen]
+            log.info("  +%d accepted, %d rejected | %s",
+                     len(added), len(rejected), rejected[:2])
+            for t in added:
+                seen.add(t.title)
+                accepted.append(t)
+                if on_team:
+                    on_team(t.model_dump(mode="json"))
+                if progress:
+                    progress(f"Team ready: {t.title}")
+        log.info("LLM round processed %d candidate sets in %.1fs",
+                 len(tasks), _time.perf_counter() - t0)
+        log.info("done: %d legal teams (targets=%s)", len(accepted), request.targets)
+        return accepted[:need]
 
     @staticmethod
-    def _select_teams(
-        accepted: list[ProposedTeam], targets: list[str], need: int
-    ) -> list[ProposedTeam]:
-        """Trim to ``need`` teams, preferring ones that cover requested playstyles."""
-        from app.engine.playstyle import uncovered_styles
-
-        if not targets:
-            return accepted[:need]
-        chosen: list[ProposedTeam] = []
-        seen: set = set()
-        for style in targets:
-            for t in accepted:
-                if t.title in seen:
-                    continue
-                if not uncovered_styles([t.team], [style]):
-                    chosen.append(t)
-                    seen.add(t.title)
-                    break
-        for t in accepted:
-            if len(chosen) >= need:
-                break
-            if t.title not in seen:
-                chosen.append(t)
-                seen.add(t.title)
-        return chosen[:need]
+    def _select_teams(accepted, targets, need):
+        return accepted[:need]
 
     async def _gen_one(
         self,
         llm,
         base_prompt: str,
         slot: int,
-        accepted: list[ProposedTeam],
-        styles: list[str],
-        iteration: int,
-        max_iterations: int,
+        total: int,
     ) -> dict:
         lines = [base_prompt, ""]
         lines.append("# REQUEST")
         lines.append(
-            f"Generate EXACTLY ONE anti-meta team (slot {slot + 1}) that beats the "
-            "metagame above. Output the team as the JSON structure specified in "
-            "the system prompt (a `teams` array with a single element)."
+            f"Generate EXACTLY ONE anti-meta team (slot {slot + 1} of {total}) that "
+            "beats the metagame above. Output the team as the JSON structure "
+            "specified in the system prompt (a `teams` array with a single element)."
         )
-        if styles:
-            lines.append(
-                "This team MUST mechanically include at least one of these requested "
-                f"playstyles: {', '.join(styles)}. Do not break any of them: they are "
-                "verified after generation."
-            )
-        if accepted:
-            lines.append(
-                "Do NOT reuse or mirror any of these already-accepted teams: "
-                + ", ".join(t.title for t in accepted)
-            )
-            lines.append("Prefer a DIFFERENT composition (different weather/control/archetype).")
         lines.append(
             "Keep the JSON compact. Output ONLY the JSON, no markdown fences, "
             "no commentary. If you include reasoning/notes, keep them OUTSIDE the "
@@ -238,9 +183,8 @@ class LLMTeamBuilder(TeamBuilder):
             [{"role": "user", "content": user}],
             max_tokens=int(get_settings().llm_max_tokens),  # 8192 by default
         )
-        log.info("  slot %d (iter %d/%d): LLM call %.1fs | raw teams=%d",
-                 slot + 1, iteration, max_iterations, _time.perf_counter() - t0,
-                 len(data.get("teams", [])))
+        log.info("  slot %d/%d: LLM call %.1fs | raw teams=%d",
+                 slot + 1, total, _time.perf_counter() - t0, len(data.get("teams", [])))
         return data
 
     def _enforce(
@@ -292,8 +236,7 @@ class LLMTeamBuilder(TeamBuilder):
         )
         if request.targets:
             lines.append(
-                f"Preferred playstyles that MUST be genuinely present in at least one "
-                f"team each (real mechanics, not just the label): {', '.join(request.targets)}"
+                f"Preferred playstyles (prefer these when practical): {', '.join(request.targets)}"
             )
         if request.extra_instructions:
             lines.append(f"Extra instructions: {request.extra_instructions}")

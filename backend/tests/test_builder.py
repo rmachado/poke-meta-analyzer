@@ -115,11 +115,12 @@ def test_teams_stream_as_they_arrive(monkeypatch):
     assert {t["title"] for t in streamed} == {t.title for t in teams}
 
 
-def test_uncovered_playstyle_retried(monkeypatch):
-    # fake always returns a sand team, so a rain request can never be satisfied;
-    # the builder still returns whatever legal teams it got (best effort)
+def test_playstyle_request_is_hint_only(monkeypatch):
+    # the deterministic playstyle gate was removed: targets are passed as hints
+    # to the prompt, never enforced/rejected — the builder does one parallel
+    # pass and returns whatever legal teams come back
     teams, calls, logs, streamed = asyncio.run(_run(monkeypatch, 2, targets=["rain"]))
     assert len(teams) == 2
     assert len(streamed) >= 2
-    assert any("Still missing playstyles" in m for m in logs)
-    assert calls >= 4  # second round re-attempts the missing style
+    assert calls == 2  # exactly one call per team, no retry rounds for styles
+    assert not any("Still missing playstyles" in m for m in logs)

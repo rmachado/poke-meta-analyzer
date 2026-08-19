@@ -135,11 +135,12 @@ async def build(body: BuildJob):
         q: asyncio.Queue = asyncio.Queue()
 
         def _progress(label: str) -> None:
-            q.put_nowait({"event": "progress", "data": json.dumps({"message": label})})
+            # send the message as a plain string so the UI can show it directly
+            q.put_nowait({"event": "progress", "data": label})
 
         async def _producer():
             try:
-                _progress("Fetching meta teams and analyzing…")
+                _progress("Fetching meta teams and analyzing...")
                 _, threat_model, matrix = await build_context(body.analyze)
                 # milestone: analysis is ready — emit threats + counter matrix
                 # immediately so the UI can render the report while teams build

@@ -8,6 +8,37 @@ import type { AnalyzeRequest, BuildRequest, BuildResult, TeamSummary } from "./t
 const SEL_KEY = "pma.selected_teams.v1";
 const PASTE_KEY = "pma.pastes.v1";
 
+// Unpack a progress payload into a plain display string.
+// The backend may send either a plain string ("Building teams…") or (older)
+// a JSON-encoded {"message": "..."} string. Also strip non-ASCII punctuation
+// so a terminal/UI doesn't show raw \u escapes.
+function asLogMessage(data: string | { message?: string }): string {
+  let raw: string;
+  if (typeof data === "string") {
+    raw = data;
+  } else {
+    raw = data?.message ?? JSON.stringify(data);
+  }
+  // if it's a JSON object string, unwrap the "message" field
+  if (raw.trim().startsWith("{")) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (typeof parsed?.message === "string") raw = parsed.message;
+    } catch {
+      /* not JSON, keep raw */
+    }
+  }
+  return raw.replace(/[\u2026\u2014\u2013\u2019\u2018\u201c\u201d]/g, (ch) => {
+    switch (ch) {
+      case "\u2026": return "...";
+      case "\u2014": case "\u2013": return "-";
+      case "\u2019": case "\u2018": return "'";
+      case "\u201c": case "\u201d": return '"';
+      default: return ch;
+    }
+  });
+}
+
 export default function App() {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [providers, setProviders] = useState<string[]>([]);
@@ -47,9 +78,7 @@ export default function App() {
     try {
       await build({ analyze: analyzeReq, build: buildReq }, (e) => {
         if (e.event === "progress") {
-          const msg =
-            typeof e.data === "string" ? e.data : (e.data as { message?: string }).message ?? JSON.stringify(e.data);
-          setLog((l) => [...l, msg]);
+          setLog((l) => [...l, asLogMessage(e.data as string | { message?: string })]);
         } else if (e.event === "analysis") {
           // paints the report the moment threats + counter matrix are ready
           setResult({
@@ -60,7 +89,7 @@ export default function App() {
             teams: [],
             markdown: "",
           });
-          setLog((l) => [...l, "Analysis complete — building teams…"]);
+          setLog((l) => [...l, "Analysis complete - building teams..."]);
           setStep(3);
           window.scrollTo(0, 0);
         } else if (e.event === "team") {
