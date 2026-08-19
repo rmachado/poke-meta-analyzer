@@ -254,7 +254,9 @@ class RefStore:
     def move(self, name: str) -> Optional[dict]:
         if not name:
             return None
-        m = self.moves.get(name.lower().replace(" ", ""))
+        # normalize by stripping ALL non-alnum (so "Will-O-Wisp" -> "willowisp",
+        # matching the moves.json keys and the learnset keys)
+        m = self.moves.get(_norm(name))
         if m is None:
             m = self.moves.get(name)
         return m

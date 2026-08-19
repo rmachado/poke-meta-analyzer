@@ -102,6 +102,16 @@ def test_legal_move_kept():
     assert "Earthquake" in p.moves and "Rock Slide" in p.moves
 
 
+def test_hyphenated_move_resolved_correctly():
+    # regression: "Will-O-Wisp" was rejected because move lookup only stripped
+    # spaces, not hyphens, so it never matched the "willowisp" key
+    v = LegalValidator("m-b")
+    assert v.move_legal(_pk("Mimikyu", id_="778"), "Will-O-Wisp")
+    p = _pk("Mimikyu", id_="778", moves=["Will-O-Wisp", "Play Rough", "Protect"])
+    v.repair_pokemon(p)
+    assert "Will-O-Wisp" in p.moves
+
+
 def test_champion_extra_move_allowed():
     # Light of Ruin is not in Floette's SV learnset but is legal in M-B
     v = LegalValidator("m-b")
@@ -117,6 +127,18 @@ def test_illegal_ability_dropped():
     changes = v.repair_pokemon(p)
     assert any("ability" in c for c in changes)
     assert p.ability == ""
+
+
+def test_mega_accepts_base_form_ability():
+    # regression: Mega Mawile with the base ability 'Intimidate' is legitimate
+    # (base forms can have multiple abilities, megas are conventionally given
+    # the base ability even though the mega form itself has a single one)
+    v = LegalValidator("m-b")
+    p = _pk("Mega Mawile", item="Mawilite", ab="Intimidate", is_mega=True)
+    assert v.ability_legal(p)
+    # and the mega's own ability is still accepted
+    p2 = _pk("Mega Mawile", item="Mawilite", ab="Huge Power", is_mega=True)
+    assert v.ability_legal(p2)
 
 
 # --------------------------------------------------------------- team rules

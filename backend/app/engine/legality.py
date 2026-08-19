@@ -141,6 +141,16 @@ class LegalValidator:
         if self.store.abilities.get(re.sub(r"[^a-z0-9]+", "", pokemon.ability.lower())) is None:
             return False
         allowed = {a.lower() for a in self.store.abilities_for(pokemon)}
+        if pokemon.is_mega or (pokemon.name or "").lower().startswith("mega "):
+            # For megas we may legitimately specify the BASE form's ability
+            # (e.g. Intimidate on Mega Mawile): the base can have multiple
+            # possible abilities while the mega itself has only one, and it's
+            # standard convention to list the pre-Evo ability.
+            base = pokemon.model_copy(deep=True)
+            base.is_mega = False
+            if base.name.lower().startswith("mega "):
+                base.name = _base_name(base.name)
+            allowed |= {a.lower() for a in self.store.abilities_for(base)}
         return pokemon.ability.lower() in allowed
 
     def species_legal(self, pokemon: Pokemon) -> tuple[bool, str]:
