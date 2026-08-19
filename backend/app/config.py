@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     llm_model: str = "deepseek-v4-pro"
     llm_max_tokens: int = 8192
     llm_temperature: float = 0.0
+    # dump every LLM request/response to files for debugging; empty -> backend/.pma_llm_dumps
+    llm_dump_dir: str = ""
 
     # ---- Defaults for provider queries --------------------------------------
     default_regulation: str = "m-b"

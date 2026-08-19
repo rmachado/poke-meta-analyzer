@@ -72,7 +72,12 @@ Your output MUST be valid JSON matching this exact structure:
     "weaknesses": ["...","..."]
   }]
 }
-Emit ONLY the JSON object, no markdown fences, no commentary."""
+Emit ONLY the JSON object, no markdown fences, no commentary.
+
+CRITICAL OUTPUT DISCIPLINE: Keep the JSON tight and complete. Pilot guides 2-3
+sentences max, reasoning one line, no filler. The output MUST fit well under
+the token budget — never let verbose prose truncate the Pokemon data.
+"""
 
 _PLAYBOOK_PATH = Path(__file__).resolve().parent / "prompts" / "vgc_teambuilding_playbook.md"
 
@@ -89,7 +94,40 @@ def _load_playbook() -> str:
     return text.strip()
 
 
-_PLAYBOOK = _load_playbook()
+# The full playbook is ~8k tokens of system prompt on EVERY call — the dominant
+# input cost and, with verbose reasoning output, what pushes responses past the
+# output budget. Feed the LLM a condensed checklist that carries the method's
+# intent without the prose; keep the full file for humans/reference.
+def _load_playbook_condensed() -> str:
+    full = _load_playbook()
+    if not full:
+        return ""
+    return (
+        "COMPETITIVE VGC TEAMBUILDING CHECKLIST (must satisfy every point):\n"
+        "- Bring 4 of 6 per battle; build for doubles 4v4, not 6v6 singles.\n"
+        "- Species clause (no dupes) and item clause (6 unique items). Level 50.\n"
+        "- Every pick must have ARTICULABLE INTENT, not 'it's good'. Zero Island "
+        "Pokémon (safely ignorable). Every Pokémon deals damage with >=1 move.\n"
+        "- Core-first: one strong idea, then complementary offense (type / speed / "
+        "priority / spread) + complementary defense + support (Tailwind/Trick "
+        "Room/Fake Out/Follow Me). Add to STRENGTHEN the core, not over-counter one "
+        "strategy. A 2-3 mon mode (e.g. Trick Room on a fast team) adds depth.\n"
+        "- ~4 of 6 carry Protect (unless Choice/Assault Vest/bulky-support).\n"
+        "- At least TWO forms of speed control; have a plan vs Trick Room and vs "
+        "Tailwind.\n"
+        "- Accuracy: don't go below ~90% without a fallback.\n"
+        "- EV spread (Lv50): first 4 = +1, then +1 per 8. Invest in an ODD count "
+        "of stats (3 or 5), never 2/4/6. Boost the stat highest after EVs; drop an "
+        "unused attacking stat. Trick Room attackers min Speed. Max-max 252/252/4 "
+        "is a good start. Nature must boost the most important stat.\n"
+        "- Synergy over type-chart completion: cover the ACTUAL metagame threats "
+        "listed, not the whole chart. Bulky offense is the most consistent pace.\n"
+        "- Output each of the 6 fully specified: Name @ Item / Ability / Level 50 / "
+        "EVs / Nature / moves (format below)."
+    )
+
+
+_PLAYBOOK = _load_playbook_condensed()
 
 
 @lru_cache(maxsize=None)

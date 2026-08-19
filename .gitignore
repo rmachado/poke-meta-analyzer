@@ -20,3 +20,4 @@ dist/
 
 # Script-generated files
 backend/app/data
+.pma_llm_dumps/

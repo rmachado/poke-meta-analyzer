@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+from pathlib import Path
 from typing import Optional
 
 import httpx
@@ -27,6 +28,7 @@ class OpenAICompatClient(LLMClient):
         self.base_url = (base_url or s.llm_base_url).rstrip("/")
         self.api_key = api_key if api_key is not None else s.llm_api_key
         self.model = model or s.llm_model
+        self.dump_dir = s.llm_dump_dir
         if not self.base_url.endswith("/chat/completions"):
             self.chat_endpoint = self.base_url + "/chat/completions"
         else:
@@ -66,14 +68,16 @@ class OpenAICompatClient(LLMClient):
 
         last_content = ""
         for attempt in range(attempts):
+            tag = f"chat_{self.base_url.split('/')[-2] if '/' in self.base_url else 'endpoint'}"
             t0 = time.perf_counter()
             log.info(
                 "chat.completions attempt %d/%d: model=%s max_tokens=%d messages=%d",
                 attempt + 1, attempts, self.model, max_tokens, len(convo),
             )
             try:
+                send_payload = _payload()
                 async with httpx.AsyncClient(verify=False, timeout=180.0) as hc:
-                    r = await hc.post(self.chat_endpoint, json=_payload(), headers=headers)
+                    r = await hc.post(self.chat_endpoint, json=send_payload, headers=headers)
                     r.raise_for_status()
                     status = r.status_code
                     data = r.json()
@@ -83,6 +87,8 @@ class OpenAICompatClient(LLMClient):
                 raise LLMError(f"LLM request failed: {e}") from e
             dt = time.perf_counter() - t0
             usage = data.get("usage") or {}
+            content_raw = self._extract_text(data)
+            self._dump(tag, attempt + 1, send_payload, data, content_raw)
             log.info(
                 "chat.completions responded in %.1fs (http %d, tokens in=%s out=%s total=%s)",
                 dt, status,
@@ -91,7 +97,7 @@ class OpenAICompatClient(LLMClient):
                 usage.get("total_tokens", "?"),
             )
 
-            content = self._extract_text(data)
+            content = content_raw
             if content is None:
                 if attempt + 1 >= attempts:
                     raise LLMError(f"Empty or unparsable LLM response: {str(data)[:300]}")
@@ -129,6 +135,40 @@ class OpenAICompatClient(LLMClient):
                         ),
                     },
                 ]
+
+    def _dump(
+        self,
+        tag: str,
+        attempt: int,
+        payload: dict,
+        response: dict | None,
+        content: str | None,
+    ) -> None:
+        """Write the request/response to disk for debugging oversized outputs."""
+        from app.config import BASE_DIR
+
+        if not (self.dump_dir or "").strip():
+            # default: repo-root/backend/.pma_llm_dumps (gitignored)
+            directory = BASE_DIR.parent / ".pma_llm_dumps"
+        else:
+            directory = Path(self.dump_dir.strip())
+        d = Path(directory)
+        d.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        base = d / f"llm_{stamp}_{tag}_a{attempt}"
+        try:
+            (base.with_suffix(".req.json")).write_text(
+                json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8"
+            )
+            if response is not None:
+                (base.with_suffix(".resp.json")).write_text(
+                    json.dumps(response, indent=2, ensure_ascii=False), encoding="utf-8"
+                )
+            if content is not None:
+                (base.with_suffix(".txt")).write_text(content, encoding="utf-8")
+            log.info("dumped LLM %s attempt %d -> %s", tag, attempt, base)
+        except OSError as e:  # pragma: no cover
+            log.warning("failed to dump LLM %s: %s", tag, e)
 
     @staticmethod
     def _extract_text(data: dict) -> str | None:
