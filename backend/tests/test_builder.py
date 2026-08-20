@@ -141,7 +141,9 @@ async def _run(monkeypatch, n, targets=None):
     return teams, fake.calls, logs, streamed
 
 
-def test_parallel_one_call_per_team(monkeypatch):
+def test_one_sequential_call_per_team(monkeypatch):
+    # teams are built one at a time (sequential diversity); each distinct team
+    # is a single LLM call with no repair needed
     teams, calls, _, _ = asyncio.run(_run(monkeypatch, 4))
     assert len(teams) == 4
     assert calls == 4  # exactly one LLM call per requested team
@@ -184,6 +186,33 @@ def test_playstyle_request_is_hint_only(monkeypatch):
     assert len(streamed) >= 2
     assert calls == 2  # exactly one call per team, no retry rounds for styles
     assert not any("Still missing playstyles" in m for m in logs)
+
+
+def test_sequential_generation_feeds_avoid_species(monkeypatch):
+    # after the first team is accepted, the second generation's prompt must
+    # carry an explicit list of species already used, so distinctness is
+    # enforced by construction rather than left to chance
+    class RecorderLLM:
+        def __init__(self):
+            self.calls = 0
+            self.prompts = []
+        async def complete(self, system, messages, **kw):
+            self.calls += 1
+            self.prompts.append(messages[-1]["content"])
+            return {"teams": [_distinct_team(self.calls)]}
+
+    builder = LLMTeamBuilder()
+    fake = RecorderLLM()
+    monkeypatch.setattr("app.builders.llm_builder.get_llm_client", lambda: fake)
+    tm = ThreatModel(regulation_id="m-b", date_range="", threats=[], archetypes=[])
+    cm = CounterMatrix(entries=[])
+    teams = asyncio.run(builder.build(tm, cm, _req(2), progress=lambda m: None))
+    assert len(teams) == 2
+    assert len(fake.prompts) == 2
+    first_species = {p.name.lower() for p in teams[0].team.pokemon}
+    # the second prompt names at least one species used by the first team
+    assert "# DISTINCTNESS REQUIRED" in fake.prompts[1]
+    assert any(s in fake.prompts[1] for s in first_species)
 
 
 def test_illegal_team_is_fed_back_and_corrected(monkeypatch):
@@ -284,10 +313,10 @@ def test_move_feedback_includes_legal_moves(monkeypatch):
     assert any("Fissure" in p for p in fake.prompts)
     assert any("Legal moves for" in p and "Conkeldurr" in p for p in fake.prompts)
 
-def test_refills_abandoned_slots_across_batches(monkeypatch):
-    # request 2 teams; the model's first batch returns teams that are partly
-    # illegal. The builder must REFILL abandoned slots in a second batch so it
-    # still delivers the requested count instead of returning fewer.
+def test_refills_abandoned_slots_across_attempts(monkeypatch):
+    # request 2 teams; the model first returns illegal teams. The sequential
+    # builder must REFILL abandoned slots on later attempts so it still
+    # delivers the requested count instead of returning fewer.
     bad = json_copy(VALID_TEAM)
     bad["pokemon"][0] = {"name": "Amoonguss", "item": "Focus Sash", "ability": "Regenerator",
                          "nature": "Bold", "evs": {"hp": 252, "def": 252},
@@ -300,10 +329,10 @@ def test_refills_abandoned_slots_across_batches(monkeypatch):
 
         async def complete(self, system, messages, **kw):
             self.calls += 1
-            # first batch (2 calls): both illegal -> both dropped
+            # first few calls: illegal -> dropped
             if self.calls <= 2:
                 return {"teams": [bad]}
-            # refill batch: legal teams
+            # later calls: legal teams
             self.n += 1
             return {"teams": [_distinct_team(self.n)]}
 
@@ -314,7 +343,7 @@ def test_refills_abandoned_slots_across_batches(monkeypatch):
     cm = CounterMatrix(entries=[])
     teams = asyncio.run(builder.build(tm, cm, _req(2), progress=lambda m: None))
     assert len(teams) == 2  # requested 2, got 2 via refill
-    assert fake.calls >= 4  # 2 (failed batch) + at least 2 (refill batch)
+    assert fake.calls >= 4  # 2 (failed) + at least 2 (refill)
 
 
 def test_failing_llm_call_does_not_abort_build(monkeypatch):

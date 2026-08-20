@@ -2,7 +2,6 @@
 counter matrix and threat model."""
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import time as _time
@@ -221,53 +220,49 @@ class LLMTeamBuilder(TeamBuilder):
         base_prompt = self._build_prompt(threat_model, counter_matrix, request)
         need = request.num_teams
         repair_attempts = 2
-        max_batches = 4
+        # Sequential generation with a hard attempt budget so diversity is
+        # driven by an explicit "avoid these species" list fed to each new team,
+        # while still bounding runtime when the model keeps failing/dedupping.
+        max_attempts = max(need * 4, 10)
         log.info("building %s teams: %d threats, %d matrix entries, targets=%s",
                  need, len(threat_model.threats), len(counter_matrix.entries), request.targets)
         accepted: list[ProposedTeam] = []
         seen: set[tuple] = set()
-        batch = 0
-        while batch < max_batches and len(accepted) < need:
-            batch += 1
-            slots = need - len(accepted)
+        used_species: set[str] = set()
+        attempt = 0
+        while len(accepted) < need and attempt < max_attempts:
+            attempt += 1
             if progress:
-                progress(f"LLM: building {slots} team(s) (batch {batch}/{max_batches})…")
+                progress(f"LLM: building team {len(accepted) + 1}/{need} (attempt {attempt}/{max_attempts})…")
             t0 = _time.perf_counter()
             before = len(accepted)
-            tasks = {
-                asyncio.ensure_future(
-                    self._build_one(
-                        llm, validator, base_prompt, need, repair_attempts, progress
-                    )
+            try:
+                team = await self._build_one(
+                    llm, validator, base_prompt, need, repair_attempts,
+                    used_species, progress,
                 )
-                for _ in range(slots)
-            }
-            for fut in asyncio.as_completed(tasks):
-                await self._collect(fut, accepted, seen, progress, on_team)
-            log.info("batch %d: +%d legal -> total %d/%d in %.1fs",
-                     batch, len(accepted) - before, len(accepted), need,
+            except Exception:
+                # isolate a single failing generation (e.g. LLMError); refill the
+                # slot on the next attempt instead of aborting the whole build
+                log.exception("team build task failed; continuing")
+                continue
+            self._collect_single(team, accepted, seen, used_species, progress, on_team)
+            log.info("attempt %d: +%d legal -> %d/%d in %.1fs",
+                     attempt, len(accepted) - before, len(accepted), need,
                      _time.perf_counter() - t0)
-            if len(accepted) == 0 and batch >= 2:
-                # consecutive empty batches -> avoid an endless loop
-                break
-        log.info("done: %d legal teams after %d batch(es) (targets=%s)",
-                 len(accepted), batch, request.targets)
+        log.info("done: %d legal teams after %d attempt(s) (targets=%s)",
+                 len(accepted), attempt, request.targets)
         return accepted[:need]
 
-    async def _collect(
+    def _collect_single(
         self,
-        fut,
+        team,
         accepted: list[ProposedTeam],
         seen: set[tuple],
+        used_species: set[str],
         progress,
         on_team,
     ) -> None:
-        try:
-            team = await fut
-        except Exception:
-            # isolate a single failing task: log and let the batch refill the slot
-            log.exception("team build task failed; continuing")
-            return
         if team is None or team.title in {t.title for t in accepted}:
             return
         sig = self._team_signature(team.team)
@@ -279,6 +274,7 @@ class LLMTeamBuilder(TeamBuilder):
                 return
         seen.add(sig)
         accepted.append(team)
+        used_species.update((p.name or p.id).strip().lower() for p in team.team.pokemon)
         if on_team:
             on_team(team.model_dump(mode="json"))
         if progress:
@@ -291,6 +287,7 @@ class LLMTeamBuilder(TeamBuilder):
         base_prompt: str,
         total: int,
         repair_attempts: int,
+        used_species: set[str],
         progress=None,
     ) -> ProposedTeam | None:
         """Generate one team with a legality repair loop (fresh LLM feedback)."""
@@ -299,7 +296,9 @@ class LLMTeamBuilder(TeamBuilder):
         last_reasons: list[str] = []
         proposed: ProposedTeam | None = None
         for attempt in range(repair_attempts + 1):
-            data = await self._gen_one(llm, base_prompt, total, last_reasons, regulation_id)
+            data = await self._gen_one(
+                llm, base_prompt, total, last_reasons, regulation_id, used_species
+            )
             raw_teams = data.get("teams", []) if isinstance(data, dict) else []
             if not raw_teams:
                 log.info("  team: no team JSON (attempt %d)", attempt + 1)
@@ -502,6 +501,7 @@ class LLMTeamBuilder(TeamBuilder):
         total: int,
         feedback: list[str] = (),
         regulation_id: str = "",
+        used_species: set[str] | None = None,
     ) -> dict:
         lines = [base_prompt, ""]
         lines.append("# REQUEST")
@@ -510,6 +510,14 @@ class LLMTeamBuilder(TeamBuilder):
             "beats the metagame above. Output the team as the JSON structure "
             "specified in the system prompt (a `teams` array with a single element)."
         )
+        if used_species:
+            avoid = ", ".join(sorted(used_species))
+            lines.append(
+                "# DISTINCTNESS REQUIRED — the following species are already used "
+                "by teams you generated earlier in this batch. Do NOT include any "
+                "of them in this team so each team is a distinct composition:\n"
+                f"Already used: {avoid}"
+            )
         if feedback:
             lines.append(
                 "# LEGALITY CORRECTIONS REQUIRED - fix ALL of these and re-output "
