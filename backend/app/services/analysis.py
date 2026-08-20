@@ -58,5 +58,9 @@ async def build_context(analyze: AnalyzeRequest) -> tuple[list[Team], ThreatMode
     from app.engine.roster import build_roster_pool
 
     pool = build_roster_pool()
-    matrix = build_counter_matrix(threat_model.threats, pool)
+    usage = {
+        t.set_frequency.pokemon.display_name: t.set_frequency.usage_percent
+        for t in threat_model.threats
+    }
+    matrix = build_counter_matrix(threat_model.threats, pool, usage=usage)
     return teams, threat_model, matrix

@@ -41,6 +41,7 @@ class CounterOption(BaseModel):
     ko_after: str = ""  # e.g. "OHKO", "2HKO"
     survives: str = ""  # e.g. "always", "83% of the time"
     calc_note: str = ""
+    usage_percent: float = 0.0  # observed meta usage; 0 for non-meta roster mons
 
 
 class ThreatCounter(BaseModel):
@@ -60,7 +61,8 @@ class CounterMatrix(BaseModel):
         for entry in self.entries:
             lines.append(f"- {entry.threat_name}:")
             for c in entry.counters[:8]:
+                usage = f", {c.usage_percent:.0f}% usage" if c.usage_percent > 0 else ", unranked"
                 lines.append(
-                    f"    * {c.pokemon} — {c.ko_after} / {c.survives} ({c.reasoning})"
+                    f"    * {c.pokemon} — {c.ko_after} / {c.survives}{usage} ({c.reasoning})"
                 )
         return "\n".join(lines)

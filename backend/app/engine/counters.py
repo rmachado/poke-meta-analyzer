@@ -21,7 +21,7 @@ def _pool_set(pokemon: Pokemon) -> Pokemon:
     if not stats:
         return pokemon
     spread = Pokemon(
-        id=pokemon.id, name=pokemon.name, types=store.types_for(pokemon),
+        id=pokemon.id, name=pokemon.name, types=pokemon.types or store.types_for(pokemon),
         item=pokemon.item, ability=pokemon.ability,
         is_mega=pokemon.is_mega, moves=pokemon.moves[:4],
     )
@@ -39,9 +39,16 @@ def _pool_set(pokemon: Pokemon) -> Pokemon:
 def build_counter_matrix(
     threats: list[MetaThreat],
     pool: list[Pokemon],
+    usage: dict[str, float] | None = None,
 ) -> CounterMatrix:
-    """``pool`` is the set of mons (with sets) available to build with."""
+    """``pool`` is the set of mons (with sets) available to build with.
+
+    ``usage`` maps a display name -> observed meta usage percent (used to rank
+    meta-relevant counters above obscure niche options). Monsters absent from
+    the map are treated as unranked (usage 0).
+    """
     store = get_store()
+    usage = usage or {}
     # dedupe pool by (name, is_mega)
     seen: set[tuple[str, bool]] = set()
     unique_pool: list[Pokemon] = []
@@ -56,7 +63,7 @@ def build_counter_matrix(
     for threat in threats:
         threat_mon = threat.set_frequency.pokemon
         threat_mon = _pool_set(threat_mon)
-        counters: list[CounterOption] = []
+        scored: list[tuple[tuple, CounterOption]] = []
         for candidate in unique_pool:
             if candidate.display_name == threat_mon.display_name:
                 continue
@@ -94,26 +101,43 @@ def build_counter_matrix(
             c_speed = base_speed(cand, store)
             t_speed = base_speed(threat_mon, store)
             speed_note = ""
+            speed_tier = 2  # slower
             if c_speed is not None and t_speed is not None:
                 if c_speed > t_speed:
                     speed_note = "outspeeds"
+                    speed_tier = 0
                 elif c_speed == t_speed:
                     speed_note = "speed tie"
+                    speed_tier = 1
                 else:
                     speed_note = "slower"
+                    speed_tier = 2
             if not ko and not (best.effectiveness >= 2):
                 continue
-            counters.append(
-                CounterOption(
-                    pokemon=cand.display_name,
-                    roles=_roles_for(cand, best_move),
-                    reasoning=f"{best_move} ({ko or 'no KO'}) → hits {best.best.display}",
-                    ko_after=ko or (f"{best.best.display} dmg"),
-                    survives=survive,
-                    calc_note=speed_note,
+
+            # rankable facets for the composite score
+            ko_tier = 0 if ko == "OHKO" else (1 if ko == "2HKO" else 2)
+            survive_tier = {"always": 0, "often": 1, "never": 2}.get(survive, 2)
+            damage_max = best.best.max
+            usage_pct = usage.get(cand.display_name, 0.0)
+
+            score = (ko_tier, -usage_pct, survive_tier, speed_tier, -damage_max)
+            scored.append(
+                (
+                    score,
+                    CounterOption(
+                        pokemon=cand.display_name,
+                        roles=_roles_for(cand, best_move),
+                        reasoning=f"{best_move} ({ko or 'no KO'}) → hits {best.best.display}",
+                        ko_after=ko or (f"{best.best.display} dmg"),
+                        survives=survive,
+                        calc_note=speed_note,
+                        usage_percent=usage_pct,
+                    ),
                 )
             )
-        counters.sort(key=lambda c: (0 if c.ko_after == "OHKO" else 1, -len(c.calc_note)))
+        scored.sort(key=lambda s: s[0])
+        counters = [opt for _score, opt in scored]
         entries.append(ThreatCounter(threat_name=threat_mon.display_name, counters=counters[:12]))
 
     return CounterMatrix(regulation_id="", entries=[e for e in entries if e.counters])

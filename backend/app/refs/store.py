@@ -258,6 +258,11 @@ class RefStore:
         return StatLine(**stats)
 
     def types_for(self, pokemon: Pokemon) -> list[str]:
+        # Prefer types already attached to the object: the roster declares
+        # regional-form types (e.g. Alolan Ninetales = Ice/Fairy) that differ
+        # from the base species, so the attached value is authoritative.
+        if pokemon.types:
+            return [t.capitalize() for t in pokemon.types]
         over = self._champion_overrides(pokemon)
         if over is not None and over.get("types"):
             return [t.capitalize() for t in over["types"]]

@@ -25,20 +25,37 @@ def _default_moves(store, species_key: str, types: list[str]) -> list[str]:
     """Deterministic 4-move set: top-power STAB, then coverage, plus Protect.
 
     Gives the damage engine a concrete set to score each candidate with; it is
-    a heuristic default, not a competitive recommendation.
+    a heuristic default, not a competitive recommendation. Non-representative
+    moves are excluded: recharge moves, negative-priority/fail-if-hit moves
+    (e.g. Focus Punch), and low-accuracy nukes, so the counter matrix ranks on
+    realistic, reliable coverage.
     """
     learnset = store.learnsets.get(species_key) or []
     if not learnset:
         return ["Protect"]
+
+    def _representative(entry: dict) -> bool:
+        power = entry.get("basePower") or 0
+        if power <= 0 or entry.get("category") == "Status":
+            return False
+        flags = entry.get("flags") or {}
+        if flags.get("recharge"):
+            return False
+        priority = entry.get("priority") or 0
+        if priority < 0:
+            return False
+        acc = entry.get("accuracy")
+        if isinstance(acc, (int, float)) and acc < 90:
+            return False
+        return True
+
     stab: list[tuple[int, str]] = []
     cover: list[tuple[int, str]] = []
     for mkey in learnset:
         entry = store.move(mkey)
-        if not entry:
+        if not entry or not _representative(entry):
             continue
         power = entry.get("basePower") or 0
-        if power <= 0 or entry.get("category") == "Status":
-            continue
         if entry.get("type") in types:
             stab.append((power, mkey))
         else:
