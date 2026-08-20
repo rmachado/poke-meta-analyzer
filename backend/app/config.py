@@ -40,7 +40,9 @@ class Settings(BaseSettings):
     # Leave empty to send nothing (provider default). Default "low" keeps a
     # little reasoning while leaving room for the actual JSON answer.
     llm_reasoning_effort: str = "low"
-    # dump every LLM request/response to files for debugging; empty -> backend/.pma_llm_dumps
+    # OPT-IN debugging: set PMA_LLM_DUMP_DIR to a folder to persist every LLM
+    # request/response to disk. Empty (default) disables dumping entirely —
+    # no conversations are stored unless this flag is set.
     llm_dump_dir: str = ""
 
     # ---- Defaults for provider queries --------------------------------------

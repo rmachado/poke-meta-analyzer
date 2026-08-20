@@ -183,3 +183,51 @@ def test_rails_on_persistent_empty_content(monkeypatch):
     except LLMError as e:
         assert "Empty or unparsable" in str(e)
     assert len(calls) == 3
+
+
+def test_dump_is_noop_without_flag(monkeypatch):
+    # regression: dumps used to be written to backend/.pma_llm_dumps by default.
+    # They must only be stored when PMA_LLM_DUMP_DIR is set.
+    from app.config import BASE_DIR
+
+    c, _ = _make_client(
+        monkeypatch, [{"choices": [{"message": {"content": "{}"}}]}]
+    )
+    c.dump_dir = ""  # flag absent
+    c._dump("chat_test", 1, {"a": 1}, {"b": 2}, "hi")
+    assert not (BASE_DIR.parent / ".pma_llm_dumps").exists()
+
+
+def test_dump_writes_when_flag_set(monkeypatch, tmp_path):
+    c, _ = _make_client(
+        monkeypatch, [{"choices": [{"message": {"content": "{}"}}]}]
+    )
+    c.dump_dir = str(tmp_path)  # PMA_LLM_DUMP_DIR set
+    c._dump("chat_test", 1, {"a": 1}, {"b": 2}, "hi")
+    files = sorted(tmp_path.iterdir())
+    assert len(files) == 3  # .req.json + .resp.json + .txt
+    assert "chat_test" in files[0].name
+    assert '"a": 1' in files[0].read_text()
+
+
+def test_complete_respects_dump_flag(monkeypatch, tmp_path):
+    import asyncio
+
+    async def go(c):
+        return await c.complete("sys", [{"role": "user", "content": "u"}])
+
+    # flag off: no files anywhere
+    c, _ = _make_client(
+        monkeypatch, [{"choices": [{"message": {"content": "{}"}}]}]
+    )
+    c.dump_dir = ""
+    asyncio.run(go(c))
+    assert list(tmp_path.iterdir()) == []
+
+    # flag on: request/response persisted
+    c2, _ = _make_client(
+        monkeypatch, [{"choices": [{"message": {"content": "{}"}}]}]
+    )
+    c2.dump_dir = str(tmp_path)
+    asyncio.run(go(c2))
+    assert len(list(tmp_path.iterdir())) >= 2

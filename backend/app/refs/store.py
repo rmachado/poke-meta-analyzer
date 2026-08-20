@@ -169,7 +169,10 @@ class RefStore:
         Champion-only stones (e.g. 'Greninite', 'Dragalgeite') are not present
         in the Showdown items.json, so without this they'd be rejected as
         'item does not exist' and every team using those megas would be
-        dropped. Register them from the override map (keyed by stone name).
+        dropped. The override map (keyed by stone name) is the authoritative
+        source: we always overwrite the loaded entry with it, which also
+        self-heals stale/wrong regenerated items.json data (e.g. a Floettite
+        entry pointing at 'Floette-Eternal' instead of the base 'Floette').
         """
         key = _norm(stone_name)
         if not key:
@@ -180,13 +183,12 @@ class RefStore:
         base = name[5:].strip()
         if not base:
             return
-        # already known? covers exact names in items.json plus X/Y families
-        # (override keys like "Charizardite"/"Raichunite" are the parent of the
-        # real "Charizardite X"/"Raichunite X" items)
-        for k, v in self.items.items():
-            if (_norm(v.get("name", "")).startswith(key)
-                    or _norm(k).startswith(key)):
-                return
+        existing = {_norm(k) for k in self.items}
+        existing |= {_norm(v.get("name", "")) for v in self.items.values()}
+        # skip family parents: override keys like "Charizardite"/"Raichunite"
+        # are the parent of the real "Charizardite X"/"Raichunite X" items
+        if any(k2.startswith(key) and k2 != key for k2 in existing):
+            return
         self.items[key] = {
             "name": stone_name,
             "mega_stone": {base: f"{base}-Mega"},

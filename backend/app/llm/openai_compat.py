@@ -153,14 +153,14 @@ class OpenAICompatClient(LLMClient):
         response: dict | None,
         content: str | None,
     ) -> None:
-        """Write the request/response to disk for debugging oversized outputs."""
-        from app.config import BASE_DIR
+        """Write the request/response to disk for debugging oversized outputs.
 
+        Opt-in: only persists when PMA_LLM_DUMP_DIR is set. Without the flag
+        this is a no-op so no conversations are stored by default.
+        """
         if not (self.dump_dir or "").strip():
-            # default: repo-root/backend/.pma_llm_dumps (gitignored)
-            directory = BASE_DIR.parent / ".pma_llm_dumps"
-        else:
-            directory = Path(self.dump_dir.strip())
+            return
+        directory = Path(self.dump_dir.strip())
         d = Path(directory)
         d.mkdir(parents=True, exist_ok=True)
         stamp = time.strftime("%Y%m%d-%H%M%S")
