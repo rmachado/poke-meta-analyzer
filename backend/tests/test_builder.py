@@ -337,3 +337,33 @@ def test_move_feedback_scoped_to_flagged_species():
     legal_hints = [r for r in reasons if r.startswith("Legal moves for")]
     assert len(legal_hints) == 1
     assert "Conkeldurr" in legal_hints[0]
+
+
+def test_feedback_includes_legal_abilities_and_items():
+    # regression: when an ability or item is rejected, the feedback must give
+    # the model concrete legal options (abilities + item guidance), not just
+    # moves — so it can self-correct without guessing from memory.
+    from app.builders.llm_builder import LLMTeamBuilder
+    from app.engine.legality import LegalValidator
+    from app.refs.store import get_store
+
+    bad = json_copy(VALID_TEAM)
+    bad["pokemon"][0] = {"name": "Conkeldurr", "item": "Assault Vest", "ability": "Wonder Guard",
+                         "nature": "Adamant", "evs": {"hp": 252, "atk": 252},
+                         "moves": ["Mach Punch", "Drain Punch", "Protect"]}  # Wonder Guard illegal
+    bad["pokemon"][1] = {"name": "Tyranitar", "item": "Focus Sash", "ability": "Sand Stream",
+                         "nature": "Adamant", "evs": {"hp": 252, "atk": 252},
+                         "moves": ["Rock Slide", "Crunch", "Protect"]}
+    # give Tyranitar an illegal item (a mega stone that isn't its own) to
+    # exercise the item-feedback path on a recognized species
+    bad["pokemon"][1]["item"] = "Whimsicott"
+    builder = LLMTeamBuilder()
+    validator = LegalValidator("m-b")
+    proposed = builder._parse_team(bad, get_store())
+    issues = validator.legality_report(proposed.team)
+    reasons = builder._enrich_feedback(issues, proposed.team, validator)
+    joined = "\n".join(reasons)
+    assert any(r.startswith("Legal abilities for") and "Conkeldurr" in r for r in reasons)
+    assert "Iron Fist" in joined  # one of Conkeldurr's real abilities
+    assert any(r.startswith("Legal held items for") and "Tyranitar" in r for r in reasons)
+    assert "Tyranitarite" in joined  # Tyranitar's own mega stone offered

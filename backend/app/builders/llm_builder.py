@@ -39,6 +39,69 @@ MEGA_ITEMS = {
     "Audinite", "Venusaurite", "Diancite",
 }
 
+# JSON schema for the teams output — passed to the LLM client so endpoints that
+# support structured output constrain the response; always combined with the
+# deterministic LegalValidator gate downstream.
+TEAMS_JSON_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "teams": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string"},
+                    "archetype_label": {"type": "string"},
+                    "pokemon": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": {"type": "string"},
+                                "item": {"type": "string"},
+                                "ability": {"type": "string"},
+                                "nature": {"type": "string"},
+                                "evs": {
+                                    "type": "object",
+                                    "properties": {
+                                        "hp": {"type": "integer"},
+                                        "atk": {"type": "integer"},
+                                        "def": {"type": "integer"},
+                                        "spa": {"type": "integer"},
+                                        "spd": {"type": "integer"},
+                                        "spe": {"type": "integer"},
+                                    },
+                                    "additionalProperties": True,
+                                },
+                                "moves": {"type": "array", "items": {"type": "string"}},
+                            },
+                            "required": ["name", "moves"],
+                        },
+                    },
+                    "how_to_pilot": {"type": "string"},
+                    "suggested_leads": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
+                    "key_interactions": {"type": "array", "items": {"type": "string"}},
+                    "good_against": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "archetype": {"type": "string"},
+                                "verdict": {"type": "string"},
+                                "reasoning": {"type": "string"},
+                            },
+                            "required": ["archetype"],
+                        },
+                    },
+                    "weaknesses": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["title", "pokemon"],
+            },
+        }
+    },
+    "required": ["teams"],
+}
+
 SYSTEM = """You are a top VGC (Pokémon Champions) team builder for Regulation __REGULATION_NAME__.
 Rules of the format:
 - Doubles, Level 50. No Terastallization, no Dynamax.
@@ -293,12 +356,25 @@ class LLMTeamBuilder(TeamBuilder):
             m = _re.search(r"is not a legal move for ([^.]+)\.", e)
             if m:
                 flagged_species.add(m.group(1).strip().lower())
+        # species whose ability was rejected
+        flagged_ability_species: set[str] = set()
+        for e in issues:
+            m = _re.search(r"is not a legal ability for ([^.]+)\.", e)
+            if m:
+                flagged_ability_species.add(m.group(1).strip().lower())
+        # species whose item was rejected
+        flagged_item_species: set[str] = set()
+        for e in issues:
+            m = _re.search(r"^(.+?)'s item:", e)
+            if m:
+                flagged_item_species.add(m.group(1).strip().lower())
         species_rejected = False
         for p in team.pokemon:
             canonical = validator.species_legal(p)[1]
+            base_key = canonical.lower()
             # --- move rejection -> legal moves for that species (only the one
             # flagged, not every member of the team)
-            if canonical.lower() in flagged_species:
+            if base_key in flagged_species:
                 legal = validator.store.learnset_moves(p)
                 if legal:
                     names = sorted(
@@ -308,6 +384,23 @@ class LLMTeamBuilder(TeamBuilder):
                         f"Legal moves for {p.name or p.id}: {', '.join(names[:80])}"
                         + ("..." if len(names) > 80 else "")
                     )
+            # --- ability rejection -> legal abilities for that species
+            if base_key in flagged_ability_species:
+                abilities = validator.store.abilities_for(p)
+                if abilities:
+                    out.append(
+                        f"Legal abilities for {p.name or p.id}: {', '.join(sorted(set(abilities)))}"
+                    )
+            # --- item rejection -> legal item guidance (any real item; the
+            # species' own Mega Stone if it has one)
+            if base_key in flagged_item_species:
+                stone = validator._stone_for(canonical)
+                note = (
+                    f"Legal held items for {p.name or p.id}: any real item"
+                    + (f", or its Mega Stone '{stone}'" if stone else "")
+                    + "."
+                )
+                out.append(note)
             # --- species rejection -> legal roster + role hint
             if not validator.species_legal(p)[0]:
                 species_rejected = True
@@ -365,6 +458,7 @@ class LLMTeamBuilder(TeamBuilder):
             _build_system_prompt(regulation_id),
             [{"role": "user", "content": user}],
             max_tokens=int(get_settings().llm_max_tokens),  # 8192 by default
+            json_schema=TEAMS_JSON_SCHEMA,
         )
         log.info("  team: LLM call %.1fs | raw teams=%d | feedback=%d",
                  _time.perf_counter() - t0,
