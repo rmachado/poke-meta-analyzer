@@ -2,7 +2,7 @@ from app.models.report import BuildResult, ProposedTeam
 from app.models.threat import CounterMatrix, ThreatModel
 from app.providers.pokepaste import parse_pokepaste
 from app.render.markdown import render_markdown
-from app.render.pokepaste import to_pokepaste
+from app.render.pokepaste import to_champions_efforts, to_pokepaste
 
 
 RAW = """Garchomp @ Life Orb
@@ -45,3 +45,17 @@ def test_markdown_renders_result():
     assert "Test Team" in md
     assert "favored" in md
     assert "Garchomp @ Life Orb" in md
+
+
+def test_evs_scaled_to_champions_32_scale():
+    # Pokémon Champions trains stats on a 0-32 base, not Showdown's 0-252.
+    assert to_champions_efforts({"hp": 252, "atk": 252, "spe": 4}) == {"hp": 32, "atk": 32, "spe": 1}
+    assert to_champions_efforts({"atk": 248}) == {"atk": 31}
+    assert to_champions_efforts({}) == {}
+    assert to_champions_efforts({"hp": 0, "atk": 2}) == {}
+
+    team = parse_pokepaste(RAW)
+    team.pokemon[0].evs = {"hp": 252, "atk": 252, "spe": 4}
+    text = to_pokepaste(team)
+    assert "EVs: 32 HP / 32 Atk / 1 Spe" in text
+    assert "252" not in text

@@ -74,8 +74,14 @@ def build_items() -> dict:
     # "Floettite" -> {"name": "Mega  Floette", ...}.
     overrides = json.loads(_CHAMP_OVERRIDES.read_text(encoding="utf-8"))
     for stone, entry in overrides.get("pokemon", {}).items():
-        species = re.sub(r"\bMega\b", "", entry.get("name", "")).strip()
         key = _norm(stone)
+        # skip family parents: overrides keyed "Charizardite"/"Raichunite" are
+        # the parent of the real "Charizardite X"/"Raichunite X" items already
+        # present from Showdown data (as "charizarditex", "raichunitey", ...)
+        if any(_norm(k).startswith(key) or _norm(v.get("name", "")).startswith(key)
+               for k, v in items.items()):
+            continue
+        species = re.sub(r"\bMega\b", "", entry.get("name", "")).strip()
         items[key] = {
             "name": stone,
             "mega_stone": {species: f"{species}-Mega"},

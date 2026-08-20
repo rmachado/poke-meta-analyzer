@@ -28,7 +28,7 @@ MEGA_ITEMS = {
     "Falinkite", "Meowsticite", "Malamarite", "Barbaraclite", "Dragalgeite",
     "Hawluchite", "Greninite", "Pyroarite", "Chesnaughtite", "Emboarite",
     "Scolipedite", "Scraftite", "Eelektrossite", "Chandelurite", "Golurkite",
-    "Charizardite X", "Charizardite Y", "Blaastoisinite", "Blastoisinite",
+    "Charizardite X", "Charizardite Y", "Blastoisinite",
     "Beedrillite", "Pidgeotite", "Alakazite", "Mawilite", "Gengarite",
     "Kangaskhanite", "Pinsirite", "Gyaradosite", "Aerodactylite", "Slowbronite",
     "Steelixite", "Scizorite", "Heracronite", "Houndoominite", "Tyranitarite",
@@ -199,7 +199,12 @@ class LLMTeamBuilder(TeamBuilder):
         progress,
         on_team,
     ) -> None:
-        team = await fut
+        try:
+            team = await fut
+        except Exception:
+            # isolate a single failing task: log and let the batch refill the slot
+            log.exception("team build task failed; continuing")
+            return
         if team is None or team.title in seen:
             return
         seen.add(team.title)
@@ -222,9 +227,10 @@ class LLMTeamBuilder(TeamBuilder):
         store = get_store()
         regulation_id = validator.regulation_id
         last_reasons: list[str] = []
+        proposed: ProposedTeam | None = None
         for attempt in range(repair_attempts + 1):
             data = await self._gen_one(llm, base_prompt, total, last_reasons, regulation_id)
-            raw_teams = data.get("teams", [])
+            raw_teams = data.get("teams", []) if isinstance(data, dict) else []
             if not raw_teams:
                 log.info("  team: no team JSON (attempt %d)", attempt + 1)
                 break
@@ -245,6 +251,10 @@ class LLMTeamBuilder(TeamBuilder):
                     f"(attempt {attempt + 1}/{repair_attempts + 1})..."
                 )
             last_reasons = self._enrich_feedback(issues, proposed.team, validator)
+        if proposed is None:
+            log.info("  team: no usable team across %d attempt(s)",
+                     repair_attempts + 1)
+            return None
         # exhausted repair attempts: fall back to in-place auto-fixing, then
         # require the team to be FULLY legal (species included) or drop it
         for p in proposed.team.pokemon:
@@ -277,13 +287,18 @@ class LLMTeamBuilder(TeamBuilder):
         import re as _re
 
         out = list(issues)
+        # species whose moves were rejected (from the report messages)
+        flagged_species: set[str] = set()
+        for e in issues:
+            m = _re.search(r"is not a legal move for ([^.]+)\.", e)
+            if m:
+                flagged_species.add(m.group(1).strip().lower())
         species_rejected = False
         for p in team.pokemon:
-            # --- move rejection -> legal moves for that species
-            flagged_move = any(
-                _re.search(r"'([^']+)' is not a legal move", e) and True for e in issues
-            )
-            if flagged_move:
+            canonical = validator.species_legal(p)[1]
+            # --- move rejection -> legal moves for that species (only the one
+            # flagged, not every member of the team)
+            if canonical.lower() in flagged_species:
                 legal = validator.store.learnset_moves(p)
                 if legal:
                     names = sorted(

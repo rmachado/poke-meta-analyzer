@@ -94,17 +94,6 @@ MEGA_ITEM_TO_FORM = {
     "Venusaurite": "venusaurmega",
 }
 
-CHAMPIONS_MEGA_ITEMS = [
-    "Raichunite X", "Raichunite Y", "Victreebelite", "Clefablite", "Starmite",
-    "Skarmorite", "Meganiumite", "Feraligatrite", "Ampharosite", "Dragonite",
-    "Dragoniteite", "Staraptite", "Luxrite", "Froslassite", "Rotomite",
-    "Emboarite", "Excadrillite", "Scolipedite", "Scraftite", "Eelektrossite",
-    "Chandelurite", "Golurkite", "Chesnaughtite", "Delphoxite", "Greninite",
-    "Pyroarite", "Floettite", "Meowsticite", "Malamarite", "Barbaraclite",
-    "Dragalgeite", "Hawluchite", "Drampite", "Crabominablite", "Falinkite",
-    "Scovillainite", "Glimmoraite",
-]
-
 _MEGA_NAME_RE = re.compile(r"^(?:Mega )?([A-Za-z-]+)(?: Mega| -Mega|-Mega|megax|megay|megay|x|y)?$")
 
 
@@ -167,10 +156,42 @@ class RefStore:
         data = json.loads(path.read_text(encoding="utf-8"))
         self.form_aliases = {_norm(k): v for k, v in data.get("form_aliases", {}).items()}
         for key, entry in data.get("pokemon", {}).items():
+            entry = {**entry, "name": " ".join(str(entry.get("name", key)).split())}
             self.mega_overrides[_norm(key)] = entry
+            self._register_mega_stone_item(key, entry)
         # species-level overrides (base stats fixes)
         for key, entry in data.get("species", {}).items():
             self.overrides[_norm(key)] = entry
+
+    def _register_mega_stone_item(self, stone_name: str, entry: dict) -> None:
+        """Ensure a Champions mega stone is a usable item for legality checks.
+
+        Champion-only stones (e.g. 'Greninite', 'Dragalgeite') are not present
+        in the Showdown items.json, so without this they'd be rejected as
+        'item does not exist' and every team using those megas would be
+        dropped. Register them from the override map (keyed by stone name).
+        """
+        key = _norm(stone_name)
+        if not key:
+            return
+        name = " ".join(str(entry.get("name", "")).split())
+        if not name.lower().startswith("mega "):
+            return
+        base = name[5:].strip()
+        if not base:
+            return
+        # already known? covers exact names in items.json plus X/Y families
+        # (override keys like "Charizardite"/"Raichunite" are the parent of the
+        # real "Charizardite X"/"Raichunite X" items)
+        for k, v in self.items.items():
+            if (_norm(v.get("name", "")).startswith(key)
+                    or _norm(k).startswith(key)):
+                return
+        self.items[key] = {
+            "name": stone_name,
+            "mega_stone": {base: f"{base}-Mega"},
+            "item_user": [base],
+        }
 
     # ------------------------------------------------------------------ queries
     @property

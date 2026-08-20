@@ -257,3 +257,83 @@ def test_refills_abandoned_slots_across_batches(monkeypatch):
     teams = asyncio.run(builder.build(tm, cm, _req(2), progress=lambda m: None))
     assert len(teams) == 2  # requested 2, got 2 via refill
     assert fake.calls >= 4  # 2 (failed batch) + at least 2 (refill batch)
+
+
+def test_failing_llm_call_does_not_abort_build(monkeypatch):
+    # regression: a single task raising (e.g. LLMError on HTTP/JSON failure)
+    # used to propagate out of asyncio.as_completed and abort the entire batch.
+    # Each failing slot must be isolated and refilled.
+    class FlakyLLM:
+        def __init__(self):
+            self.calls = 0
+            self.titlen = 0
+            self.first = True
+
+        async def complete(self, system, messages, **kw):
+            self.calls += 1
+            if self.first:
+                self.first = False
+                raise RuntimeError("LLM exploded")
+            self.titlen += 1
+            t = json_copy(VALID_TEAM)
+            t["title"] = f"Legal {self.titlen}"
+            return {"teams": [t]}
+
+    builder = LLMTeamBuilder()
+    fake = FlakyLLM()
+    monkeypatch.setattr("app.builders.llm_builder.get_llm_client", lambda: fake)
+    tm = ThreatModel(regulation_id="m-b", date_range="", threats=[], archetypes=[])
+    cm = CounterMatrix(entries=[])
+    teams = asyncio.run(builder.build(tm, cm, _req(2), progress=lambda m: None))
+    assert len(teams) == 2  # failed slot refilled, not a crash
+
+
+def test_empty_response_does_not_crash(monkeypatch):
+    # regression: an empty/malformed first response made _build_one reference
+    # an unbound `proposed` (UnboundLocalError) and crash the whole build.
+    class EmptyLLM:
+        async def complete(self, system, messages, **kw):
+            return {"teams": []}
+
+    builder = LLMTeamBuilder()
+    monkeypatch.setattr("app.builders.llm_builder.get_llm_client", lambda: EmptyLLM())
+    tm = ThreatModel(regulation_id="m-b", date_range="", threats=[], archetypes=[])
+    cm = CounterMatrix(entries=[])
+    teams = asyncio.run(builder.build(tm, cm, _req(2), progress=lambda m: None))
+    assert teams == []
+
+
+def test_non_object_response_does_not_crash(monkeypatch):
+    # top-level-list JSON from the model (not a dict) must be handled gracefully
+    class ListLLM:
+        async def complete(self, system, messages, **kw):
+            return [{"teams": []}]
+
+    builder = LLMTeamBuilder()
+    monkeypatch.setattr("app.builders.llm_builder.get_llm_client", lambda: ListLLM())
+    tm = ThreatModel(regulation_id="m-b", date_range="", threats=[], archetypes=[])
+    cm = CounterMatrix(entries=[])
+    teams = asyncio.run(builder.build(tm, cm, _req(1), progress=lambda m: None))
+    assert teams == []
+
+
+def test_move_feedback_scoped_to_flagged_species():
+    # regression: any illegal move made the builder append "Legal moves for X"
+    # for ALL six Pokémon. Only the species with the rejected move should get
+    # its legal-move list.
+    from app.builders.llm_builder import LLMTeamBuilder
+    from app.engine.legality import LegalValidator
+    from app.refs.store import get_store
+
+    bad = json_copy(VALID_TEAM)
+    bad["pokemon"][0] = {"name": "Conkeldurr", "item": "Assault Vest", "ability": "Iron Fist",
+                         "nature": "Adamant", "evs": {"hp": 252, "atk": 252},
+                         "moves": ["Mach Punch", "Fissure", "Protect"]}  # Fissure illegal
+    builder = LLMTeamBuilder()
+    validator = LegalValidator("m-b")
+    proposed = builder._parse_team(bad, get_store())
+    issues = validator.legality_report(proposed.team)
+    reasons = builder._enrich_feedback(issues, proposed.team, validator)
+    legal_hints = [r for r in reasons if r.startswith("Legal moves for")]
+    assert len(legal_hints) == 1
+    assert "Conkeldurr" in legal_hints[0]

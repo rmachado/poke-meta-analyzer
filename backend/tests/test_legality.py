@@ -27,6 +27,31 @@ def test_legal_species_passes():
     assert ok and name == "Tyranitar"
 
 
+def test_champion_mega_stone_legal():
+    # regression: Champion-only stones (Greninite, Dragalgeite, ...) are not in
+    # the Showdown items.json and used to be rejected as "does not exist", so a
+    # Mega Greninja could never be generated. The store now registers them from
+    # champions_overrides.json and item_legal accepts them.
+    v = LegalValidator("m-b")
+    p = _pk("Mega Greninja", id_="658", item="Greninite", ab="Protean", is_mega=True)
+    assert v.item_legal(p) is None
+    v.repair_pokemon(p)
+    assert p.item == "Greninite"
+    assert p.is_mega
+    for stone, species in [
+        ("Dragalgeite", "Mega Dragalge"),
+        ("Scolipedite", "Mega Scolipede"),
+        ("Scraftite", "Mega Scrafty"),
+        ("Barbaraclite", "Mega Barbaracle"),
+        ("Hawluchite", "Mega Hawlucha"),
+        ("Drampite", "Mega Drampa"),
+        ("Crabominablite", "Mega Crabominable"),
+        ("Falinkite", "Mega Falinks"),
+    ]:
+        q = _pk(species, item=stone, is_mega=True)
+        assert v.item_legal(q) is None, f"{stone} should be legal"
+
+
 def test_illegal_species_rejected():
     v = LegalValidator("m-b")
     ok, _ = v.species_legal(_pk("Mewthree the Third"))
@@ -38,6 +63,24 @@ def test_typo_species_repaired():
     p = Pokemon(name="Tyranchitar")  # no id -> must be resolved by name
     ok, name = v.species_legal(p)
     assert ok and name.lower() == "tyranitar"
+
+
+def test_base_form_typo_renamed_in_repair():
+    # regression: species_legal returns ok=True for fuzzy matches, so repair
+    # never renamed them and a stubborn typo dropped the whole team.
+    v = LegalValidator("m-b")
+    p = Pokemon(name="Tyranchitar", moves=["Protect"])
+    changes = v.repair_pokemon(p)
+    assert p.name == "Tyranitar"
+    assert any("species -> Tyranitar" in c for c in changes)
+    ok, canonical = v.species_legal(p)
+    assert ok and canonical == "Tyranitar"
+
+
+def test_closest_species_canonical_casing_and_safe_misses():
+    v = LegalValidator("m-b")
+    assert v._closest_species("Alakazamm") == "Alakazam"
+    assert v._closest_species("zzz-not-a-species") is None
 
 
 def test_legal_mega_species_passes():
@@ -100,6 +143,17 @@ def test_legal_move_kept():
     p = _pk("Garchomp", item="Life Orb", id_="445", moves=["Earthquake", "Rock Slide"])
     v.repair_pokemon(p)
     assert "Earthquake" in p.moves and "Rock Slide" in p.moves
+
+
+def test_all_moves_illegal_falls_back_to_protect():
+    # regression: the fallback used to re-add the first (illegal) move, which
+    # left the team permanently illegal and silently dropped it.
+    v = LegalValidator("m-b")
+    p = _pk("Tyranitar", item="Assault Vest", id_="248",
+            moves=["Will-O-Wisp", "Fissure"])
+    v.repair_pokemon(p)
+    assert p.moves == ["Protect"]
+    assert not [i for i in v.legality_report(_team(p)) if "move" in i]
 
 
 def test_hyphenated_move_resolved_correctly():

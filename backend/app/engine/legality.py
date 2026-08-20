@@ -29,8 +29,13 @@ def _regulation(regulation_id: str) -> dict:
 
 
 @lru_cache(maxsize=16)
-def _roster(regulation_id: str) -> tuple[set, set, set]:
-    """Return (display_names, ids, mega_display_names) allowed for a regulation."""
+def _roster(regulation_id: str) -> tuple[set, set, set, dict]:
+    """Return (lowercase names, ids, mega lowercase names, canonical names).
+
+    The fourth element maps a lowercase name to its canonical display spelling
+    (e.g. 'mega alakazam' -> 'Mega Alakazam'), used to restore correct casing
+    when fuzzy-matching typos.
+    """
     store = get_store()
     reg = _regulation(regulation_id)
     path = REGULATIONS_DIR.parent / "refs" / "champions_roster.json"
@@ -39,15 +44,20 @@ def _roster(regulation_id: str) -> tuple[set, set, set]:
     megas = [r["name"] for r in data.get("mega_forms", [])]
     names: set = set()
     ids: set = set()
+    canonical: dict[str, str] = {}
     for n in available:
-        names.add(n.lower())
+        low = n.lower()
+        names.add(low)
+        canonical.setdefault(low, n)
         info = store.pokemon_names.get(re.sub(r"[^a-z0-9]+", "", n.lower()))
         if info:
             ids.add(info["id"])
     extra_roster = reg.get("roster", [])
     for n in extra_roster:
-        names.add(str(n).lower())
-    return names, ids, {m.lower() for m in megas}
+        low = str(n).lower()
+        names.add(low)
+        canonical.setdefault(low, str(n))
+    return names, ids, {m.lower() for m in megas}, canonical
 
 
 def _base_name(name: str) -> str:
@@ -69,7 +79,8 @@ class LegalValidator:
             regulation_id = get_settings().default_regulation
         self.regulation_id = regulation_id
         self.reg = _regulation(self.regulation_id)
-        self.available_names, self.available_ids, self.mega_names = _roster(self.regulation_id)
+        (self.available_names, self.available_ids, self.mega_names,
+         self._canonical_names) = _roster(self.regulation_id)
         self.store = get_store()
         self._extra_moves = {
             k.lower(): {re.sub(r"[^a-z0-9]+", "", m.lower()) for m in v}
@@ -80,12 +91,12 @@ class LegalValidator:
 
     # ------------------------------------------------------------ helpers
     def _closest_species(self, name: str) -> str | None:
+        """Closest legal base species (canonical display casing) or None."""
         cands = sorted(self.available_names | {m.replace("mega ", "") for m in self.mega_names})
         match = difflib.get_close_matches(name.lower(), cands, n=1, cutoff=0.75)
         if not match:
             return None
-        # restore canonical casing from roster
-        return next(c for c in self.available_names if c == match[0]) or match[0]
+        return self._canonical_names.get(match[0], match[0])
 
     def _stone_for(self, species_name: str) -> str | None:
         base = re.sub(r"[^a-z0-9]+", "", _base_name(species_name).lower())
@@ -171,7 +182,7 @@ class LegalValidator:
                 return True, f"Mega {base}"  # legal as long as a stone matches
             closest = self._closest_species(base)
             if closest:
-                return False, f"Mega {closest[0].upper() + closest[1:]}"  # repairable
+                return False, f"Mega {closest}"  # repairable
             return False, ""
         if low in self.available_names:
             return True, name
@@ -181,7 +192,7 @@ class LegalValidator:
             return True, name
         closest = self._closest_species(name)
         if closest:
-            return True, closest[0].upper() + closest[1:]
+            return True, closest
         return False, ""
 
     # ------------------------------------------------------------ report
@@ -244,6 +255,11 @@ class LegalValidator:
             else:
                 changes.append("species illegal")
                 return changes
+        elif canonical and (pokemon.name or "").lower() != canonical.lower():
+            # recognized but mis-spelled: repair the typo so the team isn't dropped
+            pokemon.name = canonical
+            pokemon.is_mega = canonical.lower().startswith("mega ")
+            changes.append(f"species -> {canonical}")
         # resolve id from the canonical name
         if not pokemon.id or pokemon.id not in self.available_ids:
             info = self.store.pokemon_names.get(re.sub(r"[^a-z0-9]+", "", _base_name(pokemon.name).lower()))
@@ -254,9 +270,7 @@ class LegalValidator:
         msg = self.item_legal(pokemon)
         if msg:
             changed = pokemon.item
-            pokemon.item = "" if not self._mega_stone(pokemon.item) else ""
-            if pokemon.is_mega and not pokemon.item:
-                pokemon.is_mega = False
+            pokemon.item = ""
             changes.append(f"item dropped ({changed})")
         elif pokemon.item and self._mega_stone(pokemon.item) and not pokemon.is_mega:
             pokemon.is_mega = True
@@ -272,7 +286,9 @@ class LegalValidator:
                 kept.append(m)
             else:
                 changes.append(f"move dropped ({m})")
-        pokemon.moves = kept[:4] or [m for m in pokemon.moves if m][:1] or ["Protect"]
+        # fall back to the universal move rather than re-adding a dropped
+        # (illegal) move, which previously made the team permanently illegal
+        pokemon.moves = kept[:4] or ["Protect"]
 
         # ability
         if pokemon.ability and not self.ability_legal(pokemon):
