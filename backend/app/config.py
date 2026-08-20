@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     # Leave empty to send nothing (provider default). Default "low" keeps a
     # little reasoning while leaving room for the actual JSON answer.
     llm_reasoning_effort: str = "low"
+    # Explicitly toggle thinking mode (DeepSeek). "enabled" | "disabled".
+    # DeepSeek enables thinking by default, and in thinking mode it IGNORES
+    # temperature — so a nonzero PMA_LLM_TEMPERATURE only takes effect when
+    # thinking is disabled (the client logs a warning otherwise).
+    llm_thinking: str = "enabled"
     # OPT-IN debugging: set PMA_LLM_DUMP_DIR to a folder to persist every LLM
     # request/response to disk. Empty (default) disables dumping entirely —
     # no conversations are stored unless this flag is set.

@@ -89,12 +89,34 @@ def test_reasoning_effort_sent(monkeypatch):
     async def go():
         return await c.complete("sys", [{"role": "user", "content": "u"}])
     asyncio.run(go())
-    effort = get_settings().llm_reasoning_effort
-    if effort == "disabled":
-        assert calls[0]["thinking"] == {"type": "disabled"}
-        assert "reasoning_effort" not in calls[0]
-    elif effort:
+    s = get_settings()
+    thinking = (s.llm_thinking or "").strip().lower()
+    enabled = thinking not in ("0", "false", "off", "disabled")
+    assert calls[0]["thinking"] == {"type": "enabled" if enabled else "disabled"}
+    effort = (s.llm_reasoning_effort or "").strip().lower()
+    if enabled and effort and effort != "disabled":
         assert calls[0]["reasoning_effort"] == effort
+    else:
+        assert "reasoning_effort" not in calls[0]
+
+
+def test_retries_on_length_truncation_with_targeted_prompt(monkeypatch):
+    # when reasoning burns max_tokens and the response is cut off
+    # (finish_reason == "length", empty content), retry with a message that
+    # tells the model to prioritize the JSON over prose/thinking
+    truncated = {
+        "choices": [{"message": {"content": None}, "finish_reason": "length"}]
+    }
+    valid = {"choices": [{"message": {"content": '{"teams": []}'}}]}
+    c, calls = _make_client(monkeypatch, [truncated, valid])
+    import asyncio
+
+    async def go():
+        return await c.complete("sys", [{"role": "user", "content": "u"}])
+    result = asyncio.run(go())
+    assert result == {"teams": []}
+    assert len(calls) == 2
+    assert "token limit" in calls[1]["messages"][-1]["content"]
 
 
 def test_retries_after_invalid_json(monkeypatch):

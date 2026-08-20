@@ -61,22 +61,28 @@ class OpenAICompatClient(LLMClient):
             }
             # Reasoning models (DeepSeek et al.) count "thinking" toward the same
             # output budget and can return empty content after burning it all.
+            # Thinking is toggled explicitly; reasoning_effort only applies when
+            # thinking is on.
+            thinking = (s.llm_thinking or "").strip().lower()
+            if thinking in ("1", "true", "on", "enabled"):
+                thinking = "enabled"
+            elif thinking in ("0", "false", "off", "disabled"):
+                thinking = "disabled"
+            else:
+                thinking = "enabled"  # DeepSeek's default
+            payload["thinking"] = {"type": thinking}
+            thinking_enabled = thinking == "enabled"
             effort = (s.llm_reasoning_effort or "").strip().lower()
-            thinking_enabled = effort != "disabled"
-            if effort:
-                if effort == "disabled":
-                    # turn reasoning off entirely (DeepSeek's non-thinking mode)
-                    payload["thinking"] = {"type": "disabled"}
-                else:
-                    payload["reasoning_effort"] = effort
+            if thinking_enabled and effort and effort != "disabled":
+                payload["reasoning_effort"] = effort
             if thinking_enabled and temperature != 0.0:
                 # DeepSeek ignores temperature in thinking mode; warn so the
                 # user knows their diversity setting is having no effect.
                 log.warning(
                     "temperature=%.2f ignored: DeepSeek ignores temperature in "
-                    "thinking mode (PMA_LLM_REASONING_EFFORT=%r). Diversity must "
-                    "come from per-slot archetypes / composition dedup.",
-                    temperature, effort,
+                    "thinking mode (PMA_LLM_THINKING=%s). Diversity must come "
+                    "from per-slot archetypes / composition dedup.",
+                    temperature, thinking,
                 )
             if json_schema is not None:
                 # prefer structured output if the endpoint supports it; else ask
@@ -107,6 +113,10 @@ class OpenAICompatClient(LLMClient):
             dt = time.perf_counter() - t0
             usage = data.get("usage") or {}
             content_raw = self._extract_text(data)
+            try:
+                finish_reason = data["choices"][0].get("finish_reason")
+            except (KeyError, IndexError, TypeError):
+                finish_reason = None
             self._dump(tag, attempt + 1, send_payload, data, content_raw)
             log.info(
                 "chat.completions responded in %.1fs (http %d, tokens in=%s out=%s total=%s)",
@@ -120,15 +130,32 @@ class OpenAICompatClient(LLMClient):
             if content is None:
                 if attempt + 1 >= attempts:
                     raise LLMError(f"Empty or unparsable LLM response: {str(data)[:300]}")
-                convo = convo + [
-                    {
-                        "role": "user",
-                        "content": (
-                            "Your previous response contained no usable text. "
-                            "Re-emit the ENTIRE JSON object now, complete and valid."
-                        ),
-                    }
-                ]
+                if finish_reason == "length":
+                    # Reasoning models burn max_tokens on "thinking" and can hit
+                    # the cap before emitting the final answer. Retry with a
+                    # message that tells the model to prioritize the JSON over
+                    # prose/thinking so the answer isn't truncated.
+                    convo = convo + [
+                        {
+                            "role": "user",
+                            "content": (
+                                "Your previous response hit the output token limit "
+                                "before finishing. Re-emit the ENTIRE JSON object "
+                                "now, complete and valid. Prioritize the JSON — "
+                                "keep any reasoning extremely brief."
+                            ),
+                        }
+                    ]
+                else:
+                    convo = convo + [
+                        {
+                            "role": "user",
+                            "content": (
+                                "Your previous response contained no usable text. "
+                                "Re-emit the ENTIRE JSON object now, complete and valid."
+                            ),
+                        }
+                    ]
                 continue
 
             if content.startswith("```"):
