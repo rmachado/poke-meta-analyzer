@@ -114,7 +114,7 @@ def build_counter_matrix(
                 )
             )
         counters.sort(key=lambda c: (0 if c.ko_after == "OHKO" else 1, -len(c.calc_note)))
-        entries.append(ThreatCounter(threat_name=threat_mon.display_name, counters=counters[:8]))
+        entries.append(ThreatCounter(threat_name=threat_mon.display_name, counters=counters[:12]))
 
     return CounterMatrix(regulation_id="", entries=[e for e in entries if e.counters])
 

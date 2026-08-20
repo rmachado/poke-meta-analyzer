@@ -59,7 +59,7 @@ class CounterMatrix(BaseModel):
         lines = []
         for entry in self.entries:
             lines.append(f"- {entry.threat_name}:")
-            for c in entry.counters[:6]:
+            for c in entry.counters[:8]:
                 lines.append(
                     f"    * {c.pokemon} — {c.ko_after} / {c.survives} ({c.reasoning})"
                 )
