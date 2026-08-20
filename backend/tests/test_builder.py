@@ -51,13 +51,73 @@ class FakeLLM:
         if self.response is not None:
             return self.response
         self.titlen += 1
-        team = json_copy(VALID_TEAM)
-        team["title"] = f"Sand Core {self.titlen}"
-        return {"teams": [team]}
+        return {"teams": [_distinct_team(self.titlen)]}
 
 
 def json_copy(obj):
     return __import__("json").loads(__import__("json").dumps(obj))
+
+
+def _team_doc(title, archetype, *mons):
+    return {
+        "title": title,
+        "archetype_label": archetype,
+        "pokemon": list(mons),
+        "how_to_pilot": "Pilot.",
+        "suggested_leads": [[mons[0]["name"], mons[1]["name"]]],
+        "key_interactions": [],
+        "good_against": [],
+        "weaknesses": [],
+    }
+
+
+# Distinct, pre-validated legal compositions so composition-based dedup does
+# not collapse multiple generated teams into one in the tests. Every pair
+# shares at most 4 of 6 species (so none are composition-duplicates).
+_DISTINCT_TEAMS = [
+    _team_doc("Sand Core", "Sand Balance",
+        {"name": "Tyranitar", "item": "Assault Vest", "ability": "Sand Stream", "nature": "Adamant", "evs": {"hp": 252, "atk": 252}, "moves": ["Rock Slide", "Crunch", "Protect"]},
+        {"name": "Excadrill", "item": "Life Orb", "ability": "Sand Rush", "nature": "Jolly", "evs": {"atk": 252, "spe": 252, "hp": 4}, "moves": ["Earthquake", "Iron Head", "Rock Slide", "Protect"]},
+        {"name": "Mega Floette", "item": "Floettite", "ability": "Fairy Aura", "nature": "Modest", "evs": {"hp": 252, "spa": 252}, "moves": ["Moonblast", "Light of Ruin", "Dazzling Gleam", "Protect"]},
+        {"name": "Kingambit", "item": "Black Glasses", "ability": "Defiant", "nature": "Adamant", "evs": {"hp": 252, "atk": 252}, "moves": ["Kowtow Cleave", "Iron Head", "Low Kick", "Protect"]},
+        {"name": "Whimsicott", "item": "Focus Sash", "ability": "Prankster", "nature": "Timid", "evs": {"hp": 4, "spe": 252, "spa": 252}, "moves": ["Tailwind", "Moonblast", "Encore", "Protect"]},
+        {"name": "Milotic", "item": "Sitrus Berry", "ability": "Competitive", "nature": "Bold", "evs": {"hp": 252, "def": 252}, "moves": ["Scald", "Ice Beam", "Recover", "Protect"]}),
+    _team_doc("Water Dragon", "Bulky Offense",
+        {"name": "Garchomp", "item": "Life Orb", "ability": "Rough Skin", "nature": "Jolly", "evs": {"atk": 252, "spe": 252, "hp": 4}, "moves": ["Earthquake", "Rock Slide", "Protect"]},
+        {"name": "Gyarados", "item": "Life Orb", "ability": "Intimidate", "nature": "Jolly", "evs": {"atk": 252, "spe": 252, "hp": 4}, "moves": ["Waterfall", "Crunch", "Protect"]},
+        {"name": "Conkeldurr", "item": "Assault Vest", "ability": "Iron Fist", "nature": "Adamant", "evs": {"hp": 252, "atk": 252}, "moves": ["Mach Punch", "Drain Punch", "Protect"]},
+        {"name": "Blastoise", "item": "Sitrus Berry", "ability": "Torrent", "nature": "Modest", "evs": {"hp": 252, "spa": 252}, "moves": ["Hydro Pump", "Ice Beam", "Protect"]},
+        {"name": "Milotic", "item": "Leftovers", "ability": "Competitive", "nature": "Bold", "evs": {"hp": 252, "def": 252}, "moves": ["Scald", "Ice Beam", "Recover", "Protect"]},
+        {"name": "Mega Floette", "item": "Floettite", "ability": "Fairy Aura", "nature": "Modest", "evs": {"hp": 252, "spa": 252}, "moves": ["Moonblast", "Light of Ruin", "Dazzling Gleam", "Protect"]}),
+    _team_doc("Ground Fire Bulky", "Bulky Balance",
+        {"name": "Tyranitar", "item": "Assault Vest", "ability": "Sand Stream", "nature": "Adamant", "evs": {"hp": 252, "atk": 252}, "moves": ["Rock Slide", "Crunch", "Protect"]},
+        {"name": "Garchomp", "item": "Life Orb", "ability": "Rough Skin", "nature": "Jolly", "evs": {"atk": 252, "spe": 252, "hp": 4}, "moves": ["Earthquake", "Rock Slide", "Protect"]},
+        {"name": "Conkeldurr", "item": "Assault Vest", "ability": "Iron Fist", "nature": "Adamant", "evs": {"hp": 252, "atk": 252}, "moves": ["Mach Punch", "Drain Punch", "Protect"]},
+        {"name": "Blastoise", "item": "Sitrus Berry", "ability": "Torrent", "nature": "Modest", "evs": {"hp": 252, "spa": 252}, "moves": ["Hydro Pump", "Ice Beam", "Protect"]},
+        {"name": "Whimsicott", "item": "Focus Sash", "ability": "Prankster", "nature": "Timid", "evs": {"hp": 4, "spe": 252, "spa": 252}, "moves": ["Tailwind", "Moonblast", "Encore", "Protect"]},
+        {"name": "Gyarados", "item": "Life Orb", "ability": "Intimidate", "nature": "Jolly", "evs": {"atk": 252, "spe": 252, "hp": 4}, "moves": ["Waterfall", "Crunch", "Protect"]}),
+    _team_doc("Sand Water Core", "Sand Balance",
+        {"name": "Tyranitar", "item": "Assault Vest", "ability": "Sand Stream", "nature": "Adamant", "evs": {"hp": 252, "atk": 252}, "moves": ["Rock Slide", "Crunch", "Protect"]},
+        {"name": "Excadrill", "item": "Life Orb", "ability": "Sand Rush", "nature": "Jolly", "evs": {"atk": 252, "spe": 252, "hp": 4}, "moves": ["Earthquake", "Iron Head", "Rock Slide", "Protect"]},
+        {"name": "Kingambit", "item": "Black Glasses", "ability": "Defiant", "nature": "Adamant", "evs": {"hp": 252, "atk": 252}, "moves": ["Kowtow Cleave", "Iron Head", "Low Kick", "Protect"]},
+        {"name": "Blastoise", "item": "Sitrus Berry", "ability": "Torrent", "nature": "Modest", "evs": {"hp": 252, "spa": 252}, "moves": ["Hydro Pump", "Ice Beam", "Protect"]},
+        {"name": "Garchomp", "item": "Life Orb", "ability": "Rough Skin", "nature": "Jolly", "evs": {"atk": 252, "spe": 252, "hp": 4}, "moves": ["Earthquake", "Rock Slide", "Protect"]},
+        {"name": "Milotic", "item": "Sitrus Berry", "ability": "Competitive", "nature": "Bold", "evs": {"hp": 252, "def": 252}, "moves": ["Scald", "Ice Beam", "Recover", "Protect"]}),
+    _team_doc("Speed Control Bulky", "Bulky Balance",
+        {"name": "Whimsicott", "item": "Focus Sash", "ability": "Prankster", "nature": "Timid", "evs": {"hp": 4, "spe": 252, "spa": 252}, "moves": ["Tailwind", "Moonblast", "Encore", "Protect"]},
+        {"name": "Milotic", "item": "Sitrus Berry", "ability": "Competitive", "nature": "Bold", "evs": {"hp": 252, "def": 252}, "moves": ["Scald", "Ice Beam", "Recover", "Protect"]},
+        {"name": "Gyarados", "item": "Life Orb", "ability": "Intimidate", "nature": "Jolly", "evs": {"atk": 252, "spe": 252, "hp": 4}, "moves": ["Waterfall", "Crunch", "Protect"]},
+        {"name": "Conkeldurr", "item": "Assault Vest", "ability": "Iron Fist", "nature": "Adamant", "evs": {"hp": 252, "atk": 252}, "moves": ["Mach Punch", "Drain Punch", "Protect"]},
+        {"name": "Kingambit", "item": "Black Glasses", "ability": "Defiant", "nature": "Adamant", "evs": {"hp": 252, "atk": 252}, "moves": ["Kowtow Cleave", "Iron Head", "Low Kick", "Protect"]},
+        {"name": "Excadrill", "item": "Life Orb", "ability": "Sand Rush", "nature": "Jolly", "evs": {"atk": 252, "spe": 252, "hp": 4}, "moves": ["Earthquake", "Iron Head", "Rock Slide", "Protect"]}),
+]
+
+
+def _distinct_team(i):
+    """Return the i-th distinct legal composition (unique title)."""
+    team = json_copy(_DISTINCT_TEAMS[i % len(_DISTINCT_TEAMS)])
+    team["title"] = f"{team['title']} {i}"
+    return team
 
 
 def _req(n, targets=None):
@@ -245,9 +305,7 @@ def test_refills_abandoned_slots_across_batches(monkeypatch):
                 return {"teams": [bad]}
             # refill batch: legal teams
             self.n += 1
-            t = json_copy(VALID_TEAM)
-            t["title"] = f"Legal {self.n}"
-            return {"teams": [t]}
+            return {"teams": [_distinct_team(self.n)]}
 
     builder = LLMTeamBuilder()
     fake = Refilling()
@@ -275,9 +333,7 @@ def test_failing_llm_call_does_not_abort_build(monkeypatch):
                 self.first = False
                 raise RuntimeError("LLM exploded")
             self.titlen += 1
-            t = json_copy(VALID_TEAM)
-            t["title"] = f"Legal {self.titlen}"
-            return {"teams": [t]}
+            return {"teams": [_distinct_team(self.titlen)]}
 
     builder = LLMTeamBuilder()
     fake = FlakyLLM()
@@ -337,6 +393,56 @@ def test_move_feedback_scoped_to_flagged_species():
     legal_hints = [r for r in reasons if r.startswith("Legal moves for")]
     assert len(legal_hints) == 1
     assert "Conkeldurr" in legal_hints[0]
+
+
+def test_near_duplicate_composition_is_rejected(monkeypatch):
+    # regression: parallel generation with the same prompt can produce two
+    # teams with the same species and near-identical sets but different titles.
+    # They must be treated as duplicates (composition-based, not title-based)
+    # and only one accepted.
+    from app.builders.llm_builder import LLMTeamBuilder
+    from app.engine.legality import LegalValidator
+    from app.refs.store import get_store
+
+    v = json_copy(VALID_TEAM)
+    v2 = json_copy(VALID_TEAM)
+    v2["title"] = "Sand Core 2"  # different title, same composition
+
+    class DupeLLM:
+        def __init__(self):
+            self.n = 0
+        async def complete(self, system, messages, **kw):
+            self.n += 1
+            return {"teams": [json_copy(v if self.n % 2 else v2)]}
+
+    builder = LLMTeamBuilder()
+    fake = DupeLLM()
+    monkeypatch.setattr("app.builders.llm_builder.get_llm_client", lambda: fake)
+    tm = ThreatModel(regulation_id="m-b", date_range="", threats=[], archetypes=[])
+    cm = CounterMatrix(entries=[])
+    teams = asyncio.run(builder.build(tm, cm, _req(2), progress=lambda m: None))
+    # only one distinct composition accepted even though 2 teams requested
+    assert len(teams) == 1
+
+
+def test_same_species_different_set_is_not_a_duplicate():
+    # the same 6 species with meaningfully different sets is a DIFFERENT
+    # composition and must not be deduped away
+    from app.builders.llm_builder import LLMTeamBuilder
+    from app.refs.store import get_store
+
+    a = json_copy(VALID_TEAM)
+    b = json_copy(VALID_TEAM)
+    b["title"] = "Sand Core (bulky variant)"
+    b["pokemon"][0]["item"] = "Leftovers"
+    b["pokemon"][1]["ability"] = "Sand Force"
+    b["pokemon"][2]["moves"] = ["Moonblast", "Hyper Voice", "Dazzling Gleam", "Protect"]
+    b["pokemon"][3]["item"] = "Sitrus Berry"
+    builder = LLMTeamBuilder()
+    store = get_store()
+    sig_a = builder._team_signature(builder._parse_team(a, store).team)
+    sig_b = builder._team_signature(builder._parse_team(b, store).team)
+    assert not builder._teams_are_duplicates(sig_a, sig_b)
 
 
 def test_feedback_includes_legal_abilities_and_items():

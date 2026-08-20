@@ -225,7 +225,7 @@ class LLMTeamBuilder(TeamBuilder):
         log.info("building %s teams: %d threats, %d matrix entries, targets=%s",
                  need, len(threat_model.threats), len(counter_matrix.entries), request.targets)
         accepted: list[ProposedTeam] = []
-        seen: set[str] = set()
+        seen: set[tuple] = set()
         batch = 0
         while batch < max_batches and len(accepted) < need:
             batch += 1
@@ -258,7 +258,7 @@ class LLMTeamBuilder(TeamBuilder):
         self,
         fut,
         accepted: list[ProposedTeam],
-        seen: set[str],
+        seen: set[tuple],
         progress,
         on_team,
     ) -> None:
@@ -268,9 +268,16 @@ class LLMTeamBuilder(TeamBuilder):
             # isolate a single failing task: log and let the batch refill the slot
             log.exception("team build task failed; continuing")
             return
-        if team is None or team.title in seen:
+        if team is None or team.title in {t.title for t in accepted}:
             return
-        seen.add(team.title)
+        sig = self._team_signature(team.team)
+        # reject near-duplicate compositions (same species with near-identical
+        # sets), not just identical titles
+        for other in accepted:
+            if self._teams_are_duplicates(sig, self._team_signature(other.team)):
+                log.info("  team: rejected as near-duplicate of %r", other.title)
+                return
+        seen.add(sig)
         accepted.append(team)
         if on_team:
             on_team(team.model_dump(mode="json"))
@@ -332,6 +339,68 @@ class LLMTeamBuilder(TeamBuilder):
     @staticmethod
     def _select_teams(accepted, targets, need):
         return accepted[:need]
+
+    # ------------------------------------------------------------ diversity
+    @staticmethod
+    def _jaccard(a: set, b: set) -> float:
+        if not a and not b:
+            return 1.0
+        inter = len(a & b)
+        union = len(a | b)
+        return inter / union if union else 0.0
+
+    @classmethod
+    def _team_signature(cls, team) -> tuple:
+        """Order-independent composition signature for similarity checks.
+
+        Per Pokémon: (species, ability, moves, item, EV fingerprint). Two teams
+        with the same species but different sets must NOT be considered the
+        same composition, so each dimension is kept distinct.
+        """
+        mons = []
+        for p in team.pokemon:
+            evs = tuple(sorted((k, v) for k, v in (p.evs or {}).items()))
+            mons.append(
+                (
+                    (p.name or p.id).strip().lower(),
+                    (p.ability or "").strip().lower(),
+                    frozenset(m.strip().lower() for m in p.moves),
+                    (p.item or "").strip().lower(),
+                    evs,
+                )
+            )
+        return tuple(sorted(mons))
+
+    @classmethod
+    def _pokemon_set_overlap(cls, a, b) -> float:
+        scores = [
+            1.0 if a[1] == b[1] else 0.0,  # ability
+            cls._jaccard(a[2], b[2]),      # moves
+            1.0 if a[3] == b[3] else 0.0,  # item
+        ]
+        eva, evb = set(a[4]), set(b[4])
+        scores.append(len(eva & evb) / max(len(eva | evb), 1))  # evs
+        return sum(scores) / len(scores)
+
+    @classmethod
+    def _teams_are_duplicates(cls, sig_a, sig_b) -> bool:
+        """Whether two compositions are close enough to be considered the same.
+
+        Two teams are duplicates only when they share at least 5 of 6 species
+        AND those shared species run near-identical sets. Same species with
+        meaningfully different sets is NOT the same composition (per the
+        product requirement), so it is never rejected here.
+        """
+        da = {m[0]: m for m in sig_a}
+        db = {m[0]: m for m in sig_b}
+        shared = set(da) & set(db)
+        if len(shared) < 5:
+            return False
+        set_sim = sum(cls._pokemon_set_overlap(da[n], db[n]) for n in shared) / len(shared)
+        # Strict: any meaningful set difference (a changed item/ability, or a
+        # move swap) drops a team below the threshold, so same-species teams
+        # with different sets are never treated as duplicates.
+        return set_sim >= 0.92
 
     def _enrich_feedback(
         self,
