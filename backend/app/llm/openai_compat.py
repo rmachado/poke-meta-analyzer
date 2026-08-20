@@ -62,12 +62,22 @@ class OpenAICompatClient(LLMClient):
             # Reasoning models (DeepSeek et al.) count "thinking" toward the same
             # output budget and can return empty content after burning it all.
             effort = (s.llm_reasoning_effort or "").strip().lower()
+            thinking_enabled = effort != "disabled"
             if effort:
                 if effort == "disabled":
                     # turn reasoning off entirely (DeepSeek's non-thinking mode)
                     payload["thinking"] = {"type": "disabled"}
                 else:
                     payload["reasoning_effort"] = effort
+            if thinking_enabled and temperature != 0.0:
+                # DeepSeek ignores temperature in thinking mode; warn so the
+                # user knows their diversity setting is having no effect.
+                log.warning(
+                    "temperature=%.2f ignored: DeepSeek ignores temperature in "
+                    "thinking mode (PMA_LLM_REASONING_EFFORT=%r). Diversity must "
+                    "come from per-slot archetypes / composition dedup.",
+                    temperature, effort,
+                )
             if json_schema is not None:
                 # prefer structured output if the endpoint supports it; else ask
                 # the model to emit pure JSON.

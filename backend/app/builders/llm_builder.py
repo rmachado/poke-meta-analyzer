@@ -454,10 +454,12 @@ class LLMTeamBuilder(TeamBuilder):
         )
         user = "\n".join(lines)
         t0 = _time.perf_counter()
+        settings = get_settings()
         data = await llm.complete(
             _build_system_prompt(regulation_id),
             [{"role": "user", "content": user}],
-            max_tokens=int(get_settings().llm_max_tokens),  # 8192 by default
+            max_tokens=int(settings.llm_max_tokens),  # 8192 by default
+            temperature=settings.llm_temperature,
             json_schema=TEAMS_JSON_SCHEMA,
         )
         log.info("  team: LLM call %.1fs | raw teams=%d | feedback=%d",
