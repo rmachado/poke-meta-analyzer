@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ExternalLink, TriangleAlert, X } from "lucide-react";
 import { fetchTeamDetails } from "../api";
 import type { Team, TeamSummary } from "../types";
 import Sprite from "./Sprite";
@@ -54,20 +55,26 @@ export default function TeamDetailsModal({ team, onClose }: Props) {
             <p className="text-xs text-slate-400">
               {team.record} · {team.pokemon.length} mons ·{" "}
               <a href={team.url} target="_blank" rel="noreferrer" className="text-sky-400 hover:underline">
-                source paste ↗
+                source paste{" "}
+                <ExternalLink className="inline-block h-3 w-3 align-[-1px]" />
               </a>
             </p>
           </div>
           <button
             onClick={onClose}
             title="Close"
-            className="rounded-lg px-2 py-1 text-lg text-slate-400 hover:bg-slate-800 hover:text-white"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
           >
-            ×
+            <X className="h-5 w-5" />
           </button>
         </div>
 
-        {error && <p className="mt-4 rounded-lg bg-red-950/50 p-3 text-sm text-red-300">⚠️ {error}</p>}
+        {error && (
+          <p className="mt-4 flex items-center gap-1.5 rounded-lg bg-red-950/50 p-3 text-sm text-red-300">
+            <TriangleAlert className="h-4 w-4 shrink-0" />
+            {error}
+          </p>
+        )}
         {!details && !error && <p className="mt-4 text-sm text-slate-400">Loading team…</p>}
 
         {details && (

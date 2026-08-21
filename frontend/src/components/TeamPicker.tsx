@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ArrowRight, Eye, Trophy, X } from "lucide-react";
 import { fetchTopTeams } from "../api";
 import { configRegulationId } from "../config";
 import type { TeamSummary } from "../types";
@@ -145,7 +146,7 @@ export default function TeamPicker({ selected, pasted, onSelect, onPasteChange, 
                     </div>
                   </div>
                   <div className="flex items-center gap-1">
-                    {t.placement === 1 && <span className="text-xs text-amber-400">🏆</span>}
+                    {t.placement === 1 && <Trophy className="h-4 w-4 text-amber-400" />}
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
@@ -154,10 +155,7 @@ export default function TeamPicker({ selected, pasted, onSelect, onPasteChange, 
                       title="View team details"
                       className="rounded-lg border border-slate-700 p-1.5 text-slate-400 hover:bg-slate-800 hover:text-sky-300"
                     >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" />
-                        <circle cx="12" cy="12" r="3" />
-                      </svg>
+                      <Eye className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>
@@ -217,9 +215,9 @@ export default function TeamPicker({ selected, pasted, onSelect, onPasteChange, 
                 <button
                   onClick={() => toggle(t)}
                   title="Remove"
-                  className="px-1 text-lg leading-none text-slate-500 hover:text-red-400"
+                  className="p-1 text-slate-500 hover:text-red-400"
                 >
-                  ×
+                  <X className="h-4 w-4" />
                 </button>
               </div>
             ))}
@@ -239,9 +237,10 @@ export default function TeamPicker({ selected, pasted, onSelect, onPasteChange, 
             (provider === "pokepaste" && pasted.length === 0)
           }
           onClick={() => onDone({ teams: selected, pastes: pasted })}
-          className="rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 px-5 py-2 text-sm font-semibold"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 px-5 py-2 text-sm font-semibold"
         >
-          Build anti-meta teams →
+          Build anti-meta teams
+          <ArrowRight className="h-4 w-4" />
         </button>
       </div>
 

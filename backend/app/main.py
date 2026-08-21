@@ -12,11 +12,17 @@ import uuid
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.builders.base import get_builder, list_builders
 from app.config import get_settings
-from app.models.report import AnalyzeRequest, BuildRequest, BuildResult
+from app.models.report import (
+    AnalyzeRequest,
+    BuildRequest,
+    BuildResult,
+    ProposedTeam,
+    _default_regulation,
+)
 from app.providers.registry import get_provider, list_providers
 from app.render.markdown import render_markdown
 from app.render.pokepaste import to_pokepaste
@@ -41,6 +47,18 @@ app.add_middleware(
 class ParsePasteRequest(BaseModel):
     raw: str
     source_url: str = ""
+
+
+class RefineChatMessage(BaseModel):
+    role: str = "user"  # "user" | "assistant"
+    content: str = ""
+
+
+class RefineChatRequest(BaseModel):
+    regulation_id: str = Field(default_factory=_default_regulation)
+    team: ProposedTeam  # current version, will be overridden on success
+    messages: list[RefineChatMessage] = Field(default_factory=list)
+    message: str = ""  # the user's new request
 
 
 class BuildJob(BaseModel):
@@ -219,6 +237,28 @@ def poke_paste(team_json: str = ""):
 
     team = Team.model_validate_json(team_json)
     return {"pokepaste": to_pokepaste(team)}
+
+
+# ---------------------------------------------------------------- refine
+@app.post("/api/refine/chat")
+async def refine_chat(body: RefineChatRequest):
+    """One turn of the refining chat: returns the revised (legal) team + reply.
+
+    The returned team overrides the version sent in the request. Stateless: the
+    full conversation is sent on every turn, nothing is persisted server-side.
+    """
+    from app.services.refine import RefineService
+
+    try:
+        team, reply = await RefineService().refine(
+            body.team,
+            [m.model_dump() for m in body.messages],
+            body.message,
+            body.regulation_id,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"refine error: {e}")
+    return {"team": team.model_dump(mode="json"), "reply": reply}
 
 
 @app.get("/api/health")

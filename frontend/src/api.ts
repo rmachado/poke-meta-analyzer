@@ -1,6 +1,8 @@
 import type {
   AnalyzeRequest,
   BuildRequest,
+  RefineChatRequest,
+  RefineChatResponse,
   Team,
   TeamSummary,
   ThreatModel,
@@ -51,6 +53,10 @@ export async function analyze(req: AnalyzeRequest): Promise<{
   counter_matrix: CounterMatrix;
 }> {
   return jsonPost("/analyze", req);
+}
+
+export async function refineChat(req: RefineChatRequest): Promise<RefineChatResponse> {
+  return jsonPost("/refine/chat", req);
 }
 
 export async function build(req: {

@@ -75,6 +75,7 @@ cd backend && .venv/bin/python -m pytest -q
 | `POST /api/providers/parse-paste` / `fetch-paste` | parse a pokepaste |
 | `POST /api/analyze` | build threat model + counter matrix (deterministic) |
 | `POST /api/build` | SSE stream → built teams + report |
+| `POST /api/refine/chat` | one turn of the refining chat → revised (legal) team + reply |
 | `GET /api/health` | health check |
 
 ## Data model

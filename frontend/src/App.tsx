@@ -103,15 +103,15 @@ export default function App() {
           });
         } else if (e.event === "result") {
           setResult(e.data);
-          setLog((l) => [...l, "Done ✓"]);
+          setLog((l) => [...l, "Done"]);
         } else if (e.event === "error") {
           setBuildError(e.data);
-          setLog((l) => [...l, "⚠️ " + e.data]);
+          setLog((l) => [...l, "Error: " + e.data]);
         }
       });
     } catch (err: any) {
       setBuildError(String(err.message || err));
-      setLog((l) => [...l, "⚠️ " + String(err.message || err)]);
+      setLog((l) => [...l, "Error: " + String(err.message || err)]);
     } finally {
       setBuilding(false);
     }

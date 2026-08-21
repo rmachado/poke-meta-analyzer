@@ -180,21 +180,25 @@ def _roster_names() -> tuple[list[str], list[str], set]:
 
 
 @lru_cache(maxsize=None)
-def _build_system_prompt(regulation_id: str = "") -> str:
-    reg_name = regulation_id.upper() or "M-B"
-    base, megas, alllower = _roster_names()
+def _roster_preamble() -> str:
+    """Regulation-agnostic legality preamble listing the legal roster."""
+    base, megas, _ = _roster_names()
     base_list = ", ".join(sorted(base))
     mega_list = ", ".join(sorted(megas))
-    preamble = (
+    return (
         "# LEGALITY (non-negotiable). You MUST generate Pokémon, moves, items and "
-        f"abilities ONLY from this Regulation {reg_name} roster and real game data. "
+        "abilities ONLY from the legal roster and real game data. "
         "These are the ONLY legal Pokémon — do NOT invent or reuse others.\n"
         f"LEGAL base Pokémon: {base_list}\n"
         f"LEGAL Mega forms (write them as 'Mega X'): {mega_list}\n"
         "#Ignore every name NOT in the two legal lists above. Pick only from those lists.\n"
-        + "\n\n"
     )
-    return preamble + SYSTEM.replace(
+
+
+@lru_cache(maxsize=None)
+def _build_system_prompt(regulation_id: str = "") -> str:
+    reg_name = regulation_id.upper() or "M-B"
+    return _roster_preamble() + "\n\n" + SYSTEM.replace(
         "__REGULATION_NAME__", reg_name
     ) + (
         "\n\n# VGC TEAMBUILDING PLAYBOOK (follow this methodology, but remember: "

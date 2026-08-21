@@ -135,3 +135,20 @@ export type SSEEvent =
   | { event: "team"; data: ProposedTeam }
   | { event: "error"; data: string }
   | { event: "result"; data: BuildResult };
+
+export interface RefineMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface RefineChatRequest {
+  regulation_id: string;
+  team: ProposedTeam;
+  messages: RefineMessage[];
+  message: string;
+}
+
+export interface RefineChatResponse {
+  team: ProposedTeam;
+  reply: string;
+}

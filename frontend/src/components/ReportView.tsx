@@ -1,7 +1,10 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import type { BuildResult, ProposedTeam } from "../types";
+import { ArrowLeft, Check, MessageSquare, RotateCcw, TriangleAlert } from "lucide-react";
+import { refineChat } from "../api";
+import type { BuildResult, ProposedTeam, RefineMessage } from "../types";
 import Sprite from "./Sprite";
+import RefineChatModal from "./RefineChatModal";
 
 interface Props {
   result: BuildResult;
@@ -10,6 +13,13 @@ interface Props {
   error?: string;
   onBack: () => void;
   onRestart: () => void;
+}
+
+// one refining-chat session per team index; survives modal close/reopen
+interface ChatSession {
+  team: ProposedTeam;
+  messages: RefineMessage[];
+  version: number;
 }
 
 function verdictColor(v: string) {
@@ -33,12 +43,79 @@ function surviveColor(v: string) {
 export default function ReportView({ result, building, log, error, onBack, onRestart }: Props) {
   const [copied, setCopied] = useState<Record<string, boolean>>({});
   const [showMarkdown, setShowMarkdown] = useState(false);
+  const [teams, setTeams] = useState<ProposedTeam[]>(result.teams);
+  // chat sessions keyed by team index — persists across modal open/close
+  const [sessions, setSessions] = useState<Record<number, ChatSession>>({});
+  const [refining, setRefining] = useState<number | null>(null);
+  const [refineSending, setRefineSending] = useState(false);
+
+  // keep the local team list in sync when the build streams more teams in
+  useEffect(() => {
+    setTeams(result.teams);
+  }, [result.teams]);
 
   function copy(team: ProposedTeam) {
     navigator.clipboard.writeText(team.pokepaste);
     setCopied((c) => ({ ...c, [team.title]: true }));
     setTimeout(() => setCopied((c) => ({ ...c, [team.title]: false })), 1500);
   }
+
+  function openRefine(index: number) {
+    if (!sessions[index]) {
+      setSessions((s) => ({
+        ...s,
+        [index]: { team: teams[index], messages: [], version: 1 },
+      }));
+    }
+    setRefining(index);
+  }
+
+  // one turn of the refining chat; the returned team overrides the previous
+  // version both in the chat session and in the report card
+  const sendRefine = useCallback(
+    async (text: string) => {
+      if (refining === null || refineSending) return;
+      const index = refining;
+      const session = sessions[index];
+      if (!session) return;
+      const history = session.messages;
+      const userMsg: RefineMessage = { role: "user", content: text };
+      setSessions((s) => ({
+        ...s,
+        [index]: { ...session, messages: [...history, userMsg] },
+      }));
+      setRefineSending(true);
+      try {
+        const res = await refineChat({
+          regulation_id: result.regulation_id,
+          team: session.team,
+          messages: history,
+          message: text,
+        });
+        setSessions((s) => ({
+          ...s,
+          [index]: {
+            team: res.team,
+            messages: [...history, userMsg, { role: "assistant", content: res.reply }],
+            version: (s[index]?.version ?? 1) + 1,
+          },
+        }));
+        setTeams((ts) => ts.map((t, i) => (i === index ? res.team : t)));
+      } catch (e: any) {
+        const msg = String(e?.message || e);
+        setSessions((s) => ({
+          ...s,
+          [index]: {
+            ...s[index],
+            messages: [...history, userMsg, { role: "assistant", content: "Error: " + msg }],
+          },
+        }));
+      } finally {
+        setRefineSending(false);
+      }
+    },
+    [refining, refineSending, sessions, result.regulation_id]
+  );
 
   function downloadMarkdown() {
     const blob = new Blob([result.markdown], { type: "text/markdown" });
@@ -61,8 +138,12 @@ export default function ReportView({ result, building, log, error, onBack, onRes
           <button onClick={() => setShowMarkdown((v) => !v)} className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm">
             {showMarkdown ? "Hide" : "Raw"} markdown
           </button>
-          <button onClick={onBack} className="text-sm text-slate-400 hover:text-slate-200">← rebuild</button>
-          <button onClick={onRestart} className="text-sm text-slate-400 hover:text-slate-200">↺ restart</button>
+          <button onClick={onBack} className="inline-flex items-center gap-1 text-sm text-slate-400 hover:text-slate-200">
+            <ArrowLeft className="h-4 w-4" /> rebuild
+          </button>
+          <button onClick={onRestart} className="inline-flex items-center gap-1 text-sm text-slate-400 hover:text-slate-200">
+            <RotateCcw className="h-4 w-4" /> restart
+          </button>
         </div>
       </div>
 
@@ -138,10 +219,28 @@ export default function ReportView({ result, building, log, error, onBack, onRes
 
       <div className="space-y-8">
         {building && <BuildingNotice log={log ?? []} error={error} />}
-        {result.teams.map((team, idx) => (
-          <TeamCard key={idx} team={team} index={idx + 1} copied={!!copied[team.title]} onCopy={() => copy(team)} />
+        {teams.map((team, idx) => (
+          <TeamCard
+            key={idx}
+            team={team}
+            index={idx + 1}
+            copied={!!copied[team.title]}
+            onCopy={() => copy(team)}
+            onRefine={() => openRefine(idx)}
+          />
         ))}
       </div>
+
+      {refining !== null && sessions[refining] && (
+        <RefineChatModal
+          team={sessions[refining].team}
+          messages={sessions[refining].messages}
+          version={sessions[refining].version}
+          sending={refineSending}
+          onClose={() => setRefining(null)}
+          onSend={sendRefine}
+        />
+      )}
     </div>
   );
 }
@@ -158,7 +257,12 @@ function BuildingNotice({ log, error }: { log: string[]; error?: string }) {
           {log.join("\n")}
         </pre>
       )}
-      {error && <p className="text-sm text-red-400">⚠️ {error}</p>}
+      {error && (
+        <p className="flex items-center gap-1.5 text-sm text-red-400">
+          <TriangleAlert className="h-4 w-4 shrink-0" />
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -172,7 +276,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function TeamCard({ team, index, copied, onCopy }: { team: ProposedTeam; index: number; copied: boolean; onCopy: () => void }) {
+function TeamCard({ team, index, copied, onCopy, onRefine }: { team: ProposedTeam; index: number; copied: boolean; onCopy: () => void; onRefine: () => void }) {
   return (
     <div className="rounded-2xl border border-slate-800 bg-slate-900/60 overflow-hidden">
       <div className="flex items-center justify-between px-5 py-3 border-b border-slate-800">
@@ -193,12 +297,29 @@ function TeamCard({ team, index, copied, onCopy }: { team: ProposedTeam; index: 
             <span className="text-xs text-slate-400">{team.archetype_label}</span>
           </div>
         </div>
-        <button
-          onClick={onCopy}
-          className="rounded-lg border border-slate-700 hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold"
-        >
-          {copied ? "✓ Copied" : "Copy pokepaste"}
-        </button>
+        <div className="flex gap-2">
+          <button
+            onClick={onRefine}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-sky-700 hover:bg-sky-700/20 px-3 py-1.5 text-xs font-semibold"
+            title="Chat with the model to refine this team"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            Refine
+          </button>
+          <button
+            onClick={onCopy}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold"
+          >
+            {copied ? (
+              <>
+                <Check className="h-3.5 w-3.5" />
+                Copied
+              </>
+            ) : (
+              "Copy pokepaste"
+            )}
+          </button>
+        </div>
       </div>
 
       <div className="grid lg:grid-cols-2 gap-0 divide-x divide-slate-800">

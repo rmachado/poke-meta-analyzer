@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ArrowLeft, TriangleAlert } from "lucide-react";
 import { configRegulationId } from "../config";
 import type { AnalyzeRequest, BuildRequest, TeamSummary } from "../types";
 
@@ -99,13 +100,22 @@ export default function BuildView({ teams, pastes, error, onBack, onBuildStart }
           >
             {running ? "Analyzing…" : "Generate teams"}
           </button>
-          <button onClick={onBack} className="text-sm text-slate-400 hover:text-slate-200">
-            ← back
+          <button
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-200"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            back
           </button>
         </div>
       </div>
 
-      {error && <p className="text-red-400 text-sm">⚠️ {error}</p>}
+      {error && (
+        <p className="flex items-center gap-1.5 text-sm text-red-400">
+          <TriangleAlert className="h-4 w-4 shrink-0" />
+          {error}
+        </p>
+      )}
     </div>
   );
 }
