@@ -36,8 +36,14 @@ def to_pokepaste(team: Team) -> str:
     blocks = []
     for p in team.pokemon:
         lines = []
+        name = p.display_name
+        low = name.lower()
+        if p.gender == "female" and "♀" not in name and not low.endswith("-f"):
+            name += "-F"
+        elif p.gender == "male" and "♂" not in name and not low.endswith("-m"):
+            name += "-M"
         item = f" @ {p.item}" if p.item else ""
-        lines.append(f"{p.display_name}{item}")
+        lines.append(f"{name}{item}")
         if p.ability:
             lines.append(f"Ability: {p.ability}")
         lines.append(f"Level: {p.level or 50}")

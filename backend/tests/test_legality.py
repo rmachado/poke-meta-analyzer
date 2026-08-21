@@ -220,14 +220,56 @@ def test_team_size_and_dupes_flagged():
     assert any("duplicate" in i for i in issues)
 
 
-def test_two_megas_flagged():
+def test_multiple_megas_allowed():
+    # Regulation M-B: only one Mega is ACTIVE per battle, but a team may hold
+    # any number of Mega Stones. A two-mega team must NOT be flagged.
     v = LegalValidator("m-b")
     t = _team(
         _pk("Mega Tyranitar", item="Tyranitarite", is_mega=True, id_="248"),
         _pk("Mega Floette", item="Floettite", is_mega=True, id_="670"),
     )
+    assert not any("Mega" in i for i in v.team_issues(t))
+
+
+def test_same_mega_twice_is_duplicate_not_two_megas():
+    # regression: 'Gyarados @ Gyaradosite' and 'Mega Gyarados' are the SAME
+    # mega; they must be flagged as a duplicate species, never as "2 Megas".
+    v = LegalValidator("m-b")
+    t = _team(
+        _pk("Gyarados", item="Gyaradosite", is_mega=True),
+        _pk("Mega Gyarados", item="Gyaradosite", is_mega=True),
+    )
     issues = v.team_issues(t)
-    assert any("Mega" in i for i in issues)
+    assert any("duplicate" in i and "gyarados" in i for i in issues)
+    assert not any("Mega Evolutions" in i for i in issues)
+
+
+def test_forms_are_legal_species():
+    v = LegalValidator("m-b")
+    for name in ["Rotom-Wash", "Rotom-Heat", "Ninetales-Alola",
+                 "Tauros-Paldea-Aqua", "Basculegion ♀", "Basculegion ♂",
+                 "Meowstic ♀", "Lycanroc-Midnight"]:
+        ok, canon = v.species_legal(_pk(name))
+        assert ok, f"{name} should be legal"
+        assert canon.lower().startswith(name.lower().split("-")[0].split()[0].lower())
+
+
+def test_form_moves_legal():
+    v = LegalValidator("m-b")
+    rotom = _pk("Rotom-Wash", moves=["Hydro Pump", "Volt Switch", "Protect"])
+    assert v.move_legal(rotom, "Hydro Pump")
+    assert v.move_legal(rotom, "Volt Switch")
+    ninetales = _pk("Ninetales-Alola", moves=["Blizzard", "Aurora Veil", "Protect"])
+    assert v.move_legal(ninetales, "Blizzard")
+    assert v.move_legal(ninetales, "Aurora Veil")
+
+
+def test_gendered_repair_keeps_gender_id():
+    v = LegalValidator("m-b")
+    p = Pokemon(name="Basculegion ♀", moves=["Wave Crash", "Hydro Pump", "Protect"])
+    v.repair_pokemon(p)
+    assert p.id == "902-f"
+    assert p.name == "Basculegion ♀"
 
 
 def test_full_legal_team_clean():

@@ -480,7 +480,8 @@ IVs: <only non-31 values, e.g. 0 Atk, 0 Spe for Trick Room>
 Deliver, per team: the core/mode structure, the game plan (leads + back), what the team beats
 (good matchups with reasoning), and its acknowledged weaknesses. Validate against: species
 clause, item clause, exactly 6 Pokémon / 4 moves each, legal moves/abilities/items for the
-regulation, at most one Mega/restricted (if the regulation caps it), and EV values that are
+regulation, at most one Mega/restricted ACTIVE per battle (the team may hold multiple Mega
+Stones; you choose which to evolve), and EV values that are
 valid Level-50 multiples (odd number of stats invested).
 
 ---

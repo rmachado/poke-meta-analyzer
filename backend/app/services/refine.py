@@ -40,7 +40,9 @@ change; your job is to revise the CURRENT team to match their request.
 
 Rules of the format:
 - Doubles, Level 50. No Terastallization, no Dynamax.
-- Mega Evolution is allowed: at most ONE Pokémon per team holds a Mega Stone.
+- Mega Evolution is allowed: at most ONE Mega may be active per battle, but your
+  6-Pokémon team may carry any number of Mega Stones — you pick which one to
+  Mega Evolve each battle.
 - Teams have exactly 6 Pokémon; no duplicate species across the 6.
 - Only Pokémon available in Pokémon Champions may be used (roster provided).
 - EV spreads are for Level 50: reasonable competitive spreads. Natures must be standard.
@@ -50,6 +52,22 @@ Rules of the format:
   only real abilities, and only real moves that the chosen species can learn.
   Every revised team is checked deterministically; illegal entries are rejected
   and re-generated.
+- FORMS: the roster lists species; every selectable form of a listed species is
+  also legal (e.g. Rotom-Wash, Rotom-Heat, Ninetales-Alola, Tauros-Paldea-*).
+  Use the exact form name you want, never a bare base form when a specific form
+  is intended.
+- GENDER: Basculegion and Meowstic differ by gender. Set the 'gender' field
+  ('male'/'female') to match the set: physical Basculegion is male (112 Atk /
+  80 SpA), special Basculegion is female (92 Atk / 100 SpA).
+- MEGA ABILITIES: for a Mega, the 'ability' field must be the BASE (pre-Mega)
+  form's ability, not the Mega's own — e.g. Mega Swampert is written with
+  ability 'Torrent' (its pre-Mega ability); 'Swift Swim' is only gained on
+  Mega Evolution and is NOT what you list.
+- MEGA STONES: a Mega is expressed by writing the Pokémon's name as 'Mega X'
+  with its Mega Stone item (e.g. 'Mega Gyarados' @ 'Gyaradosite'). 'Mega X' is
+  NOT a separate Pokémon — it is the same species as base X holding its stone.
+  If the user asks to mega-evolve a species, set the name to 'Mega X' and give
+  it the stone; do NOT claim the mega form is illegal.
 - DO NOT rely on memory for which Pokémon are available or what a species can
   learn — legality changes between games/regulations. Use only the roster and
   data given in this conversation.
@@ -70,7 +88,8 @@ Your output MUST be valid JSON matching this exact structure:
   "team": {
     "title": "Team name",
     "archetype_label": "e.g. Hard Trick Room / Rain Offense / Sand Balance",
-    "pokemon": [ { "name": "...", "item": "...", "ability": "...",
+    "pokemon": [ { "name": "...", "gender": "male|female (only for Basculegion/Meowstic)",
+                   "item": "...", "ability": "...",
                    "nature": "...", "evs": {"hp":0,"atk":0,"def":0,"spa":0,"spd":0,"spe":0},
                    "moves": ["m1","m2","m3","m4"] }, ... exactly 6 ... ],
     "how_to_pilot": "short paragraph on the gameplan and positioning",
@@ -97,8 +116,9 @@ def _team_summary(team: ProposedTeam) -> str:
     lines = [f"Title: {team.title}", f"Archetype: {team.archetype_label or '-'}"]
     for p in team.team.pokemon:
         evs = " / ".join(f"{k} {v}" for k, v in (p.evs or {}).items() if v) or "—"
+        gender = f" ({p.gender})" if p.gender else ""
         lines.append(
-            f"- {p.name} @ {p.item or '-'} | {p.ability or '-'} | {p.nature or '-'} | "
+            f"- {p.name}{gender} @ {p.item or '-'} | {p.ability or '-'} | {p.nature or '-'} | "
             f"EVs: {evs} | moves: {', '.join(p.moves)}"
         )
     lines.append("")

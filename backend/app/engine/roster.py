@@ -21,16 +21,22 @@ def _norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", s.lower())
 
 
-def _default_moves(store, species_key: str, types: list[str]) -> list[str]:
+def _default_moves(store, species_keys: str | list[str], types: list[str]) -> list[str]:
     """Deterministic 4-move set: top-power STAB, then coverage, plus Protect.
 
     Gives the damage engine a concrete set to score each candidate with; it is
     a heuristic default, not a competitive recommendation. Non-representative
     moves are excluded: recharge moves, negative-priority/fail-if-hit moves
     (e.g. Focus Punch), and low-accuracy nukes, so the counter matrix ranks on
-    realistic, reliable coverage.
+    realistic, reliable coverage. ``species_keys`` may be a base species key or
+    a list of keys (base + form) whose learnsets are merged.
     """
-    learnset = store.learnsets.get(species_key) or []
+    if isinstance(species_keys, str):
+        species_keys = [species_keys]
+    learnset: set = set()
+    for sk in species_keys:
+        learnset |= set(store.learnsets.get(sk) or [])
+    learnset = sorted(learnset)
     if not learnset:
         return ["Protect"]
 
@@ -104,6 +110,26 @@ def build_roster_pool() -> list[Pokemon]:
                 ability="", item="", nature="", is_mega=False,
             )
         )
+
+    # selectable forms (Rotom-Wash, Ninetales-Alola, Basculegion ♀, …) so the
+    # counter matrix offers the actually-usable forms, not the near-never-used
+    # base form (e.g. bare Rotom).
+    for base_norm, forms in store.selectable_forms(
+        [r["name"] for r in data.get("available", [])]
+    ).items():
+        for f in forms:
+            types = store.types_for(
+                Pokemon(name=f["name"], id=f["id"], moves=["Protect"])
+            )
+            form_key = store.pokemon_key(f["name"]) or base_norm
+            moves = _default_moves(store, [base_norm, form_key], types)
+            pool.append(
+                Pokemon(
+                    id=f["id"],
+                    name=f["name"], types=types, moves=moves,
+                    ability="", item="", nature="", is_mega=False,
+                )
+            )
 
     for r in data.get("mega_forms", []):
         name = r["name"]

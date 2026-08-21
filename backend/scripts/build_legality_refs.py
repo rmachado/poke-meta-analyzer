@@ -103,14 +103,7 @@ def build_abilities() -> dict:
     return {key: {"name": entry.get("name") or key} for key, entry in battle.items()}
 
 
-def build_prevo_map() -> dict:
-    """Species key -> set of ALL pre-evolution species keys (walk the chain).
-
-    Evolved Pokémon inherit their pre-evolutions' (egg/level) moves — the
-    Showdown learnset.json does NOT inline those, so e.g. Bisharp/Kingambit
-    miss Sucker Punch (which Pawniard has) and Conkeldurr misses Mach Punch
-    (which Timburr has). We recompute them from the pokedex prevo chain.
-    """
+def _load_pokedex() -> dict:
     raw = _fetch(POKEDEX_URL).decode()
     tmp = Path("/tmp/opencode/pma_pokedex.js")
     tmp.parent.mkdir(parents=True, exist_ok=True)
@@ -119,7 +112,18 @@ def build_prevo_map() -> dict:
         ["node", "-e", "console.log(JSON.stringify(require('/tmp/opencode/pma_pokedex.js').BattlePokedex||{}))"],
         text=True,
     )
-    pokedex = json.loads(out)
+    return json.loads(out)
+
+
+def build_prevo_map() -> tuple[dict, dict]:
+    """Return (species key -> set of all pre-evolution keys, parsed pokedex).
+
+    Evolved Pokémon inherit their pre-evolutions' (egg/level) moves — the
+    Showdown learnset.json does NOT inline those, so e.g. Bisharp/Kingambit
+    miss Sucker Punch (which Pawniard has) and Conkeldurr misses Mach Punch
+    (which Timburr has). We recompute them from the pokedex prevo chain.
+    """
+    pokedex = _load_pokedex()
     prevo_of: dict[str, str] = {}
     for key, entry in pokedex.items():
         pv = entry.get("prevo")
@@ -135,7 +139,7 @@ def build_prevo_map() -> dict:
             cur = prevo_of.get(cur)
             guard += 1
         result[key] = chain
-    return result
+    return result, pokedex
 
 
 def build_learnsets() -> dict:
@@ -144,7 +148,17 @@ def build_learnsets() -> dict:
     names += [r["name"] for r in roster.get("mega_forms", [])]
     keys = {species_key(n) for n in names}
     raw = json.loads(_fetch(LEARNSETS_URL).decode())
-    prevo = build_prevo_map()
+    prevo, pokedex = build_prevo_map()
+    # selectable forms (Rotom-Wash, Ninetales-Alola, Basculegion ♀, …) have
+    # their OWN Showdown learnset entries that ADD form moves (Hydro Pump,
+    # Blizzard, …) to the base species' learnset. Include those keys.
+    roster_keys = {
+        species_key(n["name"]) for n in roster.get("available", [])
+    }
+    for entry in pokedex.values():
+        base_species = entry.get("baseSpecies")
+        if base_species and species_key(base_species) in roster_keys:
+            keys.add(species_key(entry.get("name") or ""))
     out = {}
     for key in keys:
         moves: set = set()

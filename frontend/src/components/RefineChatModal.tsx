@@ -79,7 +79,7 @@ export default function RefineChatModal({ team, messages, version, sending, onCl
                   className="inline-flex items-center gap-1 rounded-full bg-slate-800 py-0.5 pl-1 pr-2 text-xs"
                 >
                   <Sprite info={p} size={18} />
-                  {p.name}
+                  {p.name}{p.gender === "female" ? " ♀" : p.gender === "male" ? " ♂" : ""}
                 </span>
               ))}
             </div>

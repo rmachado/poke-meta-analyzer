@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time as _time
 from functools import lru_cache
 from pathlib import Path
@@ -57,6 +58,7 @@ TEAMS_JSON_SCHEMA = {
                             "type": "object",
                             "properties": {
                                 "name": {"type": "string"},
+                                "gender": {"type": "string"},
                                 "item": {"type": "string"},
                                 "ability": {"type": "string"},
                                 "nature": {"type": "string"},
@@ -104,7 +106,9 @@ TEAMS_JSON_SCHEMA = {
 SYSTEM = """You are a top VGC (Pokémon Champions) team builder for Regulation __REGULATION_NAME__.
 Rules of the format:
 - Doubles, Level 50. No Terastallization, no Dynamax.
-- Mega Evolution is allowed: at most ONE Pokémon per team holds a Mega Stone.
+- Mega Evolution is allowed: at most ONE Mega may be active per battle, but your
+  6-Pokémon team may carry any number of Mega Stones — you pick which one to
+  Mega Evolve each battle.
 - Teams have exactly 6 Pokémon; no duplicate species across the 6.
 - Only Pokémon available in Pokémon Champions may be used (roster provided).
 - EV spreads are for Level 50: reasonable competitive spreads (e.g. 252/252/4
@@ -115,6 +119,22 @@ Rules of the format:
   only real abilities, and only real moves that the chosen species can learn.
   Every generated team will be checked deterministically; illegal entries are
   rejected and the team is re-generated.
+- FORMS: the roster lists species; every selectable form of a listed species is
+  also legal. If the list shows a species with selectable forms (e.g. Rotom →
+  Rotom-Wash / Rotom-Heat, Ninetales → Ninetales-Alola, Tauros →
+  Tauros-Paldea-*), use the FORM name you actually want, exactly as given
+  (e.g. 'Rotom-Wash', 'Ninetales-Alola', 'Tauros-Paldea-Aqua'). Never use a
+  bare base form when a specific form is what you mean (bare 'Rotom' is almost
+  never the right pick).
+- GENDER: some species differ by gender (Basculegion, Meowstic). For those,
+  set the 'gender' field: 'male' for physical Basculegion (112 Atk / 80 SpA)
+  and 'female' for special Basculegion (92 Atk / 100 SpA). Pick the gender that
+  matches the set you are building; omit it otherwise.
+- MEGA ABILITIES: for a Mega, the 'ability' field must be the BASE (pre-Mega)
+  form's ability, not the Mega's own — e.g. Mega Swampert is written with
+  ability 'Torrent' (its pre-Mega ability); 'Swift Swim' is only gained when it
+  Mega Evolves in battle and is NOT what you list. Same for Mega Charizard Y
+  ('Blaze', not 'Drought'), Mega Gyarados ('Intimidate', not 'Mold Breaker').
 - DO NOT rely on memory for which Pokémon are available: a species' legality
   changes between games and regulations, and many popular Pokémon (e.g.
   Amoonguss, Indeedee, Cresselia, Rillaboom) might NOT legal in the current format. Only
@@ -132,7 +152,8 @@ Your output MUST be valid JSON matching this exact structure:
   "teams": [{
     "title": "Team name",
     "archetype_label": "e.g. Hard Trick Room / Rain Offense / Sand Balance",
-    "pokemon": [ { "name": "...", "item": "...", "ability": "...",
+    "pokemon": [ { "name": "...", "gender": "male|female (only for Basculegion/Meowstic)",
+                   "item": "...", "ability": "...",
                    "nature": "...", "evs": {"hp":0,"atk":0,"def":0,"spa":0,"spd":0,"spe":0},
                    "moves": ["m1","m2","m3","m4"] }, ... exactly 6 ... ],
     "how_to_pilot": "short paragraph on the gameplan and positioning",
@@ -180,18 +201,42 @@ def _roster_names() -> tuple[list[str], list[str], set]:
 
 
 @lru_cache(maxsize=None)
+def _roster_forms() -> list[tuple[str, list[str]]]:
+    """(base species, [selectable form names]) for every multi-form species."""
+    store = get_store()
+    data = json.loads((REFS_DIR / "champions_roster.json").read_text(encoding="utf-8"))
+    base = [r["name"] for r in data.get("available", [])]
+    forms = store.selectable_forms(base)
+    return sorted(
+        (r, [f["name"] for f in forms[norm]])
+        for r, norm in ((r, re.sub(r"[^a-z0-9]+", "", r.lower())) for r in base)
+        if norm in forms
+    )
+
+
+@lru_cache(maxsize=None)
 def _roster_preamble() -> str:
     """Regulation-agnostic legality preamble listing the legal roster."""
     base, megas, _ = _roster_names()
     base_list = ", ".join(sorted(base))
     mega_list = ", ".join(sorted(megas))
+    forms = _roster_forms()
+    forms_lines = "\n".join(
+        f"  - {species} → {', '.join(names)}" for species, names in forms
+    )
+    forms_block = (
+        "LEGAL forms of those species (each listed FORM is a legal pick; use the "
+        "form name exactly, never the bare base when a form is what you mean):\n"
+        f"{forms_lines}\n"
+    ) if forms_lines else ""
     return (
         "# LEGALITY (non-negotiable). You MUST generate Pokémon, moves, items and "
         "abilities ONLY from the legal roster and real game data. "
         "These are the ONLY legal Pokémon — do NOT invent or reuse others.\n"
         f"LEGAL base Pokémon: {base_list}\n"
+        f"{forms_block}"
         f"LEGAL Mega forms (write them as 'Mega X'): {mega_list}\n"
-        "#Ignore every name NOT in the two legal lists above. Pick only from those lists.\n"
+        "#Ignore every name NOT in the legal lists above. Pick only from those lists.\n"
     )
 
 
@@ -481,12 +526,20 @@ class LLMTeamBuilder(TeamBuilder):
             megas = _roster_names()[1]
             base_list = ", ".join(sorted(base)) if base else "(no base forms)"
             mega_list = ", ".join(sorted(megas)) if megas else "(none)"
+            forms_lines = "\n".join(
+                f"  - {s} → {', '.join(ns)}" for s, ns in _roster_forms()
+            )
+            forms_block = (
+                f"Legal forms of those species (use the form name exactly):\n{forms_lines}"
+                if forms_lines else ""
+            )
             out.append(
                 "Legal roster to choose from — pick a replacement for any illegal "
                 "Pokémon that fills the SAME ROLE (weather setter / redirector / "
                 "Fake-Out pivot / TR setter / sweeper / speed control, etc.) from "
                 "this list only.\n"
                 f"Legal base Pokémon: {base_list}\n"
+                f"{forms_block}\n"
                 f"Legal Mega forms (write as 'Mega X'): {mega_list}"
             )
         # de-dupe while preserving order
@@ -596,12 +649,20 @@ class LLMTeamBuilder(TeamBuilder):
         champ_roster = REFS_DIR / "champions_roster.json"
         if champ_roster.exists():
             data = json.loads(champ_roster.read_text(encoding="utf-8"))
-            base = ", ".join(r["name"] for r in data.get("available", []))
-            megas = ", ".join(r["name"] for r in data.get("mega_forms", []))
-            lines.append(f"Available (base forms): {base}")
-            lines.append(f"Available (megas): {megas}")
+            avail = [r["name"] for r in data.get("available", [])]
+            megas = [r["name"] for r in data.get("mega_forms", [])]
+            lines.append(f"Available (base forms): {', '.join(avail)}")
+            for species, names in _roster_forms():
+                lines.append(f"  {species} forms: {', '.join(names)}")
+            lines.append(f"Available (megas): {', '.join(megas)}")
         lines.append("")
-        lines.append("# MEGA STONES (a team may carry at most one)")
+        lines.append(
+            "# MEGA STONES (no team-wide limit — at most one active per battle, "
+            "so multiple Megas on the team is fine). To use a Mega, write the "
+            "Pokémon's name as 'Mega X' and give it its Mega Stone item (e.g. "
+            "'Mega Gyarados' @ 'Gyaradosite'). 'Mega X' is NOT a separate roster "
+            "pick — it is the base species holding its stone."
+        )
         lines.append(", ".join(sorted(MEGA_ITEMS)))
         lines.append("")
         return "\n".join(lines)
@@ -613,10 +674,15 @@ class LLMTeamBuilder(TeamBuilder):
             name = pk.get("name", "").strip()
             display = name
             is_mega = display.lower().startswith("mega ")
-            info = store.resolve_name(display)
+            gender = (pk.get("gender") or "").strip().lower()
+            if gender not in ("male", "female", "m", "f"):
+                gender = ""
+            gender = {"m": "male", "f": "female"}.get(gender, gender)
+            info = store.resolve_name(display, gender or None)
             # if name is a mega but resolve returns base, keep mega marker
             p = Pokemon(
                 name=display,
+                gender=gender,
                 id=(info or {}).get("id", ""),
                 item=pk.get("item", "").strip(),
                 ability=pk.get("ability", "").strip(),

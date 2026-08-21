@@ -33,8 +33,12 @@ def _roster(regulation_id: str) -> tuple[set, set, set, dict]:
     """Return (lowercase names, ids, mega lowercase names, canonical names).
 
     The fourth element maps a lowercase name to its canonical display spelling
-    (e.g. 'mega alakazam' -> 'Mega Alakazam'), used to restore correct casing
-    when fuzzy-matching typos.
+    (e.g. 'mega alakazam' -> 'Mega Alakazam', 'rotom-wash' -> 'Rotom-Wash'),
+    used to restore correct casing when fuzzy-matching typos.
+
+    Names include every selectable FORM of each legal species (Rotom-Wash,
+    Ninetales-Alola, Basculegion ♀, …), derived from the sprite/id refs, so the
+    model is never told a real selectable form is illegal.
     """
     store = get_store()
     reg = _regulation(regulation_id)
@@ -52,6 +56,19 @@ def _roster(regulation_id: str) -> tuple[set, set, set, dict]:
         info = store.pokemon_names.get(re.sub(r"[^a-z0-9]+", "", n.lower()))
         if info:
             ids.add(info["id"])
+    # selectable forms of the legal species (regional/gender/appliance/etc.)
+    for base_norm, forms in store.selectable_forms(available).items():
+        for f in forms:
+            low = f["name"].lower()
+            names.add(low)
+            canonical.setdefault(low, f["name"])
+            ids.add(f["id"])
+            # suffix spellings of gendered forms: 'Basculegion-F' / 'Basculegion-M'
+            m = re.search(r"(♂|♀)$", f["name"])
+            if m:
+                suf = "m" if m.group(1) == "♂" else "f"
+                names.add(f"{base_norm}-{suf}")
+                canonical.setdefault(f"{base_norm}-{suf}", f["name"])
     extra_roster = reg.get("roster", [])
     for n in extra_roster:
         low = str(n).lower()
@@ -61,11 +78,12 @@ def _roster(regulation_id: str) -> tuple[set, set, set, dict]:
 
 
 def _base_name(name: str) -> str:
-    """Strip a 'Mega ' prefix and X/Y/Z form suffix, keep region forms."""
+    """Strip a 'Mega ' prefix, X/Y/Z form suffix, and gender markers."""
     s = name
     if s.lower().startswith("mega "):
         s = s[5:]
     s = re.sub(r"\b[XZY]\b$", "", s.strip())
+    s = re.sub(r"[♂♀]|-(?:m|f)(?:ale|emale)?$", "", s.strip(), flags=re.I)
     return s.strip()
 
 
@@ -260,9 +278,10 @@ class LegalValidator:
             pokemon.name = canonical
             pokemon.is_mega = canonical.lower().startswith("mega ")
             changes.append(f"species -> {canonical}")
-        # resolve id from the canonical name
+        # resolve id from the canonical name (gender-aware so a female form
+        # keeps its gendered id, e.g. '902-f')
         if not pokemon.id or pokemon.id not in self.available_ids:
-            info = self.store.pokemon_names.get(re.sub(r"[^a-z0-9]+", "", _base_name(pokemon.name).lower()))
+            info = self.store.resolve_name(pokemon.name, pokemon.gender or None)
             if info:
                 pokemon.id = info["id"]
 
@@ -301,13 +320,14 @@ class LegalValidator:
         issues = []
         if len(team.pokemon) != 6:
             issues.append(f"team has {len(team.pokemon)} Pokémon (must be 6)")
-        names = [p.name.strip().lower() for p in team.pokemon]
+        # duplicate species: 'Mega X' and base 'X' are the SAME species, so
+        # compare by base name (mega prefix stripped)
+        def _base_species(p) -> str:
+            return _base_name(p.name or p.id).strip().lower()
+        names = [_base_species(p) for p in team.pokemon]
         dupes = {n for n in names if names.count(n) > 1}
         if dupes:
-            issues.append(f"duplicate Pokémon: {', '.join(dupes)}")
-        mega_count = sum(1 for p in team.pokemon if p.is_mega or self._mega_stone(p.item))
-        if mega_count > 1:
-            issues.append(f"{mega_count} Mega Evolutions (only 1 allowed)")
+            issues.append(f"duplicate Pokémon: {', '.join(sorted(dupes))}")
         not_legal = [p.name for p in team.pokemon if not p.name]
         if not_legal:
             issues.append("unresolvable Pokémon present")

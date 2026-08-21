@@ -3,6 +3,7 @@
 export interface Pokemon {
   id: string;
   name: string;
+  gender: string;
   types: string[];
   item: string;
   ability: string;

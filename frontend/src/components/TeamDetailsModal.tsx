@@ -87,7 +87,7 @@ export default function TeamDetailsModal({ team, onClose }: Props) {
                     <Sprite info={p} size={64} title={p.name} className="rounded-lg bg-slate-800" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="font-semibold">{p.name}</span>
+                        <span className="font-semibold">{p.name}{p.gender === "female" ? " ♀" : p.gender === "male" ? " ♂" : ""}</span>
                         {p.item && <span className="text-xs text-slate-400">@{ p.item}</span>}
                         {p.ability && <span className="text-xs text-slate-500">· {p.ability}</span>}
                       </div>

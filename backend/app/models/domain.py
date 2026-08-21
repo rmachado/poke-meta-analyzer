@@ -31,6 +31,7 @@ class Pokemon(BaseModel):
 
     id: str = ""  # canonical id, e.g. "983" or "059-h"
     name: str = ""
+    gender: str = ""  # "" / "male" / "female" (gender-differentiated species)
     types: list[str] = []
     item: str = ""
     ability: str = ""
