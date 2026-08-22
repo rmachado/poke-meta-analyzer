@@ -49,6 +49,16 @@ class Settings(BaseSettings):
     # request/response to disk. Empty (default) disables dumping entirely —
     # no conversations are stored unless this flag is set.
     llm_dump_dir: str = ""
+    # Deterministic tool calling (damage/legality/stats) via OpenAI function
+    # calling. "enabled" lets the builder/refine LLM call the tools layer;
+    # "disabled" falls back to prompt-only generation (lists inlined).
+    llm_tools: str = "enabled"
+    # Max tool-call rounds per generation before forcing the final JSON.
+    llm_tool_rounds: int = 6
+    # Hard cap on TOTAL tool calls per generation (across all rounds). The
+    # model often batches many parallel calls; capping prevents the tool
+    # conversation from ballooning past what the endpoint can handle.
+    llm_max_tool_calls: int = 24
 
     # ---- Defaults for provider queries --------------------------------------
     default_regulation: str = "m-b"
@@ -72,6 +82,10 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def llm_tools_enabled(self) -> bool:
+        return (self.llm_tools or "").strip().lower() in ("1", "true", "on", "enabled")
 
 
 @lru_cache

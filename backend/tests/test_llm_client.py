@@ -253,3 +253,260 @@ def test_complete_respects_dump_flag(monkeypatch, tmp_path):
     c2.dump_dir = str(tmp_path)
     asyncio.run(go(c2))
     assert len(list(tmp_path.iterdir())) >= 2
+
+
+# ---------------------------------------------------------------- tools
+TOOL = {
+    "type": "function",
+    "function": {
+        "name": "add",
+        "description": "Add two integers.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "a": {"type": "integer"},
+                "b": {"type": "integer"},
+            },
+            "required": ["a", "b"],
+        },
+    },
+}
+
+
+def _tool_call(tid, name, args):
+    return {
+        "choices": [
+            {
+                "message": {
+                    "content": None,
+                    "tool_calls": [
+                        {"id": tid, "type": "function",
+                         "function": {"name": name, "arguments": json.dumps(args)}}
+                    ],
+                }
+            }
+        ]
+    }
+
+
+def test_complete_with_tools_executes_loop(monkeypatch):
+    calls_log = []
+
+    async def executor(name, args):
+        calls_log.append((name, args))
+        return {"sum": args.get("a", 0) + args.get("b", 0)}
+
+    c, calls = _make_client(monkeypatch, [
+        _tool_call("call_1", "add", {"a": 2, "b": 3}),
+        {"choices": [{"message": {"content": '{"answer": 5}'}}]},
+    ])
+    import asyncio
+
+    async def go():
+        return await c.complete_with_tools("sys", [{"role": "user", "content": "u"}],
+                                           tools=[TOOL], tool_executor=executor)
+    result = asyncio.run(go())
+    assert result == {"answer": 5}
+    assert calls_log == [("add", {"a": 2, "b": 3})]
+    # tool rounds carry tools and NO response_format (structured output would
+    # suppress tool calls on this endpoint)
+    assert calls[0]["tools"] == [TOOL]
+    assert "response_format" not in calls[0]
+    # the tool result is fed back as role:tool with a JSON-serialized content
+    assert calls[1]["messages"][-1]["role"] == "tool"
+    assert calls[1]["messages"][-1]["tool_call_id"] == "call_1"
+    assert calls[1]["messages"][-1]["content"] == '{"sum": 5}'
+
+
+def test_complete_with_tools_finalizes_with_json_schema(monkeypatch):
+    async def executor(name, args):
+        return {"sum": 0}
+
+    schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}}
+    c, calls = _make_client(monkeypatch, [
+        {"choices": [{"message": {"content": '{"draft": true}'}}]},  # no tool call
+        {"choices": [{"message": {"content": '{"ok": true}'}}]},     # finalize round
+    ])
+    import asyncio
+
+    async def go():
+        return await c.complete_with_tools("sys", [{"role": "user", "content": "u"}],
+                                           tools=[TOOL], tool_executor=executor,
+                                           json_schema=schema)
+    result = asyncio.run(go())
+    assert result == {"ok": True}
+    # tool round: structured output suppressed; finalize round: schema, no tools
+    assert "response_format" not in calls[0]
+    assert calls[1]["response_format"] == {"type": "json_object"}
+    assert calls[1]["json_schema"] == schema
+    assert "tools" not in calls[1]
+
+
+def test_complete_with_tools_no_tool_used_single_call(monkeypatch):
+    c, calls = _make_client(
+        monkeypatch, [{"choices": [{"message": {"content": '{"a": 1}'}}]}]
+    )
+    import asyncio
+
+    async def go():
+        return await c.complete_with_tools("sys", [{"role": "user", "content": "u"}],
+                                           tools=[TOOL],
+                                           tool_executor=lambda n, a: {})
+    assert asyncio.run(go()) == {"a": 1}
+    assert len(calls) == 1
+
+
+def test_complete_with_tools_bounded_by_max_rounds(monkeypatch):
+    # a model that never stops calling tools must still terminate within
+    # max_rounds and then finalize with the accumulated tool results
+    async def executor(name, args):
+        return {"sum": 3}
+
+    c, calls = _make_client(monkeypatch, [
+        _tool_call("c1", "add", {"a": 1, "b": 2}),
+        _tool_call("c2", "add", {"a": 1, "b": 2}),
+        {"choices": [{"message": {"content": '{"sum": 3}'}}]},
+    ])
+    import asyncio
+
+    async def go():
+        return await c.complete_with_tools("sys", [{"role": "user", "content": "u"}],
+                                           tools=[TOOL], tool_executor=executor,
+                                           json_schema={"type": "object"}, max_rounds=2)
+    result = asyncio.run(go())
+    assert result == {"sum": 3}
+    assert len(calls) == 3  # 2 tool rounds + 1 finalize
+
+
+def test_complete_with_tools_raises_on_bad_final_json(monkeypatch):
+    c, calls = _make_client(monkeypatch, [
+        {"choices": [{"message": {"content": '{"broken": '}}]}]
+    )
+    import asyncio
+
+    async def go():
+        return await c.complete_with_tools("sys", [{"role": "user", "content": "u"}],
+                                           tools=[TOOL],
+                                           tool_executor=lambda n, a: {})
+    try:
+        asyncio.run(go())
+        raise AssertionError("expected LLMError")
+    except LLMError:
+        pass
+
+def test_complete_with_tools_total_call_cap(monkeypatch):
+    # even before max_rounds, a hard total-call cap forces the finalize round so
+    # the tool conversation cannot balloon (the proxy 500s on huge tool rounds)
+    async def executor(name, args):
+        return {"sum": 3}
+
+    c, calls = _make_client(monkeypatch, [
+        _tool_call("c1", "add", {"a": 1, "b": 2}),
+        _tool_call("c2", "add", {"a": 1, "b": 2}),
+        {"choices": [{"message": {"content": '{"sum": 3}'}}]},
+    ])
+    import asyncio
+
+    async def go():
+        return await c.complete_with_tools("sys", [{"role": "user", "content": "u"}],
+                                           tools=[TOOL], tool_executor=executor,
+                                           max_rounds=6, max_tool_calls=2)
+    result = asyncio.run(go())
+    assert result == {"sum": 3}
+    assert len(calls) == 3  # 2 tool rounds (cap at 2 calls) + 1 forced finalize
+    assert "tools" not in calls[-1]  # finalize round has no tools
+
+
+def test_post_retries_on_500(monkeypatch):
+    import asyncio
+
+    post_calls = []
+
+    class Fake500:
+        status_code = 500
+
+        def raise_for_status(self):
+            raise httpx.HTTPStatusError(
+                "500",
+                request=httpx.Request("POST", "http://x"),
+                response=httpx.Response(500, request=httpx.Request("POST", "http://x")),
+            )
+
+        def json(self):
+            return {"error": "boom"}
+
+    class FakeOk:
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"choices": [{"message": {"content": "{}"}}]}
+
+    shared = iter([Fake500(), Fake500(), FakeOk()])
+
+    class FakeAsyncClient:
+        def __init__(self, **kw):
+            pass
+
+        async def post(self, *a, **kw):
+            post_calls.append(kw["json"])
+            return next(shared)
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            pass
+
+    monkeypatch.setattr(httpx, "AsyncClient", FakeAsyncClient)
+    c = OpenAICompatClient(base_url="http://x/v1", api_key="k", model="m")
+
+    async def go():
+        return await c.complete("sys", [{"role": "user", "content": "u"}])
+
+    assert asyncio.run(go()) == {}
+    assert len(post_calls) == 3  # 2 retries on 500, then success
+
+
+def test_post_raises_after_retries_exhausted(monkeypatch):
+    import asyncio
+
+    class Fake500:
+        status_code = 500
+
+        def raise_for_status(self):
+            raise httpx.HTTPStatusError(
+                "500",
+                request=httpx.Request("POST", "http://x"),
+                response=httpx.Response(500, request=httpx.Request("POST", "http://x")),
+            )
+
+        def json(self):
+            return {"error": "boom"}
+
+    class FakeAsyncClient:
+        def __init__(self, **kw):
+            self.responses = [Fake500(), Fake500(), Fake500()]
+
+        async def post(self, *a, **kw):
+            return self.responses.pop(0)
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            pass
+
+    monkeypatch.setattr(httpx, "AsyncClient", FakeAsyncClient)
+    c = OpenAICompatClient(base_url="http://x/v1", api_key="k", model="m")
+
+    async def go():
+        return await c.complete("sys", [{"role": "user", "content": "u"}])
+
+    try:
+        asyncio.run(go())
+        raise AssertionError("expected LLMError")
+    except LLMError as e:
+        assert "500" in str(e)

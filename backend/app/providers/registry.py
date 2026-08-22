@@ -3,10 +3,12 @@ from __future__ import annotations
 
 from .base import MetaProvider
 from .labmaus import LabMausProvider
+from .pikalytics import PikalyticsProvider
 from .pokepaste_provider import PokepasteProvider
 
 _REGISTRY: dict[str, type[MetaProvider]] = {
     "labmaus": LabMausProvider,
+    "pikalytics": PikalyticsProvider,
     "pokepaste": PokepasteProvider,
 }
 

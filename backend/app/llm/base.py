@@ -16,6 +16,8 @@ class LLMError(Exception):
 
 class LLMClient(abc.ABC):
     id: str = "base"
+    #: whether this client can execute OpenAI-style function calls
+    supports_tools: bool = False
 
     @abc.abstractmethod
     async def complete(
@@ -28,3 +30,19 @@ class LLMClient(abc.ABC):
         json_schema: Optional[dict] = None,
     ) -> dict:
         """Return a parsed JSON dict (or raise LLMError)."""
+
+    async def complete_with_tools(
+        self,
+        system: str,
+        messages: list[dict],
+        *,
+        tools: Optional[list[dict]] = None,
+        tool_executor=None,
+        temperature: float = 0.0,
+        max_tokens: int = 4096,
+        json_schema: Optional[dict] = None,
+        max_rounds: int = 6,
+        max_tool_calls: int = 24,
+    ) -> dict:
+        """Return a parsed JSON dict after an OpenAI function-calling loop."""
+        raise LLMError("tool calling is not supported by this LLM client")

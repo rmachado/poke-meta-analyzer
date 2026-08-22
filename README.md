@@ -27,10 +27,10 @@ Every seam is pluggable behind a small interface:
 
 | Seam      | Interface                | Implementations |
 |-----------|--------------------------|-----------------|
-| Meta data | `MetaProvider`           | `LabMausProvider`, `PokepasteProvider` |
+| Meta data | `MetaProvider`           | `LabMausProvider`, `PikalyticsProvider`, `PokepasteProvider` |
 | Team build| `TeamBuilder`            | `LLMTeamBuilder` (+ future solvers) |
 | LLM       | `LLMClient`              | `OpenAICompatClient` (opencode/OpenAI/Ollama/…) |
-| Reference | `RefStore` (data files)  | Showdown snapshot + Serebii Champions scraper |
+| Reference | `RefStore` (data files)  | Showdown snapshot + Serebii Champions scraper + Pikalytics usage snapshot |
 
 ## Getting started
 
@@ -45,6 +45,10 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/python -m scripts.snapshot_refs
 .venv/bin/python -m scripts.scrape_serebii
 .venv/bin/python scripts/build_legality_refs.py
+
+# (first time) Pikalytics usage snapshot — per-Pokémon meta usage (moves/
+# abilities/items/EV spread). list_legal_moves ranks by actual usage from this.
+.venv/bin/python -m scripts.snapshot_pikalytics   # default regulation, top 50
 
 # configure your LLM (use your opencode subscription key)
 cp .env.example .env   # set PMA_LLM_BASE_URL / PMA_LLM_API_KEY / PMA_LLM_MODEL

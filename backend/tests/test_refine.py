@@ -120,3 +120,21 @@ def test_refine_keeps_previous_version_when_model_returns_no_team(monkeypatch):
     (team, reply), _ = _run(monkeypatch, llm, team=original)
     assert team.title == original.title
     assert [p.name for p in team.team.pokemon] == [p.name for p in original.team.pokemon]
+
+def test_refine_uses_tools_when_client_supports(monkeypatch):
+    # a tool-capable client drives refine through complete_with_tools and the
+    # executor can actually run a deterministic tool
+    seen = {}
+
+    class ToolsLLM:
+        supports_tools = True
+
+        async def complete_with_tools(self, system, messages, *, tools, tool_executor, **kw):
+            seen["tools"] = bool(tools)
+            seen["exec_result"] = await tool_executor("calc_stats", {"set": {"name": "Tyranitar"}})
+            return {"reply": "ok", "team": json_copy(VALID_TEAM)}
+
+    (team, reply), _ = _run(monkeypatch, ToolsLLM())
+    assert len(team.team.pokemon) == 6
+    assert seen["tools"] is True
+    assert seen["exec_result"]["stats"]["hp"] == 175  # Tyranitar base 100, no EVs

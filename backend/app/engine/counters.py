@@ -1,11 +1,16 @@
 """Counter matrix — deterministic: for each threat, rank the observed meta pool
-for attackers that KO it and survive its return fire."""
+for attackers that KO it and survive its return fire.
+
+The per-candidate analysis lives in :func:`analyze_candidate` so both the
+counter matrix and the ``matchup_profile`` LLM tool rank on identical calcs.
+"""
 from __future__ import annotations
 
 from collections import defaultdict
 
 from app.engine.damage import calc_damage
 from app.engine.speed import base_speed
+from app.engine.stats import stat_at_level
 from app.models.domain import Pokemon
 from app.models.threat import CounterMatrix, CounterOption, MetaThreat, ThreatCounter
 from app.refs.store import get_store
@@ -14,7 +19,7 @@ from app.refs.store import get_store
 _BOOST = {"atk": "Adamant", "spa": "Modest", "spe": "Timid"}
 
 
-def _pool_set(pokemon: Pokemon) -> Pokemon:
+def pool_set(pokemon: Pokemon) -> Pokemon:
     """Give a Pokémon an aggressive benchmark spread for counter calcs."""
     store = get_store()
     stats = store.base_stats_for(pokemon)
@@ -34,6 +39,67 @@ def _pool_set(pokemon: Pokemon) -> Pokemon:
     if stats.spe >= 100:
         spread.nature = "Timid" if stats.spa > stats.atk else "Adamant"
     return spread
+
+
+def analyze_candidate(cand: Pokemon, threat_mon: Pokemon, store) -> dict:
+    """Deterministic matchup analysis of one candidate vs one threat.
+
+    Returns the candidate's best offensive move/damage/KO, the threat's best
+    return move/damage plus a survive verdict, and the speed comparison.
+    Shared by the counter matrix and the ``matchup_profile`` tool.
+    """
+    best = None
+    best_move = ""
+    for move in cand.moves:
+        res = calc_damage(cand, threat_mon, move, store)
+        if res and res.ranges:
+            if best is None or res.best.max > best.best.max:
+                best = res
+                best_move = move
+
+    threat_best = None
+    threat_best_move = ""
+    for move in threat_mon.moves:
+        res = calc_damage(threat_mon, cand, move, store)
+        if res and res.ranges and res.effectiveness > 0:
+            if threat_best is None or res.best.max > threat_best.best.max:
+                threat_best = res
+                threat_best_move = move
+
+    cand_hp_base = store.base_stats_for(cand)
+    hp = 0
+    if cand_hp_base:
+        hp = stat_at_level(cand_hp_base.hp, cand.evs.get("hp", 0), hp=True)
+    survive = "always"
+    if threat_best:
+        survive = "always" if threat_best.best.max < hp else (
+            "often" if threat_best.best.min < hp else "never")
+
+    c_speed = base_speed(cand, store)
+    t_speed = base_speed(threat_mon, store)
+    speed_note = ""
+    speed_tier = 2  # slower
+    if c_speed is not None and t_speed is not None:
+        if c_speed > t_speed:
+            speed_note = "outspeeds"
+            speed_tier = 0
+        elif c_speed == t_speed:
+            speed_note = "speed tie"
+            speed_tier = 1
+        else:
+            speed_note = "slower"
+            speed_tier = 2
+
+    return {
+        "best": best,
+        "best_move": best_move,
+        "threat_best": threat_best,
+        "threat_best_move": threat_best_move,
+        "hp": hp,
+        "survive": survive,
+        "speed_note": speed_note,
+        "speed_tier": speed_tier,
+    }
 
 
 def build_counter_matrix(
@@ -62,56 +128,21 @@ def build_counter_matrix(
     entries: list[ThreatCounter] = []
     for threat in threats:
         threat_mon = threat.set_frequency.pokemon
-        threat_mon = _pool_set(threat_mon)
+        threat_mon = pool_set(threat_mon)
         scored: list[tuple[tuple, CounterOption]] = []
         for candidate in unique_pool:
             if candidate.display_name == threat_mon.display_name:
                 continue
-            cand = _pool_set(candidate)
-            # 1) candidate's best move vs threat
-            best = None
-            best_move = ""
-            for move in cand.moves:
-                res = calc_damage(cand, threat_mon, move, store)
-                if res and res.ranges:
-                    if best is None or res.best.max > best.best.max:
-                        best = res
-                        best_move = move
+            cand = pool_set(candidate)
+            analysis = analyze_candidate(cand, threat_mon, store)
+            best = analysis["best"]
+            best_move = analysis["best_move"]
             if best is None or best.effectiveness <= 0:
                 continue
             ko = best.ko_text
-            # 2) does candidate survive threat's best move back?
-            threat_best = None
-            for move in threat_mon.moves:
-                res = calc_damage(threat_mon, cand, move, store)
-                if res and res.ranges and res.effectiveness > 0:
-                    if threat_best is None or res.best.max > threat_best.best.max:
-                        threat_best = res
-            from app.engine.stats import stat_at_level
-
-            cand_hp_base = store.base_stats_for(cand)
-            hp = 0
-            if cand_hp_base:
-                hp = stat_at_level(cand_hp_base.hp, cand.evs.get("hp", 0), hp=True)
-            survive = "always"
-            if threat_best:
-                survive = "always" if threat_best.best.max < hp else (
-                    "often" if threat_best.best.min < hp else "never")
-            # 3) speed
-            c_speed = base_speed(cand, store)
-            t_speed = base_speed(threat_mon, store)
-            speed_note = ""
-            speed_tier = 2  # slower
-            if c_speed is not None and t_speed is not None:
-                if c_speed > t_speed:
-                    speed_note = "outspeeds"
-                    speed_tier = 0
-                elif c_speed == t_speed:
-                    speed_note = "speed tie"
-                    speed_tier = 1
-                else:
-                    speed_note = "slower"
-                    speed_tier = 2
+            survive = analysis["survive"]
+            speed_note = analysis["speed_note"]
+            speed_tier = analysis["speed_tier"]
             if not ko and not (best.effectiveness >= 2):
                 continue
 

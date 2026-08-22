@@ -11,12 +11,18 @@ from __future__ import annotations
 import logging
 import time as _time
 
-from app.builders.llm_builder import LLMTeamBuilder, TEAMS_JSON_SCHEMA, _roster_preamble
+from app.builders.llm_builder import (
+    LLMTeamBuilder,
+    TEAMS_JSON_SCHEMA,
+    _roster_index,
+    _roster_preamble,
+)
 from app.config import get_settings
 from app.engine.legality import LegalValidator
 from app.llm.openai_compat import get_llm_client
 from app.models.report import ProposedTeam
 from app.refs.store import get_store
+from app.tools import ToolContext, make_executor, tool_schemas
 
 log = logging.getLogger("pma.refine")
 
@@ -71,6 +77,12 @@ Rules of the format:
 - DO NOT rely on memory for which Pokémon are available or what a species can
   learn — legality changes between games/regulations. Use only the roster and
   data given in this conversation.
+- YOU HAVE DETERMINISTIC TOOLS — USE THEM INSTEAD OF MEMORY:
+  species_info / search_roster (discover + confirm legal species/forms),
+  list_legal_moves / list_legal_abilities / list_legal_items (legal movepool,
+  abilities, Mega Stone), check_legality (validate the revised team BEFORE
+  finalizing; fix issues and re-check), calc_damage / calc_stats / speed_tier /
+  type_coverage / matchup_profile (justify EV/speed/move changes with calcs).
 - The team you receive is the CURRENT version. Apply the user's requested change
   to it, keeping everything else as close to the current version as possible
   (same archetype, same pilot plan, same other five Pokémon) unless the user
@@ -105,9 +117,10 @@ Emit ONLY the JSON object, no markdown fences, no commentary.
 """
 
 
-def _system_prompt(regulation_id: str = "") -> str:
+def _system_prompt(regulation_id: str = "", roster: bool = False) -> str:
     reg_name = (regulation_id or "").upper() or "M-B"
-    return _roster_preamble() + "\n\n" + REFINE_SYSTEM.replace(
+    preamble = _roster_preamble() if roster else _roster_index()
+    return preamble + "\n\n" + REFINE_SYSTEM.replace(
         "__REGULATION_NAME__", reg_name
     )
 
@@ -173,7 +186,6 @@ class RefineService:
         validator = LegalValidator(regulation_id)
         store = get_store()
         builder = LLMTeamBuilder()
-        system = _system_prompt(regulation_id)
         base_prompt = _build_prompt(team, messages, message)
         settings = get_settings()
         current = team
@@ -188,13 +200,36 @@ class RefineService:
                     + "\n".join(f"- {r}" for r in last_reasons)
                 )
             t0 = _time.perf_counter()
-            data = await llm.complete(
-                system,
-                [{"role": "user", "content": prompt}],
-                max_tokens=int(settings.llm_max_tokens),
-                temperature=settings.llm_temperature,
-                json_schema=REFINE_JSON_SCHEMA,
-            )
+            convo = [{"role": "user", "content": prompt}]
+            tools_active = settings.llm_tools_enabled and getattr(llm, "supports_tools", False)
+            data = None
+            used_tools = False
+            if tools_active:
+                try:
+                    ctx = ToolContext(regulation_id=regulation_id)
+                    data = await llm.complete_with_tools(
+                        _system_prompt(regulation_id),
+                        convo,
+                        tools=tool_schemas(),
+                        tool_executor=make_executor(ctx),
+                        max_tokens=int(settings.llm_max_tokens),
+                        temperature=settings.llm_temperature,
+                        json_schema=REFINE_JSON_SCHEMA,
+                        max_rounds=settings.llm_tool_rounds,
+                        max_tool_calls=settings.llm_max_tool_calls,
+                    )
+                    used_tools = True
+                except Exception:
+                    log.exception("refine: tool call failed; falling back to prompt-only")
+                    t0 = _time.perf_counter()
+            if data is None:
+                data = await llm.complete(
+                    _system_prompt(regulation_id, roster=True),
+                    convo,
+                    max_tokens=int(settings.llm_max_tokens),
+                    temperature=settings.llm_temperature,
+                    json_schema=REFINE_JSON_SCHEMA,
+                )
             reply = (data or {}).get("reply", "") or ""
             raw = data.get("team") if isinstance(data, dict) else None
             if not isinstance(raw, dict):
@@ -219,7 +254,10 @@ class RefineService:
             if not issues:
                 return current, reply
             log.info("refine: %d legality issue(s) | %s", len(issues), issues[:3])
-            last_reasons = builder._enrich_feedback(issues, current.team, validator)
+            last_reasons = builder._enrich_feedback(
+                issues, current.team, validator,
+                with_tools=used_tools,
+            )
         # repair attempts exhausted: in-place auto-fix, then require fully legal
         for p in current.team.pokemon:
             validator.repair_pokemon(p)

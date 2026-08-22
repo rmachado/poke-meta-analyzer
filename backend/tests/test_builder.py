@@ -5,6 +5,7 @@ import pytest
 from app.builders.llm_builder import LLMTeamBuilder
 from app.config import get_settings
 from app.engine.legality import LegalValidator
+from app.llm.base import LLMError
 from app.models.threat import CounterMatrix, ThreatModel
 
 VALID_TEAM = {
@@ -502,3 +503,144 @@ def test_feedback_includes_legal_abilities_and_items():
     assert "Iron Fist" in joined  # one of Conkeldurr's real abilities
     assert any(r.startswith("Legal held items for") and "Tyranitar" in r for r in reasons)
     assert "Tyranitarite" in joined  # Tyranitar's own mega stone offered
+
+
+def test_builder_uses_tools_path_when_client_supports(monkeypatch):
+    # a client that supports function calling must be driven through
+    # complete_with_tools with the tool schemas, and the executor must be able
+    # to actually run a deterministic tool
+    seen = {}
+
+    class ToolingLLM:
+        supports_tools = True
+
+        def __init__(self):
+            self.calls = 0
+
+        async def complete_with_tools(self, system, messages, *, tools, tool_executor, **kw):
+            self.calls += 1
+            seen["tools"] = tools
+            # run a real tool through the executor to prove it's wired
+            seen["exec_result"] = await tool_executor("species_info", {"name": "Tyranitar"})
+            return {"teams": [json_copy(VALID_TEAM)]}
+
+    builder = LLMTeamBuilder()
+    fake = ToolingLLM()
+    monkeypatch.setattr("app.builders.llm_builder.get_llm_client", lambda: fake)
+    tm = ThreatModel(regulation_id="m-b", date_range="", threats=[], archetypes=[])
+    cm = CounterMatrix(entries=[])
+    teams = asyncio.run(builder.build(tm, cm, _req(1), progress=lambda m: None))
+    assert len(teams) == 1
+    assert fake.calls == 1
+    assert seen["tools"]  # non-empty OpenAI schema list passed to the client
+    assert seen["exec_result"]["base_name"] == "Tyranitar"
+
+
+def test_builder_tool_repair_feedback_is_bare(monkeypatch):
+    # with tools active, legality repair feedback is the BARE issue list — the
+    # model fetches legal options itself via list_legal_moves, so we no longer
+    # inline the species' full legal-move list into the repair prompt
+    bad = json_copy(VALID_TEAM)
+    bad["pokemon"][0]["moves"] = ["Will-O-Wisp", "Protect"]  # illegal for Tyranitar
+    prompts = []
+
+    class ToolsLLM:
+        supports_tools = True
+
+        def __init__(self):
+            self.calls = 0
+
+        async def complete_with_tools(self, system, messages, *, tools, tool_executor, **kw):
+            self.calls += 1
+            prompts.append(messages[-1]["content"])
+            if self.calls == 1:
+                return {"teams": [bad]}
+            return {"teams": [json_copy(VALID_TEAM)]}
+
+    builder = LLMTeamBuilder()
+    fake = ToolsLLM()
+    monkeypatch.setattr("app.builders.llm_builder.get_llm_client", lambda: fake)
+    tm = ThreatModel(regulation_id="m-b", date_range="", threats=[], archetypes=[])
+    cm = CounterMatrix(entries=[])
+    teams = asyncio.run(builder.build(tm, cm, _req(1), progress=lambda m: None))
+    assert len(teams) == 1
+    assert fake.calls == 2
+    assert "not a legal move" in prompts[1]
+    assert "Legal moves for" not in prompts[1]
+
+
+def test_builder_uses_tool_context_threat_model(monkeypatch):
+    # matchup_profile must resolve the threat model seeded through the ToolContext
+    # so the model can ask "how does my candidate do vs the meta threats"
+    from app.models.domain import Pokemon, SetFrequency
+    from app.models.threat import MetaThreat
+
+    threat = MetaThreat(
+        set_frequency=SetFrequency(
+            pokemon=Pokemon(name="Garchomp", moves=["Earthquake", "Rock Slide", "Protect"],
+                            item="Life Orb", ability="Rough Skin", nature="Jolly",
+                            evs={"atk": 252, "spe": 252, "hp": 4}),
+            usage_percent=12.0,
+        ),
+        teams_used_on=5,
+    )
+    tm = ThreatModel(regulation_id="m-b", threats=[threat])
+    seen = {}
+
+    class ToolingLLM:
+        supports_tools = True
+
+        async def complete_with_tools(self, system, messages, *, tools, tool_executor, **kw):
+            seen["profile"] = await tool_executor(
+                "matchup_profile",
+                {"candidate": {"name": "Mega Floette", "item": "Floettite",
+                               "ability": "Fairy Aura", "nature": "Modest",
+                               "evs": {"hp": 252, "spa": 252},
+                               "moves": ["Moonblast", "Protect"]}},
+            )
+            return {"teams": [json_copy(VALID_TEAM)]}
+
+    builder = LLMTeamBuilder()
+    fake = ToolingLLM()
+    monkeypatch.setattr("app.builders.llm_builder.get_llm_client", lambda: fake)
+    cm = CounterMatrix(entries=[])
+    teams = asyncio.run(builder.build(tm, cm, _req(1), progress=lambda m: None))
+    assert len(teams) == 1
+    assert seen["profile"]["results"][0]["threat"] == "Garchomp"
+    assert seen["profile"]["results"][0]["ko"] == "OHKO"
+
+
+def test_builder_falls_back_when_tools_fail(monkeypatch):
+    # if complete_with_tools raises (e.g. the endpoint 500s on a large tool
+    # round), the builder must fall back to the prompt-only path and still
+    # produce a team instead of dropping the slot
+    class FlakyToolsLLM:
+        supports_tools = True
+
+        def __init__(self):
+            self.tool_calls = 0
+            self.complete_calls = 0
+            self.roster_prompt = None
+
+        async def complete_with_tools(self, system, messages, **kw):
+            self.tool_calls += 1
+            raise LLMError("LLM HTTP 500: Internal server error")
+
+        async def complete(self, system, messages, **kw):
+            self.complete_calls += 1
+            self.roster_prompt = system
+            return {"teams": [json_copy(VALID_TEAM)]}
+
+    builder = LLMTeamBuilder()
+    fake = FlakyToolsLLM()
+    monkeypatch.setattr("app.builders.llm_builder.get_llm_client", lambda: fake)
+    tm = ThreatModel(regulation_id="m-b", date_range="", threats=[], archetypes=[])
+    cm = CounterMatrix(entries=[])
+    teams = asyncio.run(builder.build(tm, cm, _req(1), progress=lambda m: None))
+    assert len(teams) == 1
+    assert fake.tool_calls == 1
+    assert fake.complete_calls == 1
+    # the fallback prompt inlines the full roster (the model has no tools to
+    # fetch legality with), so it must NOT be the names-only index
+    assert "LEGAL base Pokémon" in fake.roster_prompt
+    assert "LEGAL ROSTER INDEX" not in fake.roster_prompt

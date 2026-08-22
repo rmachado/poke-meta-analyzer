@@ -17,6 +17,7 @@ from app.models.domain import Pokemon, Team
 from app.models.report import Matchup, ProposedTeam
 from app.models.threat import CounterMatrix, ThreatModel
 from app.refs.store import get_store
+from app.tools import ToolContext, make_executor, tool_schemas
 
 log = logging.getLogger("pma.builder")
 
@@ -104,6 +105,72 @@ TEAMS_JSON_SCHEMA = {
 }
 
 SYSTEM = """You are a top VGC (Pokémon Champions) team builder for Regulation __REGULATION_NAME__.
+Rules of the format:
+- Doubles, Level 50. No Terastallization, no Dynamax.
+- Mega Evolution is allowed: at most ONE Mega may be active per battle, but your
+  6-Pokémon team may carry any number of Mega Stones — you pick which one to
+  Mega Evolve each battle.
+- Teams have exactly 6 Pokémon; no duplicate species across the 6.
+- Only Pokémon available in Pokémon Champions may be used (see the tools).
+- EV spreads are for Level 50: reasonable competitive spreads (e.g. 252/252/4
+  or tuned spreads vs common benchmarks). Natures must be standard.
+- Do NOT invent Pokémon, items, abilities, or moves that are not real.
+
+YOU HAVE DETERMINISTIC TOOLS — USE THEM, DO NOT RELY ON MEMORY:
+- species_info: resolve a species to types/base stats/abilities/forms/Mega Stone.
+  Confirm a Pokémon is legal before using it; find its selectable forms here.
+- search_roster: discover legal species by type / speed / stats for a role.
+- list_legal_moves: get a species' full legal movepool (never guess movepools).
+- list_legal_abilities / list_legal_items: legal abilities / the Mega Stone.
+- calc_damage / calc_stats / speed_tier / type_coverage / matchup_profile:
+  compute and JUSTIFY EV spreads, KOs, survival, speed benchmarks and coverage.
+- check_legality: validate the assembled team BEFORE finalizing; if it reports
+  issues, fix them and re-check.
+
+LEGALITY IS MANDATORY: only use Pokémon, moves, abilities and items that the
+tools confirm as legal. Every generated team is checked deterministically;
+illegal entries are rejected and the team is re-generated. Only use Pokémon
+from the LEGAL ROSTER INDEX below (it lists names only — query species_info for
+forms/abilities/mega stones). Copy names exactly, including 'Mega X' form names.
+
+- FORMS: every selectable form of a listed species is legal (Rotom-Wash,
+  Ninetales-Alola, Tauros-Paldea-*, …). To find a species' legal forms, call
+  species_info on the base name; use the exact form name you want.
+- GENDER: some species differ by gender (Basculegion, Meowstic). For those, set
+  the 'gender' field: 'male' for physical Basculegion (112 Atk / 80 SpA) and
+  'female' for special Basculegion (92 Atk / 100 SpA).
+- MEGA ABILITIES: for a Mega, the 'ability' field must be the BASE (pre-Mega)
+  form's ability, not the Mega's own — e.g. Mega Swampert is written with
+  ability 'Torrent' ('Swift Swim' is only gained when it Mega Evolves). Call
+  list_legal_abilities on the Mega to get the abilities to write.
+- Build ANTIMETA teams: they exist to beat the provided metagame, not mirror it.
+
+Your output MUST be valid JSON matching this exact structure:
+{
+  "teams": [{
+    "title": "Team name",
+    "archetype_label": "e.g. Hard Trick Room / Rain Offense / Sand Balance",
+    "pokemon": [ { "name": "...", "gender": "male|female (only for Basculegion/Meowstic)",
+                   "item": "...", "ability": "...",
+                   "nature": "...", "evs": {"hp":0,"atk":0,"def":0,"spa":0,"spd":0,"spe":0},
+                   "moves": ["m1","m2","m3","m4"] }, ... exactly 6 ... ],
+    "how_to_pilot": "short paragraph on the gameplan and positioning",
+    "suggested_leads": [ ["MonA","MonB"] ],
+    "key_interactions": ["...","..."],
+    "good_against": [ {"archetype": "name of a meta archetype/team",
+                       "verdict": "favored|even|unfavored",
+                       "reasoning": "why this team wins that matchup"} ],
+    "weaknesses": ["...","..."]
+  }]
+}
+Emit ONLY the JSON object, no markdown fences, no commentary.
+
+CRITICAL OUTPUT DISCIPLINE: Keep the JSON tight and complete. Pilot guides 2-3
+sentences max, reasoning one line, no filler. The output MUST fit well under
+the token budget — never let verbose prose truncate the Pokemon data.
+"""
+
+SYSTEM_ROSTER = """You are a top VGC (Pokémon Champions) team builder for Regulation __REGULATION_NAME__.
 Rules of the format:
 - Doubles, Level 50. No Terastallization, no Dynamax.
 - Mega Evolution is allowed: at most ONE Mega may be active per battle, but your
@@ -215,8 +282,31 @@ def _roster_forms() -> list[tuple[str, list[str]]]:
 
 
 @lru_cache(maxsize=None)
+def _roster_index() -> str:
+    """Compact names-only legality anchor (forms/stats/abilities come from tools).
+
+    Keeps a cheap comma-separated index so the model knows the legal field
+    without hallucinating; everything else is fetched on demand via
+    ``species_info`` / ``list_legal_*`` / ``search_roster``.
+    """
+    base, megas, _ = _roster_names()
+    return (
+        "# LEGAL ROSTER INDEX (names only — for forms, stats, abilities and "
+        "movepools call the TOOLS: species_info / search_roster / list_legal_*).\n"
+        "These are the ONLY legal Pokémon — do NOT invent or reuse others.\n"
+        f"LEGAL base Pokémon: {', '.join(sorted(base))}\n"
+        f"LEGAL Mega forms (write them as 'Mega X'): {', '.join(sorted(megas))}\n"
+        "#Ignore every name NOT in the legal lists above. Pick only from those lists.\n"
+    )
+
+
+@lru_cache(maxsize=None)
 def _roster_preamble() -> str:
-    """Regulation-agnostic legality preamble listing the legal roster."""
+    """Full legality preamble (roster + forms inlined) for the no-tools path.
+
+    Used when tool calling is disabled/unavailable or falls back: the model then
+    needs the whole roster in the prompt because it cannot query it.
+    """
     base, megas, _ = _roster_names()
     base_list = ", ".join(sorted(base))
     mega_list = ", ".join(sorted(megas))
@@ -241,9 +331,11 @@ def _roster_preamble() -> str:
 
 
 @lru_cache(maxsize=None)
-def _build_system_prompt(regulation_id: str = "") -> str:
+def _build_system_prompt(regulation_id: str = "", roster: bool = False) -> str:
     reg_name = regulation_id.upper() or "M-B"
-    return _roster_preamble() + "\n\n" + SYSTEM.replace(
+    preamble = _roster_preamble() if roster else _roster_index()
+    system = SYSTEM_ROSTER if roster else SYSTEM
+    return preamble + "\n\n" + system.replace(
         "__REGULATION_NAME__", reg_name
     ) + (
         "\n\n# VGC TEAMBUILDING PLAYBOOK (follow this methodology, but remember: "
@@ -288,7 +380,7 @@ class LLMTeamBuilder(TeamBuilder):
             try:
                 team = await self._build_one(
                     llm, validator, base_prompt, need, repair_attempts,
-                    used_species, progress,
+                    used_species, progress, threat_model,
                 )
             except Exception:
                 # isolate a single failing generation (e.g. LLMError); refill the
@@ -338,6 +430,7 @@ class LLMTeamBuilder(TeamBuilder):
         repair_attempts: int,
         used_species: set[str],
         progress=None,
+        threat_model=None,
     ) -> ProposedTeam | None:
         """Generate one team with a legality repair loop (fresh LLM feedback)."""
         store = get_store()
@@ -345,8 +438,9 @@ class LLMTeamBuilder(TeamBuilder):
         last_reasons: list[str] = []
         proposed: ProposedTeam | None = None
         for attempt in range(repair_attempts + 1):
-            data = await self._gen_one(
-                llm, base_prompt, total, last_reasons, regulation_id, used_species
+            data, used_tools = await self._gen_one(
+                llm, base_prompt, total, last_reasons, regulation_id, used_species,
+                threat_model,
             )
             raw_teams = data.get("teams", []) if isinstance(data, dict) else []
             if not raw_teams:
@@ -368,7 +462,10 @@ class LLMTeamBuilder(TeamBuilder):
                     f"Fixing {len(issues)} legality issue(s) "
                     f"(attempt {attempt + 1}/{repair_attempts + 1})..."
                 )
-            last_reasons = self._enrich_feedback(issues, proposed.team, validator)
+            last_reasons = self._enrich_feedback(
+                issues, proposed.team, validator,
+                with_tools=used_tools,
+            )
         if proposed is None:
             log.info("  team: no usable team across %d attempt(s)",
                      repair_attempts + 1)
@@ -455,6 +552,7 @@ class LLMTeamBuilder(TeamBuilder):
         issues: list[str],
         team,
         validator: LegalValidator,
+        with_tools: bool = False,
     ) -> list[str]:
         """Enrich legality feedback with data-driven hints.
 
@@ -463,7 +561,14 @@ class LLMTeamBuilder(TeamBuilder):
           - a rejected move -> append that species' LEGAL moves
           - a rejected Pokémon -> append the LEGAL roster and ask for a same-role
             replacement from among them
+
+        When ``with_tools`` is True the model already has ``list_legal_moves`` /
+        ``list_legal_abilities`` / ``list_legal_items`` to fetch exactly what it
+        needs, so we return the bare issue list (much smaller prompt) instead of
+        inlining legal lists.
         """
+        if with_tools:
+            return list(dict.fromkeys(issues))
         import re as _re
 
         out = list(issues)
@@ -559,7 +664,15 @@ class LLMTeamBuilder(TeamBuilder):
         feedback: list[str] = (),
         regulation_id: str = "",
         used_species: set[str] | None = None,
-    ) -> dict:
+        threat_model: ThreatModel | None = None,
+    ) -> tuple[dict, bool]:
+        """Generate one team response.
+
+        Returns ``(data, used_tools)``. When tool calling is enabled AND the
+        client supports it we drive ``complete_with_tools``; if that raises
+        (e.g. the endpoint 500s on large tool conversations) we FALL BACK to a
+        plain ``complete`` with the roster inlined so builds still succeed.
+        """
         lines = [base_prompt, ""]
         lines.append("# REQUEST")
         lines.append(
@@ -589,17 +702,39 @@ class LLMTeamBuilder(TeamBuilder):
         user = "\n".join(lines)
         t0 = _time.perf_counter()
         settings = get_settings()
+        convo = [{"role": "user", "content": user}]
+        tools_active = settings.llm_tools_enabled and getattr(llm, "supports_tools", False)
+        if tools_active:
+            try:
+                data = await llm.complete_with_tools(
+                    _build_system_prompt(regulation_id),
+                    convo,
+                    tools=tool_schemas(),
+                    tool_executor=make_executor(
+                        ToolContext(regulation_id=regulation_id, threat_model=threat_model)
+                    ),
+                    max_tokens=int(settings.llm_max_tokens),
+                    temperature=settings.llm_temperature,
+                    json_schema=TEAMS_JSON_SCHEMA,
+                    max_rounds=settings.llm_tool_rounds,
+                    max_tool_calls=settings.llm_max_tool_calls,
+                )
+                log.info("  team: tools path OK (%.1fs)", _time.perf_counter() - t0)
+                return data, True
+            except Exception:
+                # tool calling failed (endpoint error) — fall back to the
+                # roster-inlined prompt path so the build still produces teams
+                log.exception("  team: tool call failed; falling back to prompt-only")
+                t0 = _time.perf_counter()
         data = await llm.complete(
-            _build_system_prompt(regulation_id),
-            [{"role": "user", "content": user}],
-            max_tokens=int(settings.llm_max_tokens),  # 8192 by default
+            _build_system_prompt(regulation_id, roster=True),
+            convo,
+            max_tokens=int(settings.llm_max_tokens),
             temperature=settings.llm_temperature,
             json_schema=TEAMS_JSON_SCHEMA,
         )
-        log.info("  team: LLM call %.1fs | raw teams=%d | feedback=%d",
-                 _time.perf_counter() - t0,
-                 len(data.get("teams", [])), len(feedback))
-        return data
+        log.info("  team: prompt-only path (%.1fs)", _time.perf_counter() - t0)
+        return data, False
 
     # ------------------------------------------------------------ prompt
     def _build_prompt(
@@ -608,7 +743,6 @@ class LLMTeamBuilder(TeamBuilder):
         counter_matrix: CounterMatrix,
         request,
     ) -> str:
-        store = get_store()
         lines = []
         lines.append("# TASK")
         reg_name = (request.regulation_id or "").upper()
@@ -644,27 +778,12 @@ class LLMTeamBuilder(TeamBuilder):
         lines.append(counter_matrix.as_prompt_context())
         lines.append("")
 
-        lines.append("# AVAILABLE ROSTER (only these are legal)")
-        roster = store.pokedex  # broad; plus champions roster
-        champ_roster = REFS_DIR / "champions_roster.json"
-        if champ_roster.exists():
-            data = json.loads(champ_roster.read_text(encoding="utf-8"))
-            avail = [r["name"] for r in data.get("available", [])]
-            megas = [r["name"] for r in data.get("mega_forms", [])]
-            lines.append(f"Available (base forms): {', '.join(avail)}")
-            for species, names in _roster_forms():
-                lines.append(f"  {species} forms: {', '.join(names)}")
-            lines.append(f"Available (megas): {', '.join(megas)}")
-        lines.append("")
         lines.append(
-            "# MEGA STONES (no team-wide limit — at most one active per battle, "
-            "so multiple Megas on the team is fine). To use a Mega, write the "
-            "Pokémon's name as 'Mega X' and give it its Mega Stone item (e.g. "
-            "'Mega Gyarados' @ 'Gyaradosite'). 'Mega X' is NOT a separate roster "
-            "pick — it is the base species holding its stone."
+            "# LEGALITY & CALCS: the legal roster is in the system prompt — do "
+            "NOT rely on memory for legality or movepools. If tool calls are "
+            "available, use them to verify every Pokémon/move/item/ability and to "
+            "compute damage/speed/EV benchmarks before finalizing."
         )
-        lines.append(", ".join(sorted(MEGA_ITEMS)))
-        lines.append("")
         return "\n".join(lines)
 
     # ------------------------------------------------------------ parse

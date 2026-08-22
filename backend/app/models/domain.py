@@ -94,3 +94,4 @@ class UsageProfile(BaseModel):
     items: dict[str, float] = Field(default_factory=dict)
     moves: dict[str, float] = Field(default_factory=dict)
     teammates: dict[str, float] = Field(default_factory=dict)
+    spreads: list[dict] = Field(default_factory=list)
