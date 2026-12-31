@@ -1,3 +1,5 @@
+import { Dex, Teams as SimTeams, TeamValidator } from "@pkmn/sim";
+import * as championsMod from "@pkmn/mods/champions";
 import { HTTPException } from "hono/http-exception";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -184,5 +186,198 @@ describe("@poke-meta-analyzer/server", () => {
       runtime: "cloudflare-workers",
       defaultRegulation: "m-c",
     });
+  });
+
+  it("POST /api/paste/parse parses SP paste and detects legacy EV conversion", async () => {
+    const app = createApp({ DEFAULT_REGULATION: "m-d" });
+
+    const spRes = await app.request("/api/paste/parse", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        raw: `Gyarados @ Gyaradosite
+Ability: Intimidate
+Level: 50
+EVs: 32 HP / 32 Atk / 2 SpD
+Adamant Nature
+- Waterfall
+- Protect`,
+      }),
+    });
+    expect(spRes.status).toBe(200);
+    const spBody = (await spRes.json()) as {
+      team: { regulationId: string; pokemon: Array<Record<string, unknown>> };
+      warnings: string[];
+      convertedFromEvs: boolean;
+    };
+    expect(spBody.convertedFromEvs).toBe(false);
+    expect(spBody.warnings).toEqual([]);
+    expect(spBody.team.regulationId).toBe("m-d");
+    expect(spBody.team.pokemon[0]).toMatchObject({
+      species: "Gyarados",
+      item: "Gyaradosite",
+      isMega: true,
+      sps: { hp: 32, atk: 32, def: 0, spa: 0, spd: 2, spe: 0 },
+    });
+
+    const evRes = await app.request("/api/paste/parse", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        regulationId: "m-b",
+        spreadMode: "auto",
+        raw: `Dragonite @ Choice Band
+Ability: Multiscale
+Level: 50
+EVs: 252 HP / 4 Atk / 252 Spe
+Adamant Nature
+- Extreme Speed
+- Protect`,
+      }),
+    });
+    expect(evRes.status).toBe(200);
+    const evBody = (await evRes.json()) as {
+      team: { regulationId: string; pokemon: Array<Record<string, unknown>> };
+      warnings: string[];
+      convertedFromEvs: boolean;
+    };
+    expect(evBody.convertedFromEvs).toBe(true);
+    expect(evBody.warnings.length).toBeGreaterThan(0);
+    expect(evBody.team.regulationId).toBe("m-b");
+    expect(evBody.team.pokemon[0]?.sps).toEqual({
+      hp: 32,
+      atk: 1,
+      def: 0,
+      spa: 0,
+      spd: 0,
+      spe: 32,
+    });
+  });
+
+  it("POST /api/paste/render exports valid Champions paste accepted by @pkmn/sim TeamValidator", async () => {
+    const app = createApp();
+    const rawPaste = `Charizard-Mega-Y @ Charizardite Y
+Ability: Drought
+Level: 50
+EVs: 2 HP / 32 SpA / 32 Spe
+Timid Nature
+- Heat Wave
+- Protect
+
+Gyarados @ Gyaradosite
+Ability: Intimidate
+Level: 50
+EVs: 32 HP / 32 Atk / 2 SpD
+Adamant Nature
+- Waterfall
+- Protect
+
+Incineroar @ Sitrus Berry
+Ability: Intimidate
+Level: 50
+EVs: 32 HP / 2 Atk / 16 Def / 16 SpD
+Careful Nature
+- Fake Out
+- Protect
+
+Rillaboom @ Assault Vest
+Ability: Grassy Surge
+Level: 50
+EVs: 32 HP / 32 Atk / 2 SpD
+Adamant Nature
+- Fake Out
+- Grassy Glide
+
+Kingambit @ Black Glasses
+Ability: Defiant
+Level: 50
+EVs: 32 HP / 32 Atk / 2 SpD
+Adamant Nature
+- Kowtow Cleave
+- Protect
+
+Basculegion-F @ Choice Scarf
+Ability: Adaptability
+Level: 50
+EVs: 2 HP / 32 SpA / 32 Spe
+Modest Nature
+- Last Respects
+- Protect`;
+
+    const parseRes = await app.request("/api/paste/parse", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ raw: rawPaste, regulationId: "m-d" }),
+    });
+    expect(parseRes.status).toBe(200);
+    const { team } = (await parseRes.json()) as { team: Record<string, unknown> };
+
+    const renderRes = await app.request("/api/paste/render", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ team }),
+    });
+    expect(renderRes.status).toBe(200);
+    const { pokepaste } = (await renderRes.json()) as { pokepaste: string };
+    expect(pokepaste).not.toContain("Tera Type");
+    expect(pokepaste).toContain("Charizard-Mega-Y @ Charizardite Y");
+    expect(pokepaste).toContain("Gyarados @ Gyaradosite");
+    expect(pokepaste).toContain("Basculegion-F @ Choice Scarf");
+    expect(pokepaste).toContain("EVs: 32 HP / 32 Atk / 2 SpD");
+
+    const champDex = Dex.mod("champions" as never, championsMod as never);
+    const mdRaw = championsMod.Formats.find(
+      (f) => f.name === "[Gen 9 Champions] VGC 2026 Reg M-D",
+    )!;
+    const validator = new TeamValidator(
+      {
+        banlist: [],
+        unbanlist: [],
+        restricted: [],
+        ruleset: [...(mdRaw.ruleset ?? [])],
+        gameType: "doubles",
+        mod: "champions",
+        name: mdRaw.name,
+        id: "gen9championsvgc2026regmd",
+        effectType: "Format",
+        exists: true,
+      } as never,
+      champDex as never,
+    );
+    const simTeam = SimTeams.import(pokepaste);
+    expect(simTeam).not.toBeNull();
+    expect(validator.validateTeam(simTeam!)).toBeNull();
+  });
+
+  it("POST /api/paste/parse and /render return 400 for invalid JSON and 422 for schema errors", async () => {
+    const app = createApp();
+
+    const badJsonParse = await app.request("/api/paste/parse", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{not json",
+    });
+    expect(badJsonParse.status).toBe(400);
+
+    const emptyRawParse = await app.request("/api/paste/parse", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ raw: "" }),
+    });
+    expect(emptyRawParse.status).toBe(422);
+
+    const badJsonRender = await app.request("/api/paste/render", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{bad",
+    });
+    expect(badJsonRender.status).toBe(400);
+
+    const invalidTeamRender = await app.request("/api/paste/render", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ team: { id: "" } }),
+    });
+    expect(invalidTeamRender.status).toBe(422);
   });
 });

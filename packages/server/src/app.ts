@@ -1,7 +1,13 @@
 import {
+  ParsePasteRequestSchema,
+  RenderPasteRequestSchema,
   listRegulations,
+  parsePokepasteWithMeta,
+  renderPokepaste,
   type ApiErrorResponse,
   type HealthResponse,
+  type ParsePasteResponse,
+  type RenderPasteResponse,
 } from "@poke-meta-analyzer/shared";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
@@ -88,6 +94,39 @@ export function createApp(defaults?: AppEnv): Hono<{ Bindings: AppEnv }> {
       c.env?.DEFAULT_REGULATION ?? defaults?.DEFAULT_REGULATION,
     );
     return c.json(listRegulations(defaultRegulation));
+  });
+
+  app.post("/api/paste/parse", async (c) => {
+    let rawBody: unknown;
+    try {
+      rawBody = await c.req.json();
+    } catch {
+      throw new AppError(400, "Invalid JSON body", { code: "BAD_REQUEST" });
+    }
+    const input = ParsePasteRequestSchema.parse(rawBody);
+    const regulationId =
+      input.regulationId ??
+      resolveDefaultRegulation(c.env?.DEFAULT_REGULATION ?? defaults?.DEFAULT_REGULATION);
+    const result = parsePokepasteWithMeta(input.raw, {
+      regulationId,
+      spreadMode: input.spreadMode ?? "auto",
+    });
+    const body: ParsePasteResponse = result;
+    return c.json(body);
+  });
+
+  app.post("/api/paste/render", async (c) => {
+    let rawBody: unknown;
+    try {
+      rawBody = await c.req.json();
+    } catch {
+      throw new AppError(400, "Invalid JSON body", { code: "BAD_REQUEST" });
+    }
+    const input = RenderPasteRequestSchema.parse(rawBody);
+    const body: RenderPasteResponse = {
+      pokepaste: renderPokepaste(input.team),
+    };
+    return c.json(body);
   });
 
   app.notFound((c) => {
