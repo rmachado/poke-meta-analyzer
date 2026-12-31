@@ -1,14 +1,24 @@
 import {
+  CalcDamageRequestSchema,
+  CalcInputError,
+  CalcSpeedRequestSchema,
+  CalcStatsRequestSchema,
   ParsePasteRequestSchema,
   RenderPasteRequestSchema,
   ValidateRequestSchema,
+  calcDamage,
+  calcEffectiveStats,
+  compareSpeed,
   listRegulations,
   parsePokepasteWithMeta,
   renderPokepaste,
   type ApiErrorResponse,
+  type DamageCalcResult,
+  type EffectiveStatsResult,
   type HealthResponse,
   type ParsePasteResponse,
   type RenderPasteResponse,
+  type SpeedComparisonResult,
   type ValidationResult,
 } from "@poke-meta-analyzer/shared";
 import { Hono } from "hono";
@@ -161,6 +171,83 @@ export function createApp(defaults?: AppEnv): Hono<{ Bindings: AppEnv }> {
     } catch (err) {
       if (err instanceof UnsupportedRegulationError) {
         throw new AppError(422, err.message, { code: "UNSUPPORTED_REGULATION" });
+      }
+      throw err;
+    }
+  });
+
+  app.post("/api/calc/stats", async (c) => {
+    let rawBody: unknown;
+    try {
+      rawBody = await c.req.json();
+    } catch {
+      throw new AppError(400, "Invalid JSON body", { code: "BAD_REQUEST" });
+    }
+    const input = CalcStatsRequestSchema.parse(rawBody);
+    const regulationId =
+      input.regulationId ??
+      resolveDefaultRegulation(c.env?.DEFAULT_REGULATION ?? defaults?.DEFAULT_REGULATION);
+    try {
+      const result: EffectiveStatsResult = calcEffectiveStats(input.set, regulationId);
+      return c.json(result);
+    } catch (err) {
+      if (err instanceof CalcInputError) {
+        throw new AppError(422, err.message, { code: "VALIDATION_ERROR" });
+      }
+      throw err;
+    }
+  });
+
+  app.post("/api/calc/damage", async (c) => {
+    let rawBody: unknown;
+    try {
+      rawBody = await c.req.json();
+    } catch {
+      throw new AppError(400, "Invalid JSON body", { code: "BAD_REQUEST" });
+    }
+    const input = CalcDamageRequestSchema.parse(rawBody);
+    const regulationId =
+      input.regulationId ??
+      resolveDefaultRegulation(c.env?.DEFAULT_REGULATION ?? defaults?.DEFAULT_REGULATION);
+    try {
+      const result: DamageCalcResult = calcDamage(
+        input.attacker,
+        input.defender,
+        input.move,
+        input.field,
+        regulationId,
+      );
+      return c.json(result);
+    } catch (err) {
+      if (err instanceof CalcInputError) {
+        throw new AppError(422, err.message, { code: "VALIDATION_ERROR" });
+      }
+      throw err;
+    }
+  });
+
+  app.post("/api/calc/speed", async (c) => {
+    let rawBody: unknown;
+    try {
+      rawBody = await c.req.json();
+    } catch {
+      throw new AppError(400, "Invalid JSON body", { code: "BAD_REQUEST" });
+    }
+    const input = CalcSpeedRequestSchema.parse(rawBody);
+    const regulationId =
+      input.regulationId ??
+      resolveDefaultRegulation(c.env?.DEFAULT_REGULATION ?? defaults?.DEFAULT_REGULATION);
+    try {
+      const result: SpeedComparisonResult = compareSpeed(
+        input.subject,
+        input.opponents,
+        input.field,
+        regulationId,
+      );
+      return c.json(result);
+    } catch (err) {
+      if (err instanceof CalcInputError) {
+        throw new AppError(422, err.message, { code: "VALIDATION_ERROR" });
       }
       throw err;
     }
