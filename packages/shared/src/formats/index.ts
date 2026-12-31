@@ -3,6 +3,7 @@ export {
   DEFAULT_REGULATION,
   DEFAULT_REGULATION_ID,
   DateWindowSchema,
+  REGULATION_IDS,
   REGULATION_REGISTRY,
   RegulationDefinitionSchema,
   RegulationIdSchema,

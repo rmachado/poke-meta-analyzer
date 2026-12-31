@@ -2,6 +2,7 @@ import { Dex } from "@pkmn/dex";
 import { describe, expect, it } from "vitest";
 import {
   CHAMPIONS_FIXED_IV,
+  CHAMPIONS_LEVEL,
   CHAMPIONS_MAX_STAT_SP,
   CHAMPIONS_MAX_TOTAL_SP,
   NATURE_MODIFIERS,
@@ -10,6 +11,7 @@ import {
   PokemonSetSchema,
   SpSpreadSchema,
   TeamSchema,
+  deriveIsMega,
   evToSp,
   remainingSp,
   spToEquivalentEv,
@@ -135,6 +137,61 @@ describe("Domain schemas", () => {
     });
     expect(team.pokemon).toHaveLength(1);
     expect(CHAMPIONS_FIXED_IV).toBe(31);
+  });
+
+  it("enforces fixed Champions level 50", () => {
+    const baseSet = {
+      species: "Gyarados",
+      speciesId: "gyarados",
+      dexNum: 130,
+      item: "Leftovers",
+      ability: "Intimidate",
+      nature: "Jolly",
+      sps: { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 },
+      moves: ["Waterfall", "Crunch", "Earthquake", "Protect"],
+      isMega: false,
+    };
+    expect(PokemonSetSchema.parse(baseSet).level).toBe(CHAMPIONS_LEVEL);
+    expect(PokemonSetSchema.parse({ ...baseSet, level: 50 }).level).toBe(50);
+    expect(PokemonSetSchema.safeParse({ ...baseSet, level: 100 }).success).toBe(false);
+    expect(PokemonSetSchema.safeParse({ ...baseSet, level: 49 }).success).toBe(false);
+    expect(PokemonSetSchema.safeParse({ ...baseSet, level: 1 }).success).toBe(false);
+  });
+
+  it("enforces isMega consistency with species form and held Mega Stone", () => {
+    expect(deriveIsMega("Gyarados", "Gyaradosite")).toBe(true);
+    expect(deriveIsMega("Charizard-Mega-Y", "")).toBe(true);
+    expect(deriveIsMega("Gyarados", "Eviolite")).toBe(false);
+
+    const gyaradosBase = {
+      species: "Gyarados",
+      speciesId: "gyarados",
+      dexNum: 130,
+      ability: "Intimidate",
+      nature: "Jolly",
+      sps: { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 },
+      moves: ["Waterfall", "Crunch", "Earthquake", "Protect"],
+    };
+
+    expect(
+      PokemonSetSchema.safeParse({ ...gyaradosBase, item: "Gyaradosite", isMega: false }).success,
+    ).toBe(false);
+    expect(
+      PokemonSetSchema.safeParse({ ...gyaradosBase, item: "Gyaradosite", isMega: true }).success,
+    ).toBe(true);
+    expect(
+      PokemonSetSchema.safeParse({ ...gyaradosBase, item: "Leftovers", isMega: true }).success,
+    ).toBe(false);
+    expect(
+      PokemonSetSchema.safeParse({
+        ...gyaradosBase,
+        species: "Charizard-Mega-Y",
+        speciesId: "charizardmegay",
+        dexNum: 6,
+        item: "",
+        isMega: false,
+      }).success,
+    ).toBe(false);
   });
 
   it("rejects PokemonSetSchema with >4 moves or invalid SP spread", () => {

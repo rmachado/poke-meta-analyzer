@@ -5,6 +5,7 @@ export const STAT_KEYS = ["hp", "atk", "def", "spa", "spd", "spe"] as const;
 export const StatKeySchema = z.enum(STAT_KEYS);
 export type StatKey = z.infer<typeof StatKeySchema>;
 
+export const CHAMPIONS_LEVEL = 50;
 export const CHAMPIONS_MAX_STAT_SP = 32;
 export const CHAMPIONS_MAX_TOTAL_SP = 66;
 export const CHAMPIONS_FIXED_IV = 31;

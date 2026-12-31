@@ -1,5 +1,6 @@
 export {
   CHAMPIONS_FIXED_IV,
+  CHAMPIONS_LEVEL,
   CHAMPIONS_MAX_STAT_SP,
   CHAMPIONS_MAX_TOTAL_SP,
   NATURE_MODIFIERS,
@@ -28,6 +29,7 @@ export {
   PokemonSetSchema,
   RuntimeNameSchema,
   TeamSchema,
+  deriveIsMega,
   type ApiErrorResponse,
   type HealthResponse,
   type PokemonSet,

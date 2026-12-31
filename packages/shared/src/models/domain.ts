@@ -1,6 +1,19 @@
 import { z } from "zod";
+import { getSpecies, isMegaSpecies, isMegaStone } from "../dex/facade.js";
 import { RegulationIdSchema } from "../formats/registry.js";
-import { CHAMPIONS_FIXED_IV, NatureNameSchema, SpSpreadSchema } from "./stats.js";
+import {
+  CHAMPIONS_FIXED_IV,
+  CHAMPIONS_LEVEL,
+  NatureNameSchema,
+  SpSpreadSchema,
+} from "./stats.js";
+
+/** Derive whether a Pokémon set is Mega strictly from Dex species form or held Mega Stone. */
+export function deriveIsMega(speciesNameOrId: string, itemName: string): boolean {
+  const species = getSpecies(speciesNameOrId);
+  if (species && isMegaSpecies(species)) return true;
+  return Boolean(itemName && isMegaStone(itemName));
+}
 
 export const PartialIvsSchema = z.object({
   hp: z.number().int().min(0).max(CHAMPIONS_FIXED_IV).optional(),
@@ -11,22 +24,33 @@ export const PartialIvsSchema = z.object({
   spe: z.number().int().min(0).max(CHAMPIONS_FIXED_IV).optional(),
 });
 
-export const PokemonSetSchema = z.object({
-  species: z.string().min(1),
-  speciesId: z.string().min(1),
-  dexNum: z.number().int().nonnegative(),
-  nickname: z.string().optional(),
-  gender: z.enum(["M", "F", ""]).optional(),
-  item: z.string(),
-  ability: z.string(),
-  level: z.number().int().min(1).max(100).default(50),
-  nature: z.union([NatureNameSchema, z.literal("")]),
-  sps: SpSpreadSchema,
-  ivs: PartialIvsSchema.optional(),
-  moves: z.array(z.string()).max(4),
-  isMega: z.boolean(),
-  types: z.array(z.string()).optional(),
-});
+export const PokemonSetSchema = z
+  .object({
+    species: z.string().min(1),
+    speciesId: z.string().min(1),
+    dexNum: z.number().int().nonnegative(),
+    nickname: z.string().optional(),
+    gender: z.enum(["M", "F", ""]).optional(),
+    item: z.string(),
+    ability: z.string(),
+    level: z.literal(CHAMPIONS_LEVEL).default(CHAMPIONS_LEVEL),
+    nature: z.union([NatureNameSchema, z.literal("")]),
+    sps: SpSpreadSchema,
+    ivs: PartialIvsSchema.optional(),
+    moves: z.array(z.string()).max(4),
+    isMega: z.boolean(),
+    types: z.array(z.string()).optional(),
+  })
+  .superRefine((set, ctx) => {
+    const expectedIsMega = deriveIsMega(set.species, set.item);
+    if (set.isMega !== expectedIsMega) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["isMega"],
+        message: `isMega must be ${expectedIsMega} for species "${set.species}" holding "${set.item}"`,
+      });
+    }
+  });
 export type PokemonSet = z.infer<typeof PokemonSetSchema>;
 
 export const TeamSchema = z.object({
