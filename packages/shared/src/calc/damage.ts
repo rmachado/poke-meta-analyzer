@@ -103,6 +103,24 @@ export const CalcDamageRequestSchema = z.object({
 });
 export type CalcDamageRequest = z.infer<typeof CalcDamageRequestSchema>;
 
+function applyExactStatsWithClonePreservation(pokemon: Pokemon, exactStats: StatLine): void {
+  const sync = (target: Pokemon): void => {
+    for (const key of STAT_KEYS) {
+      target.rawStats[key as StatID] = exactStats[key];
+      target.stats[key as StatID] = exactStats[key];
+    }
+    target.originalCurHP = exactStats.hp;
+  };
+
+  const baseClone = pokemon.clone.bind(pokemon);
+  pokemon.clone = () => {
+    const cloned = baseClone();
+    applyExactStatsWithClonePreservation(cloned, exactStats);
+    return cloned;
+  };
+  sync(pokemon);
+}
+
 function buildCalcPokemon(
   input: CalcPokemonInput,
   regulationId: RegulationId,
@@ -148,16 +166,13 @@ function buildCalcPokemon(
     pokemon.ability = undefined;
   }
 
-  // Ensure exact Champions SP integer stats (handles edge cases like even non-31 IV with sp > 0).
+  // Ensure exact Champions SP integer stats (including even non-31 IVs with sp > 0)
+  // survive @smogon/calc's internal Pokemon.clone() calls inside calculate().
   const exactStats = calcStats(resolved.dexSpecies.baseStats, sps, nature ?? "", {
     ivs,
     level: parsed.level,
   });
-  for (const key of STAT_KEYS) {
-    pokemon.rawStats[key as StatID] = exactStats[key];
-    pokemon.stats[key as StatID] = exactStats[key];
-  }
-  pokemon.originalCurHP = exactStats.hp;
+  applyExactStatsWithClonePreservation(pokemon, exactStats);
 
   return pokemon;
 }

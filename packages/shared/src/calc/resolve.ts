@@ -59,7 +59,7 @@ export const CalcPokemonInputSchema = z.object({
   gender: z.enum(["M", "F", ""]).optional(),
   item: z.string().default(""),
   ability: z.string().default(""),
-  level: z.number().int().min(1).max(100).default(CHAMPIONS_LEVEL),
+  level: z.literal(CHAMPIONS_LEVEL).default(CHAMPIONS_LEVEL),
   nature: z.union([NatureNameSchema, z.literal("")]).default(""),
   sps: PartialSpInputSchema.default(ZERO_SP),
   ivs: PartialIvsSchema.optional(),

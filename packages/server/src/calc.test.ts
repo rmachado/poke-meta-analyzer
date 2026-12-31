@@ -191,5 +191,34 @@ describe("POST /api/calc/* endpoints", () => {
       }),
     });
     expect(unknownMove.status).toBe(422);
+
+    // Non-Champions levels (anything other than fixed Level 50) return 422 on all 3 calc endpoints
+    const statsLevel100 = await app.request("/api/calc/stats", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ set: { species: "Garchomp", level: 100, sps: { atk: 32 } } }),
+    });
+    expect(statsLevel100.status).toBe(422);
+
+    const damageLevel49 = await app.request("/api/calc/damage", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        attacker: { species: "Garchomp", level: 49 },
+        defender: { species: "Incineroar" },
+        move: "Earthquake",
+      }),
+    });
+    expect(damageLevel49.status).toBe(422);
+
+    const speedLevel1 = await app.request("/api/calc/speed", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        subject: { species: "Garchomp", level: 1 },
+        opponents: [],
+      }),
+    });
+    expect(speedLevel1.status).toBe(422);
   });
 });
