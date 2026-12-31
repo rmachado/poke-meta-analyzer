@@ -1,5 +1,6 @@
 export {
   CHAMPIONS_REGULATIONS,
+  ChampionsModIdSchema,
   DEFAULT_REGULATION,
   DEFAULT_REGULATION_ID,
   DateWindowSchema,
@@ -12,6 +13,7 @@ export {
   getRegulation,
   listRegulationDefinitions,
   listRegulations,
+  type ChampionsModId,
   type DateWindow,
   type Regulation,
   type RegulationDefinition,

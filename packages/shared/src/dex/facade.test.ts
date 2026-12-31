@@ -153,44 +153,86 @@ describe("Selectable forms and legal roster", () => {
     expect(basculegionForms).toEqual(["Basculegion-F"]);
   });
 
-  it("includes legal species, selectable forms, and Champions Megas in getLegalRoster", () => {
-    const roster = getLegalRoster("m-d");
-    const byName = new Map(roster.map((entry) => [entry.name, entry]));
+  it("returns distinct authoritative Champions rosters across m-d, m-c, and m-b", () => {
+    const rosterMD = getLegalRoster("m-d");
+    const rosterMC = getLegalRoster("m-c");
+    const rosterMB = getLegalRoster("m-b");
+    const byNameMD = new Map(rosterMD.map((entry) => [entry.name, entry]));
+    const byNameMC = new Map(rosterMC.map((entry) => [entry.name, entry]));
+    const byNameMB = new Map(rosterMB.map((entry) => [entry.name, entry]));
 
-    expect(byName.get("Tyranitar")?.isMega).toBe(false);
-    expect(byName.get("Rotom-Wash")?.types).toEqual(["Electric", "Water"]);
-    expect(byName.get("Ninetales-Alola")?.types).toEqual(["Ice", "Fairy"]);
-    expect(byName.get("Steelix")?.num).toBe(208);
+    expect(rosterMB.length).toBeLessThan(rosterMC.length);
+    expect(rosterMC.length).toBeLessThan(rosterMD.length);
 
-    expect(byName.get("Charizard-Mega-Y")).toMatchObject({
+    expect(byNameMD.get("Tyranitar")?.isMega).toBe(false);
+    expect(byNameMD.get("Rotom-Wash")?.types).toEqual(["Electric", "Water"]);
+    expect(byNameMD.get("Ninetales-Alola")?.types).toEqual(["Ice", "Fairy"]);
+    expect(byNameMD.get("Steelix")?.num).toBe(208);
+    expect(byNameMD.get("Heatran")?.num).toBe(485);
+    expect(byNameMD.get("Heatran-Mega")?.isMega).toBe(true);
+    expect(byNameMD.get("Latias")?.num).toBe(380);
+    expect(byNameMD.get("Latios")?.num).toBe(381);
+    expect(byNameMD.get("Tatsugiri-Droopy")?.num).toBe(978);
+
+    expect(byNameMD.get("Charizard-Mega-Y")).toMatchObject({
       isMega: true,
       megaStone: "Charizardite Y",
     });
-    expect(byName.get("Floette-Mega")).toMatchObject({
+    expect(byNameMD.get("Floette-Mega")).toMatchObject({
       isMega: true,
       megaStone: "Floettite",
     });
-    expect(byName.get("Greninja-Mega")).toMatchObject({
+    expect(byNameMD.get("Greninja-Mega")).toMatchObject({
       isMega: true,
       megaStone: "Greninjite",
     });
-    expect(byName.get("Meowstic-F-Mega")).toMatchObject({
+    expect(byNameMD.get("Meowstic-F-Mega")).toMatchObject({
       isMega: true,
       megaStone: "Meowsticite",
     });
 
-    expect(byName.has("Castform-Sunny")).toBe(false);
-    expect(byName.has("Palafin-Hero")).toBe(false);
-    expect(byName.has("Mimikyu-Busted")).toBe(false);
-    expect(byName.has("Charizard-Gmax")).toBe(false);
-    expect(byName.has("Crucibelle-Mega")).toBe(false);
-    expect(byName.has("Pikachu-Cosplay")).toBe(false);
-    expect(byName.has("Pikachu-Rock-Star")).toBe(false);
-    expect(byName.has("Pichu-Spiky-eared")).toBe(false);
-    expect(byName.has("Eternatus-Eternamax")).toBe(false);
-    expect(byName.has("Pokestar UFO")).toBe(false);
-    expect(byName.has("Kyogre-Primal")).toBe(false);
-    expect(byName.has("Groudon-Primal")).toBe(false);
+    // Reg M-C excludes the 24 M-D additions (and their Megas/forms), while keeping Greninja(-Mega)
+    expect(byNameMC.has("Heatran")).toBe(false);
+    expect(byNameMC.has("Heatran-Mega")).toBe(false);
+    expect(byNameMC.has("Latias")).toBe(false);
+    expect(byNameMC.has("Latios")).toBe(false);
+    expect(byNameMC.has("Tatsugiri")).toBe(false);
+    expect(byNameMC.has("Tatsugiri-Droopy")).toBe(false);
+    expect(byNameMC.has("Dondozo")).toBe(false);
+    expect(byNameMC.has("Greninja-Bond")).toBe(false);
+    expect(byNameMC.has("Greninja")).toBe(true);
+    expect(byNameMC.has("Greninja-Mega")).toBe(true);
+    expect(byNameMC.has("Salamence")).toBe(true);
+    expect(byNameMC.has("Rillaboom")).toBe(true);
+
+    // Reg M-B excludes M-C/M-D additions
+    expect(byNameMB.has("Salamence")).toBe(false);
+    expect(byNameMB.has("Rillaboom")).toBe(false);
+    expect(byNameMB.has("Heatran")).toBe(false);
+    expect(byNameMB.has("Garchomp-Mega-Z")).toBe(false);
+    expect(byNameMB.has("Steelix")).toBe(true);
+    expect(byNameMB.has("Floette-Mega")).toBe(true);
+
+    // Non-Champions, non-selectable, and Future-unreleased species are excluded in M-D
+    expect(byNameMD.has("Castform-Sunny")).toBe(false);
+    expect(byNameMD.has("Palafin-Hero")).toBe(false);
+    expect(byNameMD.has("Mimikyu-Busted")).toBe(false);
+    expect(byNameMD.has("Charizard-Gmax")).toBe(false);
+    expect(byNameMD.has("Crucibelle-Mega")).toBe(false);
+    expect(byNameMD.has("Pikachu-Cosplay")).toBe(false);
+    expect(byNameMD.has("Pikachu-Rock-Star")).toBe(false);
+    expect(byNameMD.has("Pichu-Spiky-eared")).toBe(false);
+    expect(byNameMD.has("Eternatus-Eternamax")).toBe(false);
+    expect(byNameMD.has("Pokestar UFO")).toBe(false);
+    expect(byNameMD.has("Kyogre-Primal")).toBe(false);
+    expect(byNameMD.has("Groudon-Primal")).toBe(false);
+    expect(byNameMD.has("Yanmega")).toBe(false);
+    expect(byNameMD.has("Clefairy")).toBe(false);
+    expect(byNameMD.has("Comfey")).toBe(false);
+    expect(byNameMD.has("Mew")).toBe(false);
+    expect(byNameMD.has("Mewtwo")).toBe(false);
+    expect(byNameMD.has("Darkrai-Mega")).toBe(false);
+    expect(byNameMD.has("Zygarde-Mega")).toBe(false);
   });
 });
 
@@ -218,6 +260,19 @@ describe("Learnset resolution and isolation", () => {
 
     const conkeldurr = await getLearnset("Conkeldurr", "m-d");
     expect(conkeldurr).toContain("Mach Punch");
+  });
+
+  it("uses regulation-scoped Champions learnsets including Steelix and m-b vs m-d diffs", async () => {
+    const steelix = await getLearnset("Steelix", "m-d");
+    expect(steelix).toContain("Earthquake");
+    expect(steelix).toContain("Iron Head");
+
+    const rotomMD = await getLearnset("Rotom-Wash", "m-d");
+    const rotomMB = await getLearnset("Rotom-Wash", "m-b");
+    expect(rotomMD).toContain("Psych Up");
+    expect(rotomMB).not.toContain("Psych Up");
+    expect(rotomMB).toContain("Hydro Pump");
+    expect(rotomMB).toContain("Volt Switch");
   });
 
   it("filters out historical-only learnset sources (e.g. Gen 4-7 Hidden Power / Return)", async () => {

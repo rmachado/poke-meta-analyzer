@@ -11,6 +11,7 @@ export {
   getLearnset,
   getLegalRoster,
   getMegaFormForStone,
+  getModDex,
   getMove,
   getSelectableForms,
   getSpecies,

@@ -14,6 +14,9 @@ export const DateWindowSchema = z.object({
 });
 export type DateWindow = z.infer<typeof DateWindowSchema>;
 
+export const ChampionsModIdSchema = z.enum(["champions", "championsregmb"]);
+export type ChampionsModId = z.infer<typeof ChampionsModIdSchema>;
+
 export const RegulationRulesSchema = z.object({
   level: z.number().int().positive(),
   teamSize: z.number().int().positive(),
@@ -32,6 +35,8 @@ interface RegulationEntryBase {
   readonly id: string;
   readonly name: string;
   readonly showdownFormatId: string;
+  readonly showdownFormatName?: string;
+  readonly modId: ChampionsModId;
   readonly pikalyticsFormatId: string;
   readonly smogonStatsFormatId: string;
   readonly dateWindow: DateWindow;
@@ -58,12 +63,17 @@ const CHAMPIONS_DEFAULT_RULES: RegulationRules = {
  * To add a future regulation (e.g. "m-e"), add a single entry here;
  * RegulationId, REGULATION_IDS, RegulationIdSchema, and CHAMPIONS_REGULATIONS
  * are all derived from this object.
+ *
+ * NOTE: `@pkmn/mods@0.11.3` ships `champions` (Reg M-C/M-D) and `championsregmb`
+ * (Reg M-B), but no standalone `championsregma` mod yet, so `m-a` currently maps
+ * to `championsregmb` as the closest published earlier Champions ruleset.
  */
 const RAW_REGULATION_REGISTRY = {
   "m-a": {
     id: "m-a",
     name: "Regulation M-A",
     showdownFormatId: "gen9championsvgc2026regma",
+    modId: "championsregmb",
     pikalyticsFormatId: "gen9championsvgc2026regma",
     smogonStatsFormatId: "gen9championsvgc2026regma",
     dateWindow: { start: null, end: null },
@@ -73,6 +83,8 @@ const RAW_REGULATION_REGISTRY = {
     id: "m-b",
     name: "Regulation M-B",
     showdownFormatId: "gen9championsvgc2026regmb",
+    showdownFormatName: "[Gen 9 Champions] VGC 2026 Reg M-B",
+    modId: "championsregmb",
     pikalyticsFormatId: "gen9championsvgc2026regmb",
     smogonStatsFormatId: "gen9championsvgc2026regmb",
     dateWindow: { start: null, end: null },
@@ -82,6 +94,8 @@ const RAW_REGULATION_REGISTRY = {
     id: "m-c",
     name: "Regulation M-C",
     showdownFormatId: "gen9championsvgc2026regmc",
+    showdownFormatName: "[Gen 9 Champions] VGC 2026 Reg M-C",
+    modId: "champions",
     pikalyticsFormatId: "gen9championsvgc2026regmc",
     smogonStatsFormatId: "gen9championsvgc2026regmc",
     dateWindow: { start: null, end: null },
@@ -91,6 +105,8 @@ const RAW_REGULATION_REGISTRY = {
     id: "m-d",
     name: "Regulation M-D",
     showdownFormatId: "gen9championsvgc2026regmd",
+    showdownFormatName: "[Gen 9 Champions] VGC 2026 Reg M-D",
+    modId: "champions",
     pikalyticsFormatId: "gen9championsvgc2026regmd",
     smogonStatsFormatId: "gen9championsvgc2026regmd",
     dateWindow: { start: null, end: null },
@@ -100,10 +116,9 @@ const RAW_REGULATION_REGISTRY = {
 
 export type RegulationId = keyof typeof RAW_REGULATION_REGISTRY;
 
-export const REGULATION_IDS = Object.keys(RAW_REGULATION_REGISTRY) as [
-  RegulationId,
-  ...RegulationId[],
-];
+export const REGULATION_IDS: readonly [RegulationId, ...RegulationId[]] = Object.freeze(
+  Object.keys(RAW_REGULATION_REGISTRY) as [RegulationId, ...RegulationId[]],
+);
 
 export const RegulationIdSchema = z.enum(REGULATION_IDS);
 
@@ -124,6 +139,8 @@ export const RegulationDefinitionSchema = z.object({
   id: RegulationIdSchema,
   name: z.string(),
   showdownFormatId: z.string(),
+  showdownFormatName: z.string().optional(),
+  modId: ChampionsModIdSchema,
   pikalyticsFormatId: z.string(),
   smogonStatsFormatId: z.string(),
   dateWindow: DateWindowSchema,
@@ -138,6 +155,8 @@ function cloneDefinition(entry: RegulationEntryBase): RegulationDefinition {
     id: entry.id as RegulationId,
     name: entry.name,
     showdownFormatId: entry.showdownFormatId,
+    ...(entry.showdownFormatName ? { showdownFormatName: entry.showdownFormatName } : {}),
+    modId: entry.modId,
     pikalyticsFormatId: entry.pikalyticsFormatId,
     smogonStatsFormatId: entry.smogonStatsFormatId,
     dateWindow: { ...entry.dateWindow },

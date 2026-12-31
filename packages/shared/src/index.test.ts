@@ -69,6 +69,7 @@ describe("@poke-meta-analyzer/shared", () => {
     copy.dateWindow.start = "2099-01-01";
     expect(getRegulation("m-d").rules.level).toBe(50);
     expect(getRegulation("m-d").dateWindow.start).toBeNull();
+    expect(Object.isFrozen(REGULATION_IDS)).toBe(true);
     expect(Object.isFrozen(REGULATION_REGISTRY["m-d"])).toBe(true);
     expect(Object.isFrozen(REGULATION_REGISTRY["m-d"].rules)).toBe(true);
     expect(Object.isFrozen(REGULATION_REGISTRY["m-d"].dateWindow)).toBe(true);
