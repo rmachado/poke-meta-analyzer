@@ -13,6 +13,7 @@ import {
   DEFAULT_SMOGON_ELO,
   PROVIDER_IDS,
   PasteUrlError,
+  UpstreamDataUnavailableError,
   UpstreamError,
   combineTeamSources,
   getProvider,
@@ -67,6 +68,12 @@ const FetchPasteRequestSchema = z.object({
 function rethrowProviderError(err: unknown): never {
   if (err instanceof PasteUrlError) {
     throw new AppError(400, err.message, { code: "INVALID_PASTE_URL" });
+  }
+  if (err instanceof UpstreamDataUnavailableError) {
+    throw new AppError(404, err.message, {
+      code: "DATA_UNAVAILABLE",
+      details: { status: err.status ?? 404, url: err.url },
+    });
   }
   if (err instanceof UpstreamError) {
     throw new AppError(502, err.message, {

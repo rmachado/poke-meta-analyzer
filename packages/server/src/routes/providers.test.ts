@@ -207,6 +207,22 @@ describe("provider API routes", () => {
     expect(badEloRes.status).toBe(422);
   });
 
+  it("GET /api/providers/usage returns 404 DATA_UNAVAILABLE when Smogon has no published chaos files for the regulation", async () => {
+    const app = makeTestApp(async (input) => {
+      const url = String(input);
+      if (url === "https://www.smogon.com/stats/") {
+        return new Response(`<a href="2026-11/">2026-11/</a>`, { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    const res = await app.request("/api/providers/usage?regulationId=m-d&provider=smogon");
+    expect(res.status).toBe(404);
+    const body = (await res.json()) as { code?: string; error?: string };
+    expect(body.code).toBe("DATA_UNAVAILABLE");
+    expect(body.error).toContain("Regulation M-D");
+  });
+
   it("POST /api/providers/teams combines provider teams, teamUrls, and pastes cleanly", async () => {
     const app = makeTestApp(async (input) => {
       const url = String(input);

@@ -15,12 +15,17 @@ import {
 import {
   SMOGON_CHAOS_TTL_SECONDS,
   SMOGON_STATS_INDEX_TTL_SECONDS,
-  cachedJson,
   cachedText,
   createDefaultCacheStore,
   type CacheStore,
 } from "./cache.js";
-import { UpstreamError, fetchJson, fetchText, type FetchLike } from "./http.js";
+import {
+  UpstreamDataUnavailableError,
+  UpstreamError,
+  fetchJson,
+  fetchText,
+  type FetchLike,
+} from "./http.js";
 import {
   canonicalizeNature,
   clampPercent,
@@ -42,6 +47,7 @@ export const SMOGON_STATS_BASE = "https://www.smogon.com/stats";
 export const SMOGON_ELO_CUTOFFS = [0, 1500, 1630, 1760] as const;
 export const DEFAULT_SMOGON_ELO = 1630;
 const SPARSE_HIGH_ELO_MIN_BATTLES = 50;
+const MAX_MONTH_LOOKBACK = 3;
 const MAX_SPREADS = 10;
 const MAX_TEAMMATES = 12;
 
@@ -67,9 +73,10 @@ export interface SmogonChaosFile {
 }
 
 /**
- * Extract the latest published `YYYY-MM` stats directory from Smogon's index HTML.
+ * Extract all published `YYYY-MM` stats directories from Smogon's index HTML,
+ * sorted newest first.
  */
-export function parseLatestSmogonMonth(indexHtml: string): string | null {
+export function parseSmogonMonths(indexHtml: string): string[] {
   const matches = new Set<string>();
   const re = /href="(\d{4}-\d{2})\/"/gi;
   let match: RegExpExecArray | null;
@@ -78,9 +85,14 @@ export function parseLatestSmogonMonth(indexHtml: string): string | null {
       matches.add(match[1]);
     }
   }
-  if (matches.size === 0) return null;
-  const sorted = [...matches].sort((a, b) => b.localeCompare(a));
-  return sorted[0] ?? null;
+  return [...matches].sort((a, b) => b.localeCompare(a));
+}
+
+/**
+ * Extract the latest published `YYYY-MM` stats directory from Smogon's index HTML.
+ */
+export function parseLatestSmogonMonth(indexHtml: string): string | null {
+  return parseSmogonMonths(indexHtml)[0] ?? null;
 }
 
 /**
@@ -405,7 +417,7 @@ export class SmogonProvider implements MetaProvider {
     this.dexFacade = deps?.dexFacade;
   }
 
-  async discoverLatestMonth(): Promise<string> {
+  private async discoverMonths(): Promise<string[]> {
     const html = await cachedText(
       this.cache,
       "smogon:stats:index",
@@ -425,13 +437,18 @@ export class SmogonProvider implements MetaProvider {
       },
     );
 
-    const month = parseLatestSmogonMonth(html);
-    if (!month) {
+    const months = parseSmogonMonths(html);
+    if (months.length === 0) {
       throw new UpstreamError("Could not find any published month directory in Smogon stats index.", {
         url: `${SMOGON_STATS_BASE}/`,
       });
     }
-    return month;
+    return months;
+  }
+
+  async discoverLatestMonth(): Promise<string> {
+    const months = await this.discoverMonths();
+    return months[0]!;
   }
 
   private async fetchChaosForCutoff(
@@ -484,25 +501,65 @@ export class SmogonProvider implements MetaProvider {
     const reg = getRegulation(opts.regulationId);
     const requestedElo = opts.eloCutoff ?? DEFAULT_SMOGON_ELO;
     const cutoffs = buildCutoffFallbackChain(requestedElo);
-    const month = await this.discoverLatestMonth();
+    const availableMonths = await this.discoverMonths();
+    const monthsToCheck = availableMonths.slice(0, MAX_MONTH_LOOKBACK);
+    const latestMonth = monthsToCheck[0]!;
 
-    const tableCacheKey = `smogon:parsed:${month}:${reg.id}:${requestedElo}`;
-    const table = await cachedJson<Record<string, UsageProfile>>(
-      this.cache,
-      tableCacheKey,
-      SMOGON_CHAOS_TTL_SECONDS,
-      async () => {
+    const tableCacheKey = `smogon:parsed:${latestMonth}:${reg.id}:${requestedElo}`;
+    let table: Record<string, UsageProfile> | null = null;
+    const cached = await this.cache.get(tableCacheKey);
+    if (cached !== null) {
+      try {
+        const parsed = JSON.parse(cached) as Record<string, UsageProfile>;
+        if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
+          table = parsed;
+        }
+      } catch {
+        // Reload corrupted cache entry.
+      }
+    }
+
+    if (!table) {
+      let bestSparse: SmogonChaosFile | null = null;
+      let resolvedChaos: SmogonChaosFile | null = null;
+
+      for (const month of monthsToCheck) {
         for (let i = 0; i < cutoffs.length; i++) {
           const cutoff = cutoffs[i]!;
-          const isLast = i === cutoffs.length - 1;
+          const isLastCutoff = i === cutoffs.length - 1;
           const chaos = await this.fetchChaosForCutoff(month, reg.smogonStatsFormatId, cutoff);
           if (!chaos) continue;
-          if (!isLast && this.isSparseChaos(chaos, cutoff)) continue;
-          return parseSmogonChaos(chaos, opts.regulationId, this.dexFacade);
+          const hasData = Boolean(chaos.data && Object.keys(chaos.data).length > 0);
+          if (!hasData) continue;
+          if (!isLastCutoff && this.isSparseChaos(chaos, cutoff)) {
+            bestSparse ??= chaos;
+            continue;
+          }
+          resolvedChaos = chaos;
+          break;
         }
-        return {};
-      },
-    );
+        if (resolvedChaos) break;
+      }
+
+      const chosen = resolvedChaos ?? bestSparse;
+      if (!chosen) {
+        throw new UpstreamDataUnavailableError(
+          `Smogon has no published chaos stats for ${reg.name} (${reg.smogonStatsFormatId}) in ${monthsToCheck.join(", ")} (checked cutoffs: ${cutoffs.join(", ")}).`,
+          { url: `${SMOGON_STATS_BASE}/${latestMonth}/chaos/` },
+        );
+      }
+
+      const parsedTable = parseSmogonChaos(chosen, opts.regulationId, this.dexFacade);
+      if (Object.keys(parsedTable).length === 0) {
+        throw new UpstreamDataUnavailableError(
+          `Smogon chaos stats for ${reg.name} (${reg.smogonStatsFormatId}) contained no valid species entries in ${monthsToCheck.join(", ")}.`,
+          { url: `${SMOGON_STATS_BASE}/${latestMonth}/chaos/` },
+        );
+      }
+
+      table = parsedTable;
+      await this.cache.set(tableCacheKey, JSON.stringify(table), SMOGON_CHAOS_TTL_SECONDS);
+    }
 
     if (!opts.species) {
       return table;
