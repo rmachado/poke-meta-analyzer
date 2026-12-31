@@ -437,7 +437,7 @@ export class PikalyticsProvider implements MetaProvider {
     );
 
     const teams: Team[] = [];
-    const seenCompositions = new Set<string>();
+    const seenIds = new Set<string>();
 
     for (const row of selectedRows) {
       if (teams.length >= limit) break;
@@ -454,12 +454,13 @@ export class PikalyticsProvider implements MetaProvider {
         .map((p) => p.speciesId)
         .sort()
         .join(",");
-      if (seenCompositions.has(compKey)) continue;
-      seenCompositions.add(compKey);
-
       const idHash = fnv1aHash(`${row.author}|${row.record}|${row.tournament}|${compKey}`);
+      const id = `pikalytics:${opts.regulationId}:${row.rank}:${idHash}`;
+      if (seenIds.has(id)) continue;
+      seenIds.add(id);
+
       teams.push({
-        id: `pikalytics:${opts.regulationId}:${row.rank}:${idHash}`,
+        id,
         name: row.author,
         regulationId: opts.regulationId,
         pokemon,

@@ -7,6 +7,8 @@ import {
   PikalyticsProvider,
   PokepasteProvider,
   SmogonProvider,
+  UpstreamDataUnavailableError,
+  UpstreamError,
   buildCutoffFallbackChain,
   cachedJson,
   combineTeamSources,
@@ -389,6 +391,91 @@ describe("providers/http", () => {
     expect(ok.text).toBe("Garchomp @ Life Orb");
   });
 
+  it("cancels streaming paste responses without Content-Length once maxBytes is exceeded", async () => {
+    let cancelled = false;
+    let chunksPulled = 0;
+    const chunk = new Uint8Array(400).fill(65); // 'A'
+
+    const fetchImpl: FetchLike = async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          chunksPulled++;
+          if (chunksPulled >= 50) {
+            controller.close();
+            return;
+          }
+          controller.enqueue(chunk);
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      // Intentionally omit Content-Length
+      return new Response(stream, {
+        status: 200,
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+      });
+    };
+
+    await expect(
+      fetchValidatedPaste("https://pokepast.es/huge-stream", { fetchImpl, maxBytes: 1000 }),
+    ).rejects.toThrow(UpstreamError);
+
+    expect(cancelled).toBe(true);
+    // Stops immediately once totalBytes (3 * 400 = 1200 > 1000) exceeds maxBytes
+    // (ReadableStream's default HWM=1 may prefetch at most one extra chunk).
+    expect(chunksPulled).toBeLessThanOrEqual(4);
+  });
+
+  it("streams multi-chunk UTF-8 paste responses without Content-Length within maxBytes", async () => {
+    const encoder = new TextEncoder();
+    const full = encoder.encode("Garchomp — ♀ @ Life Orb\nAbility: Rough Skin");
+    const splitAt = full.indexOf(0xe2) + 1; // split inside multi-byte '—'
+    const parts = [full.slice(0, splitAt), full.slice(splitAt)];
+
+    const fetchImpl: FetchLike = async () => {
+      let i = 0;
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          const next = parts[i++];
+          if (next) controller.enqueue(next);
+          else controller.close();
+        },
+      });
+      return new Response(stream, { status: 200 });
+    };
+
+    const res = await fetchValidatedPaste("https://pokepast.es/utf8-stream", {
+      fetchImpl,
+      maxBytes: 1024,
+    });
+    expect(res.text).toBe("Garchomp — ♀ @ Life Orb\nAbility: Rough Skin");
+  });
+
+  it("aborts stalled paste body consumption once timeoutMs elapses", async () => {
+    let cancelled = false;
+    const fetchImpl: FetchLike = async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("Garchomp @ "));
+        },
+        pull() {
+          // Stall indefinitely after headers + first chunk.
+          return new Promise<void>(() => {});
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      return new Response(stream, { status: 200 });
+    };
+
+    await expect(
+      fetchValidatedPaste("https://pokepast.es/stalled", { fetchImpl, timeoutMs: 40 }),
+    ).rejects.toThrow(/timed out/i);
+    expect(cancelled).toBe(true);
+  });
+
   it("caps concurrency at 6 and preserves output order", async () => {
     let active = 0;
     let maxActive = 0;
@@ -502,6 +589,82 @@ describe("SmogonProvider", () => {
     expect(teams[0]?.pokemon.length).toBeGreaterThanOrEqual(4);
     const megaZard = teams[0]?.pokemon.find((p) => p.speciesId === "charizardmegay");
     expect(megaZard?.isMega).toBe(true);
+  });
+
+  it("throws UpstreamDataUnavailableError and does not cache empty results when all cutoffs are 404", async () => {
+    let chaosAttempts = 0;
+    const fetchImpl: FetchLike = async (input) => {
+      const url = String(input);
+      if (url === "https://www.smogon.com/stats/") {
+        return textResponse(SMOGON_INDEX_HTML);
+      }
+      chaosAttempts++;
+      return textResponse("not found", 404);
+    };
+
+    const cache = new MemoryCacheStore();
+    const smogon = new SmogonProvider({ fetchImpl, cache });
+
+    await expect(smogon.getUsage({ regulationId: "m-d" })).rejects.toThrow(
+      UpstreamDataUnavailableError,
+    );
+    await expect(smogon.listTopTeams({ regulationId: "m-d" })).rejects.toThrow(
+      UpstreamDataUnavailableError,
+    );
+    // 3 months (2026-11, 2026-10, 2026-09) x 3 cutoffs (1630, 1500, 0) = 9 requests per attempt
+    expect(chaosAttempts).toBe(18);
+    expect(await cache.get("smogon:parsed:2026-11:m-d:1630")).toBeNull();
+  });
+
+  it("falls back to prior published month when latest month lacks the requested regulation", async () => {
+    const requestedUrls: string[] = [];
+    const fetchImpl: FetchLike = async (input) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url === "https://www.smogon.com/stats/") {
+        return textResponse(SMOGON_INDEX_HTML);
+      }
+      if (url.includes("/2026-10/chaos/gen9championsvgc2026regmd-1630.json")) {
+        return jsonResponse(SMOGON_CHAOS_FIXTURE);
+      }
+      return textResponse("not found", 404);
+    };
+
+    const smogon = new SmogonProvider({ fetchImpl, cache: new MemoryCacheStore() });
+    const usage = await smogon.getUsage({ regulationId: "m-d" });
+    expect(usage["garchomp"]?.usagePercent).toBe(42.5);
+    expect(
+      requestedUrls.some((u) => u.includes("/2026-10/chaos/gen9championsvgc2026regmd-1630.json")),
+    ).toBe(true);
+  });
+
+  it("retains sparse higher-cutoff chaos data when all lower cutoffs return 404", async () => {
+    const fetchImpl: FetchLike = async (input) => {
+      const url = String(input);
+      if (url === "https://www.smogon.com/stats/") {
+        return textResponse(`<a href="2026-11/">2026-11/</a>`);
+      }
+      if (url.endsWith("-1760.json")) {
+        return jsonResponse({
+          info: { "number of battles": 12 },
+          data: {
+            Garchomp: {
+              "Raw count": 10,
+              usage: 0.5,
+              Abilities: { "Rough Skin": 10 },
+              Items: { "Life Orb": 10 },
+              Moves: { Earthquake: 10 },
+              Spreads: { "Jolly:2/32/0/0/0/32": 10 },
+            },
+          },
+        });
+      }
+      return textResponse("not found", 404);
+    };
+
+    const smogon = new SmogonProvider({ fetchImpl, cache: new MemoryCacheStore() });
+    const usage = await smogon.getUsage({ regulationId: "m-d", eloCutoff: 1760 });
+    expect(usage["garchomp"]?.usagePercent).toBe(50);
   });
 });
 
@@ -718,6 +881,31 @@ describe("PikalyticsProvider", () => {
 
     const raichu = teams[0]!.pokemon.find((p) => p.speciesId === "raichumegay")!;
     expect(raichu.isMega).toBe(true);
+  });
+
+  it("retains distinct featured rows even when two authors share the same six species", async () => {
+    const duplicateCompIndex = `
+## Recent Top Teams
+
+| Rank | Author | Record | Tournament | Pokemon |
+|------|--------|--------|------------|---------|
+| 1 | alice | 10-1 | Event A | Charizard-Mega-Y, Garchomp, Incineroar, Rillaboom, Kingambit, Farigiraf |
+| 2 | bob | 9-2 | Event B | Charizard-Mega-Y, Garchomp, Incineroar, Rillaboom, Kingambit, Farigiraf |
+`;
+
+    const fetchImpl: FetchLike = async (input) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/gen9championsvgc2026regmb")) return textResponse(duplicateCompIndex);
+      return textResponse("not found", 404);
+    };
+
+    const provider = new PikalyticsProvider({ fetchImpl, cache: new MemoryCacheStore() });
+    const teams = await provider.listTopTeams({ regulationId: "m-b", limit: 5 });
+
+    expect(teams).toHaveLength(2);
+    expect(teams[0]!.name).toBe("alice");
+    expect(teams[1]!.name).toBe("bob");
+    expect(teams[0]!.id).not.toBe(teams[1]!.id);
   });
 });
 

@@ -47,6 +47,13 @@ export class UpstreamError extends Error {
   }
 }
 
+export class UpstreamDataUnavailableError extends UpstreamError {
+  constructor(message: string, options: { url: string }) {
+    super(message, { url: options.url, status: 404 });
+    this.name = "UpstreamDataUnavailableError";
+  }
+}
+
 /**
  * Validate a remote paste URL against the explicit SSRF allowlist.
  *
@@ -127,23 +134,29 @@ export async function mapWithConcurrency<T, R>(
   return results;
 }
 
-async function fetchWithTimeout(
+async function withFetchTimeout<T>(
   url: string,
   init: RequestInit,
-  options?: HttpOptions,
-): Promise<Response> {
+  options: HttpOptions | undefined,
+  consume: (response: Response, signal: AbortSignal) => Promise<T>,
+): Promise<T> {
   const fetchImpl = options?.fetchImpl ?? globalThis.fetch;
   const timeoutMs = options?.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    return await fetchImpl(url, {
+    const response = await fetchImpl(url, {
       ...init,
       signal: controller.signal,
     });
+    return await consume(response, controller.signal);
   } catch (err) {
-    const isAbort = err instanceof Error && err.name === "AbortError";
+    if (err instanceof UpstreamError || err instanceof PasteUrlError) {
+      throw err;
+    }
+    const isAbort =
+      controller.signal.aborted || (err instanceof Error && err.name === "AbortError");
     throw new UpstreamError(
       isAbort
         ? `Upstream request timed out after ${timeoutMs}ms: ${url}`
@@ -155,11 +168,54 @@ async function fetchWithTimeout(
   }
 }
 
-async function readBoundedText(response: Response, url: string, maxBytes: number): Promise<string> {
+function createAbortPromise(signal: AbortSignal): {
+  promise: Promise<never>;
+  cleanup: () => void;
+} {
+  let onAbort: (() => void) | undefined;
+  const promise = new Promise<never>((_resolve, reject) => {
+    const rejectAbort = () => {
+      const err = new Error("The operation was aborted.");
+      err.name = "AbortError";
+      reject(err);
+    };
+    if (signal.aborted) {
+      rejectAbort();
+      return;
+    }
+    onAbort = rejectAbort;
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  return {
+    promise,
+    cleanup: () => {
+      if (onAbort) {
+        signal.removeEventListener("abort", onAbort);
+      }
+    },
+  };
+}
+
+async function cancelBodySafely(body: ReadableStream<Uint8Array> | null): Promise<void> {
+  if (!body) return;
+  try {
+    await body.cancel();
+  } catch {
+    // Best-effort cancellation.
+  }
+}
+
+async function readBoundedText(
+  response: Response,
+  url: string,
+  maxBytes: number,
+  signal: AbortSignal,
+): Promise<string> {
   const contentLength = response.headers.get("content-length");
   if (contentLength) {
     const declared = Number.parseInt(contentLength, 10);
     if (Number.isFinite(declared) && declared > maxBytes) {
+      await cancelBodySafely(response.body);
       throw new UpstreamError(`Response from ${url} exceeds ${maxBytes} bytes limit.`, {
         url,
         status: response.status,
@@ -167,40 +223,79 @@ async function readBoundedText(response: Response, url: string, maxBytes: number
     }
   }
 
-  const text = await response.text();
-  if (new TextEncoder().encode(text).byteLength > maxBytes) {
-    throw new UpstreamError(`Response from ${url} exceeds ${maxBytes} bytes limit.`, {
-      url,
-      status: response.status,
-    });
+  if (!response.body) {
+    return "";
   }
-  return text;
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: false });
+  let totalBytes = 0;
+  let result = "";
+  const abortWait = createAbortPromise(signal);
+
+  try {
+    while (true) {
+      const { done, value } = await Promise.race([reader.read(), abortWait.promise]);
+      if (done) break;
+      if (!value) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new UpstreamError(`Response from ${url} exceeds ${maxBytes} bytes limit.`, {
+          url,
+          status: response.status,
+        });
+      }
+      result += decoder.decode(value, { stream: true });
+    }
+    result += decoder.decode();
+    return result;
+  } catch (err) {
+    if (signal.aborted) {
+      await reader.cancel().catch(() => {});
+    }
+    throw err;
+  } finally {
+    abortWait.cleanup();
+    try {
+      reader.releaseLock();
+    } catch {
+      // Ignore if stream was already cancelled/errored.
+    }
+  }
 }
 
 export async function fetchText(
   url: string,
   options?: HttpOptions,
 ): Promise<{ ok: true; status: number; text: string } | { ok: false; status: number; text: string }> {
-  const response = await fetchWithTimeout(
+  return withFetchTimeout(
     url,
     {
       method: "GET",
       headers: options?.headers,
     },
     options,
+    async (response, signal) => {
+      const abortWait = createAbortPromise(signal);
+      try {
+        const text = await Promise.race([response.text(), abortWait.promise]);
+        if (!response.ok) {
+          return { ok: false as const, status: response.status, text };
+        }
+        return { ok: true as const, status: response.status, text };
+      } finally {
+        abortWait.cleanup();
+      }
+    },
   );
-  const text = await response.text();
-  if (!response.ok) {
-    return { ok: false, status: response.status, text };
-  }
-  return { ok: true, status: response.status, text };
 }
 
 export async function fetchJson<T>(
   url: string,
   options?: HttpOptions,
 ): Promise<{ ok: true; status: number; data: T } | { ok: false; status: number }> {
-  const response = await fetchWithTimeout(
+  return withFetchTimeout(
     url,
     {
       method: "GET",
@@ -210,19 +305,28 @@ export async function fetchJson<T>(
       },
     },
     options,
+    async (response, signal) => {
+      if (!response.ok) {
+        await cancelBodySafely(response.body);
+        return { ok: false as const, status: response.status };
+      }
+      const abortWait = createAbortPromise(signal);
+      try {
+        const data = (await Promise.race([response.json(), abortWait.promise])) as T;
+        return { ok: true as const, status: response.status, data };
+      } catch (err) {
+        if (signal.aborted || (err instanceof Error && err.name === "AbortError")) {
+          throw err;
+        }
+        throw new UpstreamError(`Invalid JSON returned by ${url}.`, {
+          url,
+          status: response.status,
+        });
+      } finally {
+        abortWait.cleanup();
+      }
+    },
   );
-  if (!response.ok) {
-    return { ok: false, status: response.status };
-  }
-  try {
-    const data = (await response.json()) as T;
-    return { ok: true, status: response.status, data };
-  } catch {
-    throw new UpstreamError(`Invalid JSON returned by ${url}.`, {
-      url,
-      status: response.status,
-    });
-  }
 }
 
 function isRedirectStatus(status: number): boolean {
@@ -241,8 +345,9 @@ export async function fetchValidatedPaste(
   let currentUrl = validatePasteUrl(rawUrl);
 
   for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
-    const response = await fetchWithTimeout(
-      currentUrl.toString(),
+    const hopUrl = currentUrl.toString();
+    const outcome = await withFetchTimeout(
+      hopUrl,
       {
         method: "GET",
         redirect: "manual",
@@ -252,41 +357,50 @@ export async function fetchValidatedPaste(
         },
       },
       options,
+      async (response, signal) => {
+        if (isRedirectStatus(response.status)) {
+          const location = response.headers.get("location");
+          await cancelBodySafely(response.body);
+          if (!location) {
+            throw new UpstreamError(
+              `Upstream redirect from ${hopUrl} had no Location header.`,
+              { url: hopUrl, status: response.status },
+            );
+          }
+          if (hop === MAX_REDIRECT_HOPS) {
+            throw new UpstreamError(
+              `Too many redirects fetching paste from ${rawUrl}.`,
+              { url: hopUrl, status: response.status },
+            );
+          }
+          let nextRaw: string;
+          try {
+            nextRaw = new URL(location, currentUrl).toString();
+          } catch {
+            throw new PasteUrlError(`Invalid redirect URL: "${location}".`);
+          }
+          return { redirectTo: validatePasteUrl(nextRaw) };
+        }
+
+        if (!response.ok) {
+          await cancelBodySafely(response.body);
+          throw new UpstreamError(
+            `Failed to fetch paste from ${hopUrl} (HTTP ${response.status}).`,
+            { url: hopUrl, status: response.status },
+          );
+        }
+
+        const text = await readBoundedText(response, hopUrl, maxBytes, signal);
+        return { text };
+      },
     );
 
-    if (isRedirectStatus(response.status)) {
-      const location = response.headers.get("location");
-      if (!location) {
-        throw new UpstreamError(
-          `Upstream redirect from ${currentUrl.toString()} had no Location header.`,
-          { url: currentUrl.toString(), status: response.status },
-        );
-      }
-      if (hop === MAX_REDIRECT_HOPS) {
-        throw new UpstreamError(
-          `Too many redirects fetching paste from ${rawUrl}.`,
-          { url: currentUrl.toString(), status: response.status },
-        );
-      }
-      let nextRaw: string;
-      try {
-        nextRaw = new URL(location, currentUrl).toString();
-      } catch {
-        throw new PasteUrlError(`Invalid redirect URL: "${location}".`);
-      }
-      currentUrl = validatePasteUrl(nextRaw);
+    if ("redirectTo" in outcome && outcome.redirectTo) {
+      currentUrl = outcome.redirectTo;
       continue;
     }
 
-    if (!response.ok) {
-      throw new UpstreamError(
-        `Failed to fetch paste from ${currentUrl.toString()} (HTTP ${response.status}).`,
-        { url: currentUrl.toString(), status: response.status },
-      );
-    }
-
-    const text = await readBoundedText(response, currentUrl.toString(), maxBytes);
-    return { url: currentUrl.toString(), text };
+    return { url: hopUrl, text: outcome.text ?? "" };
   }
 
   throw new UpstreamError(`Too many redirects fetching paste from ${rawUrl}.`, {
