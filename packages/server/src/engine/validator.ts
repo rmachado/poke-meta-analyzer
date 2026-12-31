@@ -204,10 +204,38 @@ function normalizeHeaderGenderSymbols(text: string): string {
     .join("\n\n");
 }
 
+const STAT_ABBR_TO_KEY: Readonly<Record<string, StatKey>> = {
+  hp: "hp",
+  atk: "atk",
+  def: "def",
+  spa: "spa",
+  spd: "spd",
+  spe: "spe",
+};
+
+function parseRawStatLineOverrides(block: string): Partial<Record<StatKey, number>> {
+  const overrides: Partial<Record<StatKey, number>> = {};
+  for (const line of block.split("\n")) {
+    const match = /^[ \t]*EVs\s*:\s*(.+)$/i.exec(line);
+    if (!match?.[1]) continue;
+    for (const part of match[1].split("/")) {
+      const statMatch = /^\s*(-?\d+(?:\.\d+)?)\s+(HP|Atk|Def|SpA|SpD|Spe)\s*$/i.exec(part);
+      if (!statMatch?.[1] || !statMatch[2]) continue;
+      const key = STAT_ABBR_TO_KEY[statMatch[2].toLowerCase()];
+      const num = Number(statMatch[1]);
+      if (key && Number.isFinite(num)) {
+        overrides[key] = num;
+      }
+    }
+  }
+  return overrides;
+}
+
 /**
  * Parse a raw Showdown/Champions pokepaste (or `pokepast.es` HTML page) without
- * clamping SPs, converting EVs, deduplicating moves, truncating move counts, or
- * clearing invalid natures so `validateTeam` reports every real error.
+ * clamping SPs, converting EVs, truncating fractional SPs, deduplicating moves,
+ * truncating move counts, or clearing invalid natures so `validateTeam` reports
+ * every real error.
  */
 export function parsePokepasteForValidation(
   raw: string,
@@ -227,10 +255,32 @@ export function parsePokepasteForValidation(
     extractHeaderSpecies(block.split("\n")[0] ?? ""),
   );
 
-  const imported = SimTeams.import(normalized) ?? [];
+  // @pkmn/sim Teams.import returns null for single-line export pastes lacking a
+  // newline (e.g. "Gyarados @ Focus Sash"). Append a blank line for non-packed
+  // single-line input so incomplete sets are retained and validated instead of
+  // silently producing zero Pokémon.
+  const importInput =
+    !normalized.includes("\n") && !normalized.includes("|") ? `${normalized}\n\n` : normalized;
+  const imported = SimTeams.import(importInput) ?? [];
   const facade = getSimFacade();
 
+  if (imported.length === 0 && rawBlocks.length > 0) {
+    return {
+      regulationId,
+      pokemon: rawHeaderSpeciesList.map((species) => ({
+        species,
+        item: "",
+        ability: "",
+        level: CHAMPIONS_LEVEL,
+        nature: "",
+        sps: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+        moves: [],
+      })),
+    };
+  }
+
   const pokemon: ValidationPokemonInput[] = imported.map((rawSet, idx) => {
+    const rawBlock = rawBlocks[idx] ?? "";
     const rawHeaderSpecies = rawHeaderSpeciesList[idx] ?? "";
     const importedSpecies = rawSet.species?.trim() ?? "";
     const importedResolves = Boolean(importedSpecies && facade.getSpecies(importedSpecies, regulationId));
@@ -245,13 +295,15 @@ export function parsePokepasteForValidation(
     const gender: "M" | "F" | "" | undefined =
       rawSet.gender === "M" || rawSet.gender === "F" ? rawSet.gender : undefined;
 
+    // Preserve fractional/negative SP tokens that SimTeams.import truncates with parseInt.
+    const rawStatOverrides = parseRawStatLineOverrides(rawBlock);
     const sps = {
-      hp: rawSet.evs?.hp ?? 0,
-      atk: rawSet.evs?.atk ?? 0,
-      def: rawSet.evs?.def ?? 0,
-      spa: rawSet.evs?.spa ?? 0,
-      spd: rawSet.evs?.spd ?? 0,
-      spe: rawSet.evs?.spe ?? 0,
+      hp: rawStatOverrides.hp ?? rawSet.evs?.hp ?? 0,
+      atk: rawStatOverrides.atk ?? rawSet.evs?.atk ?? 0,
+      def: rawStatOverrides.def ?? rawSet.evs?.def ?? 0,
+      spa: rawStatOverrides.spa ?? rawSet.evs?.spa ?? 0,
+      spd: rawStatOverrides.spd ?? rawSet.evs?.spd ?? 0,
+      spe: rawStatOverrides.spe ?? rawSet.evs?.spe ?? 0,
     };
 
     const ivs = rawSet.ivs
@@ -393,7 +445,8 @@ function classifySimProblem(
   }
   if (
     lower.includes("ivs are not maxed") ||
-    lower.includes("has exactly 508 evs")
+    lower.includes("has exactly 508 evs") ||
+    lower.includes("stat points")
   ) {
     return { code: "FORMAT_RULE", field: "sps" };
   }

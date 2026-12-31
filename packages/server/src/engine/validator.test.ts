@@ -678,4 +678,96 @@ Timid Nature
       code: "UNSUPPORTED_REGULATION",
     });
   });
+
+  it("rejects one-line incomplete pokepastes instead of returning valid:true", async () => {
+    const app = createApp({ DEFAULT_REGULATION: "m-d" });
+
+    for (const pokepaste of [
+      "Gyarados @ Focus Sash",
+      "Gyarados",
+      "Basculegion ♀ @ Choice Scarf",
+      "<pre>Gyarados @ Focus Sash</pre>",
+    ]) {
+      const res = await app.request("/api/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ allowIncomplete: true, pokepaste }),
+      });
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as ValidationResult;
+      expect(body.valid).toBe(false);
+      expect(body.pokemonIssues[0]?.some((i) => i.code === "MOVE_COUNT")).toBe(true);
+    }
+
+    const parsed = parsePokepasteForValidation("Gyarados @ Focus Sash", "m-d");
+    expect(parsed.pokemon).toHaveLength(1);
+    expect(parsed.pokemon[0]).toMatchObject({
+      species: "Gyarados",
+      item: "Focus Sash",
+      moves: [],
+    });
+  });
+
+  it("rejects fractional SP text in raw pokepastes instead of truncating to integers", async () => {
+    const app = createApp({ DEFAULT_REGULATION: "m-d" });
+
+    for (const label of ["SPs", "EVs"]) {
+      const pokepaste = `Gyarados @ Focus Sash
+Ability: Intimidate
+Level: 50
+${label}: 10.5 HP / 32 Atk / 23 SpD
+Adamant Nature
+- Waterfall
+- Protect`;
+
+      const parsed = parsePokepasteForValidation(pokepaste, "m-d");
+      expect(parsed.pokemon[0]?.sps).toEqual({
+        hp: 10.5,
+        atk: 32,
+        def: 0,
+        spa: 0,
+        spd: 23,
+        spe: 0,
+      });
+
+      const res = await app.request("/api/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ allowIncomplete: true, pokepaste }),
+      });
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as ValidationResult;
+      expect(body.valid).toBe(false);
+      expect(
+        body.pokemonIssues[0]?.some(
+          (i) =>
+            i.code === "SP_STAT_OVER_CAP" &&
+            i.field === "sps" &&
+            i.severity === "error" &&
+            i.message.includes("10.5"),
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it("classifies Showdown's 0 Stat Points message with field: 'sps'", () => {
+    const result = validateTeam(
+      {
+        pokemon: [
+          makeMon({
+            nature: "Serious",
+            sps: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+          }),
+        ],
+      },
+      { regulationId: "m-d", allowIncomplete: true },
+    );
+
+    expect(result.valid).toBe(false);
+    expect(
+      result.pokemonIssues[0]?.some(
+        (i) => i.code === "FORMAT_RULE" && i.field === "sps",
+      ),
+    ).toBe(true);
+  });
 });
