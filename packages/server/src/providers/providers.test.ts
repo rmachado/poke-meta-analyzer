@@ -1,0 +1,776 @@
+import { getRegulation, type Team } from "@poke-meta-analyzer/shared";
+import { describe, expect, it } from "vitest";
+import {
+  LabMausProvider,
+  MemoryCacheStore,
+  PasteUrlError,
+  PikalyticsProvider,
+  PokepasteProvider,
+  SmogonProvider,
+  buildCutoffFallbackChain,
+  cachedJson,
+  combineTeamSources,
+  fetchValidatedPaste,
+  mapWithConcurrency,
+  parseEvOrSpSpread,
+  parseLatestSmogonMonth,
+  parsePikalyticsPokemonDoc,
+  parsePikalyticsRecentTeams,
+  parsePikalyticsSpreads,
+  parseSmogonChaos,
+  toLabMausRegulationParam,
+  toPikalyticsSlug,
+  validatePasteUrl,
+  type FetchLike,
+  type SmogonChaosFile,
+} from "./index.js";
+
+function jsonResponse(data: unknown, status = 200, headers?: HeadersInit): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json", ...headers },
+  });
+}
+
+function textResponse(body: string, status = 200, headers?: HeadersInit): Response {
+  return new Response(body, {
+    status,
+    headers: { "Content-Type": "text/plain; charset=utf-8", ...headers },
+  });
+}
+
+const SMOGON_INDEX_HTML = `
+<html><body>
+<a href="2026-09/">2026-09/</a>
+<a href="2026-11/">2026-11/</a>
+<a href="2026-10/">2026-10/</a>
+</body></html>
+`;
+
+const SMOGON_CHAOS_FIXTURE: SmogonChaosFile = {
+  info: {
+    metagame: "gen9championsvgc2026regmd",
+    cutoff: 1630,
+    "number of battles": 12500,
+  },
+  data: {
+    Garchomp: {
+      "Raw count": 1000,
+      usage: 0.425,
+      Abilities: { "Rough Skin": 950, "Sand Veil": 50 },
+      Items: { "Life Orb": 515, "Choice Scarf": 285, "Clear Amulet": 150, Nothing: 50 },
+      Moves: {
+        Earthquake: 900,
+        Protect: 800,
+        "Rock Slide": 700,
+        "Dragon Claw": 600,
+        "Swords Dance": 500,
+        "Stomping Tantrum": 500,
+      },
+      Spreads: {
+        "Jolly:252/4/0/0/0/252": 380, // converts to 32/1/0/0/0/32
+        "Jolly:252/0/0/0/0/252": 200, // converts to 32/0/0/0/0/32
+        "Adamant:2/32/0/0/0/32": 420, // already SP!
+      },
+      Teammates: {
+        "Charizard-Mega-Y": 450,
+        Incineroar: 320,
+        "Ninetales-Alola": 180,
+      },
+      Leads: 0.214,
+    },
+    "Charizard-Mega-Y": {
+      "Raw count": 800,
+      usage: 0.312,
+      Abilities: { Drought: 800 },
+      Items: { "Charizardite Y": 800 },
+      Moves: { "Heat Wave": 780, "Solar Beam": 720, Protect: 760, Overheat: 420 },
+      Spreads: { "Timid:2/0/0/32/0/32": 800 },
+      Teammates: { Garchomp: 450, Incineroar: 290 },
+    },
+    Incineroar: {
+      "Raw count": 700,
+      usage: 0.28,
+      Abilities: { Intimidate: 700 },
+      Items: { "Sitrus Berry": 700 },
+      Moves: { "Fake Out": 690, "Flare Blitz": 650, "Parting Shot": 600, Protect: 500 },
+      Spreads: { "Careful:32/2/16/0/16/0": 700 },
+      Teammates: { Garchomp: 320, "Charizard-Mega-Y": 290 },
+    },
+    Meganium: {
+      "Raw count": 100,
+      usage: 0.04,
+      Abilities: { Overgrow: 100 },
+      Items: { Eviolite: 100 },
+      Moves: { "Giga Drain": 90, Protect: 80 },
+      Spreads: { "Bold:32/0/32/0/2/0": 100 },
+      Teammates: {},
+    },
+    "Ninetales-Alola": {
+      "Raw count": 250,
+      usage: 0.1,
+      Abilities: { "Snow Warning": 250 },
+      Items: { "Light Clay": 250 },
+      Moves: { Blizzard: 240, "Aurora Veil": 240, Protect: 220, "Icy Wind": 180 },
+      Spreads: { "Timid:2/0/0/32/0/32": 250 },
+      Teammates: { Garchomp: 180 },
+    },
+  },
+};
+
+const PIKALYTICS_GARCHOMP_MD = `
+# Garchomp - Best Builds, Moves and Teams
+
+| Property | Value |
+|----------|-------|
+| **Format** | gen9championsvgc2026regmb |
+| **Usage** | 41% |
+
+## Common Moves
+- **Earthquake**: 90.794%
+- **Protect**: 61.940%
+- **Rock Slide**: 55.1%
+- **Dragon Claw**: 42.3%
+- **Other**: 11.052%
+
+## Common Abilities
+- **Rough Skin**: 97.838%
+- **Sand Veil**: 2.162%
+
+## Common Items
+- **Life Orb**: 51.5%
+- **Sitrus Berry**: 13.6%
+
+## Common Teammates
+- **Whimsicott**: 28.5%
+
+## FAQ for Garchomp
+
+### What is the most common EV Spread and Nature for Garchomp?
+The top build for Garchomp features a **Jolly** nature with an EV spread of \`2/32/0/0/0/32\`. This configuration accounts for 32.7% of competitive builds.
+`;
+
+const PIKALYTICS_NO_NATURE_MD = `
+# Farigiraf
+
+| **Usage** | 25.4% |
+
+## Common Moves
+- **Trick Room**: 88.2%
+- **Helping Hand**: 64.1%
+- **Psychic**: 52.0%
+- **Protect**: 70.0%
+
+## Common Abilities
+- **Armor Tail**: 99.1%
+
+## Common Items
+- **Throat Spray**: 44.5%
+
+## FAQ
+The top build for Farigiraf features a **** nature with an EV spread of \`252/0/140/0/116/0\`. This configuration accounts for 18.4% of competitive builds.
+`;
+
+const PIKALYTICS_INDEX_MD = `
+# Pokemon Champions VGC
+
+## Recent Top Teams
+
+| Rank | Author | Record | Tournament | Pokemon |
+|------|--------|--------|------------|---------|
+| 1 | shaikhvgc786 | 13-2 | Maddo's Cup #10 \\| 100€ for the Winner \\| Reg M-B | Raichu-Mega-Y, Farigiraf, Mawile-Mega, Garchomp, Vivillon, Torkoal |
+| 2 | AyushXD | 12-3 | Plain Tourney | Charizard-Mega-Y, Garchomp, Incineroar, Rillaboom, Kingambit, Farigiraf |
+
+## Best 50 Pokemon by Usage
+
+| Rank | Pokemon | Usage % | Win Rate | Record | Web Page | AI Data |
+|------|---------|---------|----------|--------|----------|----------|
+| 1 | **Garchomp** | N/A% | 48.05% | 10833-11714-41 | [View](x) | [AI](y) |
+| 2 | **Farigiraf** | N/A% | 49.10% | 8116-8590-29 | [View](x) | [AI](y) |
+`;
+
+const SAMPLE_PASTE_WITH_MEGA = `Gyarados @ Gyaradosite
+Ability: Intimidate
+Level: 50
+EVs: 32 HP / 32 Atk / 2 SpD
+Adamant Nature
+- Waterfall
+- Crunch
+- Ice Fang
+- Protect
+
+Pikachu @ Eviolite
+Ability: Lightning Rod
+Level: 50
+EVs: 32 HP / 16 Def / 18 SpD
+Calm Nature
+- Fake Out
+- Volt Switch
+- Nuzzle
+- Protect
+
+Incineroar @ Sitrus Berry
+Ability: Intimidate
+Level: 50
+EVs: 32 HP / 2 Atk / 16 Def / 16 SpD
+Careful Nature
+- Fake Out
+- Flare Blitz
+- Parting Shot
+- Protect
+
+Rillaboom @ Assault Vest
+Ability: Grassy Surge
+Level: 50
+EVs: 32 HP / 32 Atk / 2 SpD
+Adamant Nature
+- Fake Out
+- Grassy Glide
+- Wood Hammer
+- U-turn
+
+Kingambit @ Black Glasses
+Ability: Defiant
+Level: 50
+EVs: 32 HP / 32 Atk / 2 SpD
+Adamant Nature
+- Kowtow Cleave
+- Sucker Punch
+- Iron Head
+- Protect
+
+Garchomp @ Life Orb
+Ability: Rough Skin
+Level: 50
+EVs: 2 HP / 32 Atk / 32 Spe
+Jolly Nature
+- Earthquake
+- Dragon Claw
+- Rock Slide
+- Protect`;
+
+const SAMPLE_PASTE_WITH_ILLEGAL_MON = `Koraidon @ Clear Amulet
+Ability: Orichalcum Pulse
+Level: 50
+EVs: 2 HP / 32 Atk / 32 Spe
+Jolly Nature
+- Collision Course
+- Flare Blitz
+- Flame Charge
+- Protect
+
+Incineroar @ Sitrus Berry
+Ability: Intimidate
+Level: 50
+EVs: 32 HP / 2 Atk / 16 Def / 16 SpD
+Careful Nature
+- Fake Out
+- Protect
+
+Rillaboom @ Assault Vest
+Ability: Grassy Surge
+Level: 50
+EVs: 32 HP / 32 Atk / 2 SpD
+Adamant Nature
+- Fake Out
+- Grassy Glide
+
+Kingambit @ Black Glasses
+Ability: Defiant
+Level: 50
+EVs: 32 HP / 32 Atk / 2 SpD
+Adamant Nature
+- Kowtow Cleave
+- Protect
+
+Garchomp @ Life Orb
+Ability: Rough Skin
+Level: 50
+EVs: 2 HP / 32 Atk / 32 Spe
+Jolly Nature
+- Earthquake
+- Protect
+
+Gyarados @ Gyaradosite
+Ability: Intimidate
+Level: 50
+EVs: 32 HP / 32 Atk / 2 SpD
+Adamant Nature
+- Waterfall
+- Protect`;
+
+describe("providers/cache", () => {
+  it("supports TTL hits, expiration, and eviction in MemoryCacheStore", async () => {
+    let now = 1000;
+    const cache = new MemoryCacheStore({ maxEntries: 2, now: () => now });
+    await cache.set("a", "1", 10);
+    await cache.set("b", "2", 10);
+    expect(await cache.get("a")).toBe("1");
+    expect(cache.size).toBe(2);
+
+    // Evicts oldest ("a") on 3rd key
+    await cache.set("c", "3", 10);
+    expect(await cache.get("a")).toBeNull();
+    expect(await cache.get("b")).toBe("2");
+    expect(await cache.get("c")).toBe("3");
+
+    now += 10_001;
+    expect(await cache.get("b")).toBeNull();
+    expect(await cache.get("c")).toBeNull();
+  });
+
+  it("caches JSON loader results via cachedJson", async () => {
+    const cache = new MemoryCacheStore();
+    let calls = 0;
+    const loader = async () => {
+      calls++;
+      return { ok: true, count: calls };
+    };
+    const first = await cachedJson(cache, "k", 60, loader);
+    const second = await cachedJson(cache, "k", 60, loader);
+    expect(first).toEqual({ ok: true, count: 1 });
+    expect(second).toEqual({ ok: true, count: 1 });
+    expect(calls).toBe(1);
+  });
+});
+
+describe("providers/http", () => {
+  it("allows only HTTPS allowlisted paste URLs and blocks SSRF targets", () => {
+    expect(validatePasteUrl("https://pokepast.es/abc123").hostname).toBe("pokepast.es");
+    expect(validatePasteUrl("https://pokepaste.es/abc123").hostname).toBe("pokepaste.es");
+    expect(
+      validatePasteUrl("https://gist.githubusercontent.com/user/id/raw/team.txt").hostname,
+    ).toBe("gist.githubusercontent.com");
+    expect(validatePasteUrl("https://pastebin.com/raw/AbCdEf").pathname).toBe("/raw/AbCdEf");
+
+    const disallowed = [
+      "",
+      "not-a-url",
+      "http://169.254.169.254/latest/meta-data/",
+      "http://localhost:8145/api/health",
+      "http://127.0.0.1/secret",
+      "http://pokepast.es/abc123",
+      "https://evil.example.com/abc",
+      "https://pokepast.es.evil.com/abc",
+      "https://user:pass@pokepast.es/abc",
+      "https://pokepast.es:8443/abc",
+      "https://pastebin.com/AbCdEf",
+      "https://pastebin.com/raw/",
+    ];
+    for (const url of disallowed) {
+      expect(() => validatePasteUrl(url), `expected rejection for ${url}`).toThrow(PasteUrlError);
+    }
+  });
+
+  it("re-validates redirects manually to block open-redirect SSRF", async () => {
+    const fetchImpl: FetchLike = async (input) => {
+      const url = String(input);
+      if (url === "https://pokepast.es/redirect-evil") {
+        return new Response(null, {
+          status: 302,
+          headers: { Location: "http://169.254.169.254/latest/meta-data/" },
+        });
+      }
+      if (url === "https://pokepast.es/redirect-ok") {
+        return new Response(null, {
+          status: 302,
+          headers: { Location: "https://pokepaste.es/final" },
+        });
+      }
+      return textResponse("Garchomp @ Life Orb");
+    };
+
+    await expect(
+      fetchValidatedPaste("https://pokepast.es/redirect-evil", { fetchImpl }),
+    ).rejects.toThrow(PasteUrlError);
+
+    const ok = await fetchValidatedPaste("https://pokepast.es/redirect-ok", { fetchImpl });
+    expect(ok.url).toBe("https://pokepaste.es/final");
+    expect(ok.text).toBe("Garchomp @ Life Orb");
+  });
+
+  it("caps concurrency at 6 and preserves output order", async () => {
+    let active = 0;
+    let maxActive = 0;
+    const items = Array.from({ length: 18 }, (_, i) => i);
+
+    const results = await mapWithConcurrency(items, 20, async (item) => {
+      active++;
+      maxActive = Math.max(maxActive, active);
+      await new Promise((resolve) => setTimeout(resolve, item % 3));
+      active--;
+      return item * 2;
+    });
+
+    expect(maxActive).toBeLessThanOrEqual(6);
+    expect(results).toEqual(items.map((i) => i * 2));
+  });
+});
+
+describe("providers/base helpers", () => {
+  it("preserves native SP spreads and auto-converts legacy EV spreads", () => {
+    expect(parseEvOrSpSpread("2/32/0/0/0/32")).toEqual({
+      sps: { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 },
+      convertedFromEvs: false,
+    });
+    expect(parseEvOrSpSpread("252/4/0/0/0/252")).toEqual({
+      sps: { hp: 32, atk: 1, def: 0, spa: 0, spd: 0, spe: 32 },
+      convertedFromEvs: true,
+    });
+    expect(parseEvOrSpSpread("invalid")).toBeNull();
+  });
+});
+
+describe("SmogonProvider", () => {
+  it("discovers latest month directory and builds Elo fallback chains", () => {
+    expect(parseLatestSmogonMonth(SMOGON_INDEX_HTML)).toBe("2026-11");
+    expect(parseLatestSmogonMonth("<html>no links</html>")).toBeNull();
+    expect(buildCutoffFallbackChain(1760)).toEqual([1760, 1630, 1500, 0]);
+    expect(buildCutoffFallbackChain(1630)).toEqual([1630, 1500, 0]);
+  });
+
+  it("parses chaos JSON into normalized UsageProfile entries with 0..100 percentages and SP spreads", () => {
+    const table = parseSmogonChaos(SMOGON_CHAOS_FIXTURE, "m-d");
+    const garchomp = table["garchomp"]!;
+    expect(garchomp).toBeDefined();
+    expect(garchomp.species).toBe("Garchomp");
+    expect(garchomp.usagePercent).toBe(42.5);
+    expect(garchomp.leadsPercent).toBe(21.4);
+    expect(garchomp.abilities).toEqual({ "Rough Skin": 95, "Sand Veil": 5 });
+    expect(garchomp.items["Life Orb"]).toBe(51.5);
+    expect(garchomp.items["Nothing"]).toBeUndefined();
+    // Move % uses per-set weight (1000), NOT sum(Moves) (4000)!
+    expect(garchomp.moves["Earthquake"]).toBe(90);
+    expect(garchomp.moves["Protect"]).toBe(80);
+    expect(garchomp.moves["Rock Slide"]).toBe(70);
+    expect(garchomp.spreads[0]).toEqual({
+      nature: "Adamant",
+      sps: { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 },
+      percent: 42,
+    });
+    expect(garchomp.spreads[1]).toEqual({
+      nature: "Jolly",
+      sps: { hp: 32, atk: 1, def: 0, spa: 0, spd: 0, spe: 32 },
+      percent: 38,
+    });
+
+    // Safe ID normalization — never corrupts Meganium or Ninetales-Alola
+    expect(table["meganium"]?.species).toBe("Meganium");
+    expect(table["ninetalesalola"]?.species).toBe("Ninetales-Alola");
+    expect(table["charizardmegay"]?.species).toBe("Charizard-Mega-Y");
+  });
+
+  it("falls back automatically from sparse/404 1760 cutoff to 1630 and caches index", async () => {
+    const requestedUrls: string[] = [];
+    const fetchImpl: FetchLike = async (input) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url === "https://www.smogon.com/stats/") {
+        return textResponse(SMOGON_INDEX_HTML);
+      }
+      if (url.endsWith("-1760.json")) {
+        return jsonResponse({ info: { "number of battles": 12 }, data: { Garchomp: { usage: 1 } } });
+      }
+      if (url.endsWith("-1630.json")) {
+        return jsonResponse(SMOGON_CHAOS_FIXTURE);
+      }
+      return textResponse("not found", 404);
+    };
+
+    const smogon = new SmogonProvider({ fetchImpl, cache: new MemoryCacheStore() });
+    const usage = await smogon.getUsage({ regulationId: "m-d", eloCutoff: 1760 });
+    expect(usage["garchomp"]?.usagePercent).toBe(42.5);
+    expect(requestedUrls).toEqual([
+      "https://www.smogon.com/stats/",
+      "https://www.smogon.com/stats/2026-11/chaos/gen9championsvgc2026regmd-1760.json",
+      "https://www.smogon.com/stats/2026-11/chaos/gen9championsvgc2026regmd-1630.json",
+    ]);
+
+    // Repeat call hits cache without extra fetch
+    const single = await smogon.getUsage({
+      regulationId: "m-d",
+      eloCutoff: 1760,
+      species: "Garchomp",
+    });
+    expect(Object.keys(single)).toEqual(["garchomp"]);
+    expect(requestedUrls.length).toBe(3);
+
+    // Synthesizes representative meta sample teams
+    const teams = await smogon.listTopTeams({ regulationId: "m-d", eloCutoff: 1760, limit: 2 });
+    expect(teams.length).toBeGreaterThan(0);
+    expect(teams[0]?.sourceProvider).toBe("smogon");
+    expect(teams[0]?.pokemon.length).toBeGreaterThanOrEqual(4);
+    const megaZard = teams[0]?.pokemon.find((p) => p.speciesId === "charizardmegay");
+    expect(megaZard?.isMega).toBe(true);
+  });
+});
+
+describe("LabMausProvider", () => {
+  it("passes regulation & date_range, marks Mega Stone holders, filters illegal mons, and bounds concurrency", async () => {
+    const requestedUrls: string[] = [];
+    let activePastes = 0;
+    let maxActivePastes = 0;
+
+    const apiResponse = [
+      {
+        composition: 6,
+        teams: [
+          {
+            score: 100,
+            teams: [
+              {
+                team_url: "https://pokepast.es/legal-1",
+                name: "Top Team",
+                record: "8-1",
+                placement: 1,
+                score: 50,
+              },
+            ],
+          },
+          {
+            score: 90,
+            teams: [
+              {
+                team_url: "https://pokepast.es/illegal-1",
+                name: "Illegal Team",
+                record: "7-2",
+                placement: 2,
+                score: 40,
+              },
+            ],
+          },
+          ...Array.from({ length: 8 }, (_, idx) => ({
+            score: 80 - idx,
+            teams: [
+              {
+                team_url: `https://pokepast.es/extra-${idx}`,
+                name: `Extra ${idx}`,
+                record: "6-3",
+                placement: idx + 3,
+                score: 30 - idx,
+              },
+            ],
+          })),
+        ],
+      },
+    ];
+
+    const fetchImpl: FetchLike = async (input) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url.startsWith("https://labmaus.net/api/top_teams")) {
+        return jsonResponse(apiResponse);
+      }
+      if (url === "https://pokepast.es/illegal-1") {
+        return textResponse(SAMPLE_PASTE_WITH_ILLEGAL_MON);
+      }
+      activePastes++;
+      maxActivePastes = Math.max(maxActivePastes, activePastes);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      activePastes--;
+      return textResponse(SAMPLE_PASTE_WITH_MEGA);
+    };
+
+    const provider = new LabMausProvider({ fetchImpl, cache: new MemoryCacheStore() });
+    const teams = await provider.listTopTeams({
+      regulationId: "m-d",
+      dateRange: "2026-10-01 to 2026-10-31",
+      limit: 5,
+    });
+
+    const apiUrl = new URL(requestedUrls[0]!);
+    expect(apiUrl.searchParams.get("language")).toBe("en");
+    expect(apiUrl.searchParams.get("regulation")).toBe(toLabMausRegulationParam("m-d"));
+    expect(apiUrl.searchParams.get("date_range")).toBe("2026-10-01 to 2026-10-31");
+
+    expect(maxActivePastes).toBeLessThanOrEqual(6);
+    expect(teams).toHaveLength(5);
+    expect(teams.some((t) => t.name === "Illegal Team")).toBe(false);
+
+    const first = teams[0]!;
+    expect(first.id).toMatch(/^labmaus:m-d:[0-9a-f]{8}$/);
+    expect(first.sourceProvider).toBe("labmaus");
+    expect(first.sourceUrl).toBe("https://pokepast.es/legal-1");
+    expect(first.record).toBe("8-1");
+    expect(first.placement).toBe(1);
+
+    const gyarados = first.pokemon.find((p) => p.species === "Gyarados")!;
+    const pikachu = first.pokemon.find((p) => p.species === "Pikachu")!;
+    expect(gyarados.isMega).toBe(true);
+    expect(pikachu.item).toBe("Eviolite");
+    expect(pikachu.isMega).toBe(false);
+  });
+
+  it("parses LabMaus pokemon_details into UsageProfile", async () => {
+    const fetchImpl: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      expect(url.pathname).toBe("/api/pokemon_details");
+      expect(url.searchParams.get("regulation")).toBe("Champions - Regulation M-C");
+      return jsonResponse({
+        usage: [{ usage: 34.5 }, { usage: "36.5" }],
+        abilities: { graph_data: [{ name: "Rough Skin", usage: 97.2 }] },
+        items: { graph_data: [{ name: "Life Orb", usage: 55.0 }] },
+        moves: { graph_data: [{ name: "Earthquake", usage: 91.2 }] },
+        teammates: { graph_data: [{ name: "Incineroar", usage: 42.1 }] },
+      });
+    };
+
+    const provider = new LabMausProvider({ fetchImpl, cache: new MemoryCacheStore() });
+    const result = await provider.getUsage({ regulationId: "m-c", species: "Garchomp" });
+    expect(result["garchomp"]).toMatchObject({
+      species: "Garchomp",
+      speciesId: "garchomp",
+      usagePercent: 35.5,
+      abilities: { "Rough Skin": 97.2 },
+      items: { "Life Orb": 55 },
+      moves: { Earthquake: 91.2 },
+      teammates: { Incineroar: 42.1 },
+    });
+  });
+});
+
+describe("PikalyticsProvider", () => {
+  it("supports m-a through m-d from the Format Registry", async () => {
+    const seenFormatIds: string[] = [];
+    const fetchImpl: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      seenFormatIds.push(url.pathname);
+      if (url.pathname.endsWith("/Garchomp")) {
+        return textResponse(PIKALYTICS_GARCHOMP_MD);
+      }
+      if (url.pathname.endsWith("/Farigiraf")) {
+        return textResponse(PIKALYTICS_NO_NATURE_MD);
+      }
+      return textResponse(PIKALYTICS_INDEX_MD);
+    };
+
+    const provider = new PikalyticsProvider({ fetchImpl, cache: new MemoryCacheStore() });
+    for (const regId of ["m-a", "m-b", "m-c", "m-d"] as const) {
+      await provider.getUsage({ regulationId: regId, species: "Garchomp" });
+      expect(seenFormatIds).toContain(
+        `/ai/pokedex/${getRegulation(regId).pikalyticsFormatId}/Garchomp`,
+      );
+    }
+  });
+
+  it("parses markdown usage profiles including SP and EV spreads", () => {
+    expect(toPikalyticsSlug("Mega Charizard Y", "m-d")).toBe("Charizard-Mega-Y");
+    expect(toPikalyticsSlug("Rotom-Wash", "m-d")).toBe("Rotom-Wash");
+
+    const garchomp = parsePikalyticsPokemonDoc(PIKALYTICS_GARCHOMP_MD, "Garchomp", "m-b");
+    expect(garchomp.usagePercent).toBe(41);
+    expect(garchomp.moves["Earthquake"]).toBe(90.79);
+    expect(garchomp.moves["Other"]).toBeUndefined();
+    expect(garchomp.spreads).toEqual([
+      {
+        nature: "Jolly",
+        sps: { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 },
+        percent: 32.7,
+      },
+    ]);
+
+    const farigiraf = parsePikalyticsPokemonDoc(PIKALYTICS_NO_NATURE_MD, "Farigiraf", "m-b");
+    expect(farigiraf.spreads).toEqual([
+      {
+        nature: "",
+        sps: { hp: 32, atk: 0, def: 18, spa: 0, spd: 15, spe: 0 },
+        percent: 18.4,
+      },
+    ]);
+
+    const multiSpreads = parsePikalyticsSpreads(`
+## Common EV Spreads
+- **Adamant 32/32/0/0/2/0**: 40.5%
+- **Jolly 2/32/0/0/0/32**: 51.2%
+`);
+    expect(multiSpreads[0]?.nature).toBe("Jolly");
+    expect(multiSpreads[0]?.percent).toBe(51.2);
+  });
+
+  it("unescapes tournament pipes, assigns unique team IDs, and populates inline spreads", async () => {
+    const rows = parsePikalyticsRecentTeams(PIKALYTICS_INDEX_MD);
+    expect(rows[0]?.tournament).toBe("Maddo's Cup #10 | 100€ for the Winner | Reg M-B");
+
+    const fetchImpl: FetchLike = async (input) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/Garchomp")) return textResponse(PIKALYTICS_GARCHOMP_MD);
+      if (path.endsWith("/Farigiraf")) return textResponse(PIKALYTICS_NO_NATURE_MD);
+      if (path.endsWith("/gen9championsvgc2026regmb")) return textResponse(PIKALYTICS_INDEX_MD);
+      return textResponse("not found", 404);
+    };
+
+    const provider = new PikalyticsProvider({ fetchImpl, cache: new MemoryCacheStore() });
+    const teams = await provider.listTopTeams({ regulationId: "m-b", limit: 5 });
+
+    expect(teams).toHaveLength(2);
+    expect(teams[0]!.id).not.toBe(teams[1]!.id);
+    expect(teams[0]!.id).toMatch(/^pikalytics:m-b:1:[0-9a-f]{8}$/);
+    expect(teams[1]!.id).toMatch(/^pikalytics:m-b:2:[0-9a-f]{8}$/);
+    // Does not assign shared webpage index URL
+    expect(teams[0]!.sourceUrl).toBeUndefined();
+
+    const garchomp = teams[0]!.pokemon.find((p) => p.species === "Garchomp")!;
+    expect(garchomp.ability).toBe("Rough Skin");
+    expect(garchomp.item).toBe("Life Orb");
+    expect(garchomp.moves).toEqual(["Earthquake", "Protect", "Rock Slide", "Dragon Claw"]);
+    expect(garchomp.nature).toBe("Jolly");
+    expect(garchomp.sps).toEqual({ hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 });
+
+    const raichu = teams[0]!.pokemon.find((p) => p.speciesId === "raichumegay")!;
+    expect(raichu.isMega).toBe(true);
+  });
+});
+
+describe("PokepasteProvider & combineTeamSources", () => {
+  it("merges provider teams, teamUrls, and raw pastes without dropping any source", async () => {
+    const fetchImpl: FetchLike = async () => textResponse(SAMPLE_PASTE_WITH_MEGA);
+    const pokepasteProvider = new PokepasteProvider({
+      fetchImpl,
+      cache: new MemoryCacheStore(),
+    });
+
+    const existingTeam: Team = {
+      id: "provider-team-1",
+      name: "From Provider",
+      regulationId: "m-d",
+      sourceProvider: "smogon",
+      pokemon: [],
+    };
+
+    const result = await combineTeamSources({
+      regulationId: "m-d",
+      providerTeams: [existingTeam],
+      teamUrls: ["https://pokepast.es/team-url-1"],
+      pastes: [SAMPLE_PASTE_WITH_MEGA],
+      pokepasteProvider,
+    });
+
+    expect(result.teams).toHaveLength(3);
+    expect(result.teams[0]!.id).toBe("provider-team-1");
+    expect(result.teams[1]!.sourceUrl).toBe("https://pokepast.es/team-url-1");
+    expect(result.teams[2]!.sourceProvider).toBe("pokepaste");
+    expect(result.teams[1]!.id).not.toBe(result.teams[2]!.id);
+  });
+
+  it("rejects non-allowlisted teamUrls before fetching", async () => {
+    let called = false;
+    const fetchImpl: FetchLike = async () => {
+      called = true;
+      return textResponse("should not happen");
+    };
+    const pokepasteProvider = new PokepasteProvider({
+      fetchImpl,
+      cache: new MemoryCacheStore(),
+    });
+
+    await expect(
+      combineTeamSources({
+        regulationId: "m-d",
+        teamUrls: ["http://169.254.169.254/latest/meta-data/"],
+        pastes: [SAMPLE_PASTE_WITH_MEGA],
+        pokepasteProvider,
+      }),
+    ).rejects.toThrow(PasteUrlError);
+    expect(called).toBe(false);
+  });
+});
