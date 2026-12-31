@@ -750,6 +750,105 @@ Adamant Nature
     }
   });
 
+  it("aligns raw SP/species overrides past Showdown export === headers", async () => {
+    const app = createApp({ DEFAULT_REGULATION: "m-d" });
+    const exportedPaste = `=== [gen9championsvgc2026regmd] Example ===
+
+Gyarados @ Focus Sash
+Ability: Intimidate
+Level: 50
+SPs: 10.5 HP / 32 Atk / 23 SpD
+Adamant Nature
+- Waterfall
+- Protect`;
+
+    const res = await app.request("/api/validate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ allowIncomplete: true, pokepaste: exportedPaste }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as ValidationResult;
+    expect(body.valid).toBe(false);
+    expect(
+      body.pokemonIssues[0]?.some(
+        (i) =>
+          i.code === "SP_STAT_OVER_CAP" &&
+          i.field === "sps" &&
+          i.severity === "error" &&
+          i.message.includes("10.5"),
+      ),
+    ).toBe(true);
+
+    // Multi-block export with extra blank lines and a second team header:
+    // only the first team is validated, and block overrides stay aligned.
+    const multiTeamExport = `=== [gen9championsvgc2026regmd] Team One ===
+
+Gyarados @ Gyaradosite
+Ability: Intimidate
+Level: 50
+SPs: 32 HP / 32 Atk / 2 SpD
+Adamant Nature
+- Waterfall
+- Protect
+
+
+Mega Whimsicott @ Leftovers
+Ability: Prankster
+Level: 50
+SPs: 10.5 HP / 32 Def / 23 SpD
+Timid Nature
+- Tailwind
+
+=== [gen9championsvgc2026regmd] Team Two ===
+
+Charizard @ Choice Specs
+Ability: Blaze
+Level: 50
+SPs: 2 HP / 32 SpA / 32 Spe
+Timid Nature
+- Heat Wave`;
+
+    const parsed = parsePokepasteForValidation(multiTeamExport, "m-d");
+    expect(parsed.pokemon).toHaveLength(2);
+    expect(parsed.pokemon[0]?.species).toBe("Gyarados");
+    expect(parsed.pokemon[0]?.sps.hp).toBe(32);
+    expect(parsed.pokemon[1]?.species).toBe("Mega Whimsicott");
+    expect(parsed.pokemon[1]?.sps.hp).toBe(10.5);
+  });
+
+  it("rejects signed fractional, exponent, and non-canonical SP tokens", async () => {
+    const app = createApp({ DEFAULT_REGULATION: "m-d" });
+
+    for (const token of ["+10.5", "+10", "1e1", "1e-1", ".5", "10.", "10.0"]) {
+      const pokepaste = `Gyarados @ Focus Sash
+Ability: Intimidate
+Level: 50
+SPs: ${token} HP / 32 Atk / 23 SpD
+Adamant Nature
+- Waterfall
+- Protect`;
+
+      const res = await app.request("/api/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ allowIncomplete: true, pokepaste }),
+      });
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as ValidationResult;
+      expect(body.valid).toBe(false);
+      expect(
+        body.pokemonIssues[0]?.some(
+          (i) =>
+            i.code === "SP_STAT_OVER_CAP" &&
+            i.field === "sps" &&
+            i.severity === "error" &&
+            i.message.includes(token),
+        ),
+      ).toBe(true);
+    }
+  });
+
   it("classifies Showdown's 0 Stat Points message with field: 'sps'", () => {
     const result = validateTeam(
       {
