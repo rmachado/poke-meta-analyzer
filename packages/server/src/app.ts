@@ -37,25 +37,14 @@ import {
   resolveDefaultRegulation,
   type AppEnv,
 } from "./env.js";
+import { AppError, type AppErrorStatus } from "./errors.js";
+import { createProviders, type ProviderDeps } from "./providers/index.js";
+import { registerProviderRoutes } from "./routes/providers.js";
 
-export type AppErrorStatus = 400 | 404 | 422 | 502 | 500;
+export { AppError, type AppErrorStatus };
 
-export class AppError extends Error {
-  readonly status: AppErrorStatus;
-  readonly code?: string;
-  readonly details?: unknown;
-
-  constructor(
-    status: AppErrorStatus,
-    message: string,
-    options?: { code?: string; details?: unknown },
-  ) {
-    super(message);
-    this.name = "AppError";
-    this.status = status;
-    this.code = options?.code;
-    this.details = options?.details;
-  }
+export interface CreateAppOptions {
+  providerDeps?: ProviderDeps;
 }
 
 function defaultCodeForStatus(status: number): string | undefined {
@@ -75,8 +64,12 @@ function defaultCodeForStatus(status: number): string | undefined {
   }
 }
 
-export function createApp(defaults?: AppEnv): Hono<{ Bindings: AppEnv }> {
+export function createApp(
+  defaults?: AppEnv,
+  options?: CreateAppOptions,
+): Hono<{ Bindings: AppEnv }> {
   const app = new Hono<{ Bindings: AppEnv }>();
+  const providers = createProviders(options?.providerDeps);
 
   app.use("*", async (c, next) => {
     const allowedOrigins = parseCorsOrigins(c.env?.CORS_ORIGINS ?? defaults?.CORS_ORIGINS);
@@ -252,6 +245,8 @@ export function createApp(defaults?: AppEnv): Hono<{ Bindings: AppEnv }> {
       throw err;
     }
   });
+
+  registerProviderRoutes(app, providers, defaults);
 
   app.notFound((c) => {
     const body: ApiErrorResponse = {

@@ -1,0 +1,474 @@
+import {
+  CHAMPIONS_LEVEL,
+  deriveIsMega,
+  getAbility as defaultGetAbility,
+  getItem as defaultGetItem,
+  getMove as defaultGetMove,
+  getRegulation,
+  getSpecies as defaultGetSpecies,
+  normalizeId,
+  type DexFacade,
+  type PokemonSet,
+  type RegulationId,
+  type Team,
+} from "@poke-meta-analyzer/shared";
+import {
+  PIKALYTICS_TTL_SECONDS,
+  cachedText,
+  createDefaultCacheStore,
+  type CacheStore,
+} from "./cache.js";
+import {
+  DEFAULT_MAX_CONCURRENCY,
+  UpstreamError,
+  fetchText,
+  mapWithConcurrency,
+  type FetchLike,
+} from "./http.js";
+import {
+  canonicalizeNature,
+  clampPercent,
+  emptyStatLine,
+  fnv1aHash,
+  parseEvOrSpSpread,
+  sortAndLimitRecord,
+  type GetUsageOptions,
+  type ListTopTeamsOptions,
+  type MetaProvider,
+  type ProviderDeps,
+  type UsageProfile,
+  type UsageSpread,
+} from "./base.js";
+
+export const PIKALYTICS_BASE = "https://www.pikalytics.com";
+const PIKALYTICS_AI_POKEDEX = `${PIKALYTICS_BASE}/ai/pokedex`;
+
+export interface PikalyticsRecentTeamRow {
+  rank: number;
+  author: string;
+  record: string;
+  tournament: string;
+  pokemon: string[];
+}
+
+export interface PikalyticsTopPokemonRow {
+  rank: number;
+  name: string;
+}
+
+/**
+ * Convert a Pokémon species name to its Pikalytics URL slug using `@pkmn/dex`
+ * canonical species names (e.g. `"Mega Charizard Y"` -> `"Charizard-Mega-Y"`,
+ * `"Rotom-Wash"` -> `"Rotom-Wash"`). Never uses regex stripping of `"mega"`.
+ */
+export function toPikalyticsSlug(name: string, regulationId?: RegulationId, dexFacade?: DexFacade): string {
+  const cleaned = name.replace(/[♂♀]/g, "").trim();
+  if (!cleaned) return "";
+  const getSpecies = dexFacade ? dexFacade.getSpecies : defaultGetSpecies;
+  const resolved = getSpecies(cleaned, regulationId);
+  const canonical = resolved ? resolved.name : cleaned;
+  return canonical.replace(/[^a-zA-Z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+function extractSection(doc: string, title: string): string {
+  const lines: string[] = [];
+  let active = false;
+  for (const rawLine of doc.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line.startsWith("## ")) {
+      active = line.slice(3).trim() === title;
+      continue;
+    }
+    if (active) {
+      lines.push(line);
+    }
+  }
+  return lines.join("\n");
+}
+
+export function parsePikalyticsUsagePercent(doc: string): number {
+  const match = /\*\*Usage\*\*\s*\|\s*([\d.]+)%/.exec(doc);
+  if (!match?.[1]) return 0;
+  return clampPercent(Number.parseFloat(match[1]));
+}
+
+export function parsePikalyticsPercentList(
+  sectionText: string,
+  canonicalize?: (name: string) => string,
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const rawLine of sectionText.split(/\r?\n/)) {
+    const match = /^-\s*\*\*(.+?)\*\*:\s*([\d.]+)%/.exec(rawLine.trim());
+    if (!match?.[1] || !match[2]) continue;
+    const rawName = match[1].trim();
+    if (!rawName || rawName.toLowerCase() === "other") continue;
+    const key = canonicalize ? canonicalize(rawName) : rawName;
+    if (!key) continue;
+    out[key] = clampPercent(Number.parseFloat(match[2]));
+  }
+  return sortAndLimitRecord(out);
+}
+
+/**
+ * Parse Pikalytics EV/SP spreads from `## Common Spreads` / `## Common EV Spreads`
+ * (when present) and the `## FAQ` section. Automatically converts legacy EV spreads
+ * into Champions native SP spreads.
+ */
+export function parsePikalyticsSpreads(doc: string): UsageSpread[] {
+  const spreads: UsageSpread[] = [];
+
+  const spreadsSection =
+    extractSection(doc, "Common Spreads") || extractSection(doc, "Common EV Spreads");
+  if (spreadsSection) {
+    for (const rawLine of spreadsSection.split(/\r?\n/)) {
+      // e.g. `- **Adamant 2/32/0/0/0/32**: 32.7%` or `- **2/32/0/0/0/32**: 32.7%`
+      const match = /^-\s*\*\*(?:([A-Za-z]+)\s+)?(\d+(?:\s*\/\s*\d+){5})\*\*:\s*([\d.]+)%/.exec(
+        rawLine.trim(),
+      );
+      if (!match?.[2] || !match[3]) continue;
+      const parsed = parseEvOrSpSpread(match[2]);
+      if (!parsed) continue;
+      spreads.push({
+        nature: canonicalizeNature(match[1]),
+        sps: parsed.sps,
+        percent: clampPercent(Number.parseFloat(match[3])),
+      });
+    }
+  }
+
+  if (spreads.length > 0) {
+    return spreads.sort((a, b) => b.percent - a.percent);
+  }
+
+  const faqText = extractSection(doc, "FAQ") || doc;
+  const spreadMatch = /(?:EV|SP)\s+spread\s+of\s+`([^`]+)`/i.exec(faqText);
+  if (spreadMatch?.[1]) {
+    const parsed = parseEvOrSpSpread(spreadMatch[1]);
+    if (parsed) {
+      const pctMatch = /accounts\s+for\s+([\d.]+)%\s+of\s+competitive\s+builds/i.exec(faqText);
+      const natureMatch = /features\s+a\s+\*{0,2}([A-Za-z]*)\*{0,2}\s+nature/i.exec(faqText);
+      spreads.push({
+        nature: canonicalizeNature(natureMatch?.[1]),
+        sps: parsed.sps,
+        percent: pctMatch?.[1] ? clampPercent(Number.parseFloat(pctMatch[1])) : 0,
+      });
+    }
+  }
+
+  return spreads;
+}
+
+export function parsePikalyticsPokemonDoc(
+  doc: string,
+  speciesName: string,
+  regulationId: RegulationId,
+  dexFacade?: DexFacade,
+): UsageProfile {
+  const getSpecies = dexFacade ? dexFacade.getSpecies : defaultGetSpecies;
+  const getAbility = dexFacade ? dexFacade.getAbility : defaultGetAbility;
+  const getItem = dexFacade ? dexFacade.getItem : defaultGetItem;
+  const getMove = dexFacade ? dexFacade.getMove : defaultGetMove;
+
+  const resolved = getSpecies(speciesName, regulationId);
+  const species = resolved ? resolved.name : speciesName.trim();
+  const speciesId = resolved ? resolved.id : normalizeId(speciesName);
+
+  return {
+    species,
+    speciesId,
+    usagePercent: parsePikalyticsUsagePercent(doc),
+    abilities: parsePikalyticsPercentList(
+      extractSection(doc, "Common Abilities"),
+      (name) => getAbility(name)?.name ?? name,
+    ),
+    items: parsePikalyticsPercentList(
+      extractSection(doc, "Common Items"),
+      (name) => getItem(name)?.name ?? name,
+    ),
+    moves: parsePikalyticsPercentList(
+      extractSection(doc, "Common Moves"),
+      (name) => getMove(name)?.name ?? name,
+    ),
+    teammates: parsePikalyticsPercentList(
+      extractSection(doc, "Common Teammates"),
+      (name) => getSpecies(name, regulationId)?.name ?? name,
+    ),
+    spreads: parsePikalyticsSpreads(doc),
+  };
+}
+
+/**
+ * Parse the `## Recent Top Teams` markdown table, correctly preserving escaped
+ * pipes (`\|`) inside tournament names.
+ */
+export function parsePikalyticsRecentTeams(indexDoc: string): PikalyticsRecentTeamRow[] {
+  const rows: PikalyticsRecentTeamRow[] = [];
+  let inTable = false;
+
+  for (const rawLine of indexDoc.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line.startsWith("## ")) {
+      inTable = line.slice(3).trim() === "Recent Top Teams";
+      continue;
+    }
+    if (!inTable || !line.startsWith("|")) continue;
+
+    const trimmedRow = line.replace(/^\|/, "").replace(/\|$/, "");
+    const cells = trimmedRow.split(/(?<!\\)\|/).map((c) => c.trim());
+    if (cells.length < 5 || !/^\d+$/.test(cells[0]!)) continue;
+
+    const rank = Number.parseInt(cells[0]!, 10);
+    const author = cells[1]!;
+    const record = cells[2]!;
+    const tournament = cells[3]!.replace(/\\\|/g, "|");
+    const pokemon = cells[4]!
+      .split(",")
+      .map((p) => p.trim())
+      .filter((p) => p.length > 0);
+
+    if (rank > 0 && pokemon.length > 0) {
+      rows.push({ rank, author, record, tournament, pokemon });
+    }
+  }
+
+  return rows;
+}
+
+export function parsePikalyticsTopPokemon(indexDoc: string): PikalyticsTopPokemonRow[] {
+  const rows: PikalyticsTopPokemonRow[] = [];
+  let inTable = false;
+
+  for (const rawLine of indexDoc.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line.startsWith("## ")) {
+      inTable = line.slice(3).trim() === "Best 50 Pokemon by Usage";
+      continue;
+    }
+    if (!inTable || !line.startsWith("|")) continue;
+
+    const trimmedRow = line.replace(/^\|/, "").replace(/\|$/, "");
+    const cells = trimmedRow.split(/(?<!\\)\|/).map((c) => c.trim());
+    if (cells.length < 2 || !/^\d+$/.test(cells[0]!)) continue;
+
+    const rank = Number.parseInt(cells[0]!, 10);
+    const name = cells[1]!.replace(/^\*\*|\*\*$/g, "").trim();
+    if (rank > 0 && name && name.toLowerCase() !== "pokemon") {
+      rows.push({ rank, name });
+    }
+  }
+
+  return rows;
+}
+
+function buildPokemonSetFromUsage(
+  rawName: string,
+  profile: UsageProfile | undefined,
+  regulationId: RegulationId,
+  dexFacade?: DexFacade,
+): PokemonSet {
+  const getSpecies = dexFacade ? dexFacade.getSpecies : defaultGetSpecies;
+  const resolved = getSpecies(rawName, regulationId);
+
+  const species = resolved ? resolved.name : (profile?.species ?? rawName.trim());
+  const speciesId = resolved ? resolved.id : (profile?.speciesId ?? normalizeId(rawName));
+  const dexNum = resolved ? resolved.num : 0;
+  const types = resolved ? [...resolved.types] : undefined;
+
+  const ability = profile ? (Object.keys(profile.abilities)[0] ?? "") : "";
+  const item = profile ? (Object.keys(profile.items)[0] ?? "") : "";
+  const moves = profile ? Object.keys(profile.moves).slice(0, 4) : [];
+  const topSpread = profile?.spreads[0];
+  const nature = topSpread?.nature ?? "";
+  const sps = topSpread ? { ...topSpread.sps } : emptyStatLine();
+  const isMega = deriveIsMega(species, item);
+
+  return {
+    species,
+    speciesId,
+    dexNum,
+    item,
+    ability,
+    level: CHAMPIONS_LEVEL,
+    nature,
+    sps,
+    moves,
+    isMega,
+    ...(types ? { types } : {}),
+  };
+}
+
+export class PikalyticsProvider implements MetaProvider {
+  readonly id = "pikalytics" as const;
+  readonly name = "Pikalytics (usage stats + featured teams)";
+  readonly supportsTeams = true;
+  readonly supportsUsage = true;
+
+  private readonly cache: CacheStore;
+  private readonly fetchImpl?: FetchLike;
+  private readonly timeoutMs?: number;
+  private readonly dexFacade?: DexFacade;
+
+  constructor(deps?: ProviderDeps) {
+    this.cache = deps?.cache ?? createDefaultCacheStore();
+    this.fetchImpl = deps?.fetchImpl;
+    this.timeoutMs = deps?.timeoutMs;
+    this.dexFacade = deps?.dexFacade;
+  }
+
+  private async fetchMarkdown(path: string, allow404 = false): Promise<string | null> {
+    const url = `${PIKALYTICS_BASE}${path}`;
+    const cacheKey = `pikalytics:md:${path}`;
+    const cached = await this.cache.get(cacheKey);
+    if (cached !== null) return cached;
+
+    const res = await fetchText(url, {
+      fetchImpl: this.fetchImpl,
+      timeoutMs: this.timeoutMs,
+      headers: { Accept: "text/markdown, text/plain;q=0.9, */*;q=0.1" },
+    });
+    if (!res.ok) {
+      if (allow404 && res.status === 404) return null;
+      throw new UpstreamError(
+        `Failed to fetch Pikalytics page ${path} (HTTP ${res.status}).`,
+        { url, status: res.status },
+      );
+    }
+
+    await this.cache.set(cacheKey, res.text, PIKALYTICS_TTL_SECONDS);
+    return res.text;
+  }
+
+  private async fetchSpeciesProfile(
+    speciesName: string,
+    regulationId: RegulationId,
+    formatId: string,
+  ): Promise<UsageProfile | null> {
+    const slug = toPikalyticsSlug(speciesName, regulationId, this.dexFacade);
+    if (!slug) return null;
+    try {
+      const doc = await this.fetchMarkdown(`/ai/pokedex/${formatId}/${slug}`, true);
+      if (!doc) return null;
+      return parsePikalyticsPokemonDoc(doc, speciesName, regulationId, this.dexFacade);
+    } catch {
+      return null;
+    }
+  }
+
+  async getUsage(opts: GetUsageOptions): Promise<Record<string, UsageProfile>> {
+    const reg = getRegulation(opts.regulationId);
+    const formatId = reg.pikalyticsFormatId;
+
+    if (opts.species?.trim()) {
+      const profile = await this.fetchSpeciesProfile(
+        opts.species.trim(),
+        opts.regulationId,
+        formatId,
+      );
+      return profile ? { [profile.speciesId]: profile } : {};
+    }
+
+    const indexDoc = await cachedText(
+      this.cache,
+      `pikalytics:md:/ai/pokedex/${formatId}`,
+      PIKALYTICS_TTL_SECONDS,
+      async () => {
+        const text = await this.fetchMarkdown(`/ai/pokedex/${formatId}`);
+        if (text === null) {
+          throw new UpstreamError(`Missing Pikalytics index for ${formatId}.`, {
+            url: `${PIKALYTICS_AI_POKEDEX}/${formatId}`,
+            status: 404,
+          });
+        }
+        return text;
+      },
+    );
+
+    const topRows = parsePikalyticsTopPokemon(indexDoc);
+    const profiles = await mapWithConcurrency(
+      topRows,
+      DEFAULT_MAX_CONCURRENCY,
+      async (row) => this.fetchSpeciesProfile(row.name, opts.regulationId, formatId),
+    );
+
+    const table: Record<string, UsageProfile> = {};
+    for (const profile of profiles) {
+      if (profile) {
+        table[profile.speciesId] = profile;
+      }
+    }
+    return table;
+  }
+
+  async listTopTeams(opts: ListTopTeamsOptions): Promise<Team[]> {
+    const reg = getRegulation(opts.regulationId);
+    const formatId = reg.pikalyticsFormatId;
+    const limit = Math.max(1, Math.min(opts.limit ?? 30, 100));
+
+    const indexDoc = await this.fetchMarkdown(`/ai/pokedex/${formatId}`);
+    if (!indexDoc) return [];
+
+    const rows = parsePikalyticsRecentTeams(indexDoc);
+    const selectedRows = rows.slice(0, Math.max(limit, 30));
+
+    // Fetch unique species profiles with bounded concurrency (<= 6).
+    const getSpecies = this.dexFacade ? this.dexFacade.getSpecies : defaultGetSpecies;
+    const uniqueSpecies = new Map<string, string>();
+    for (const row of selectedRows) {
+      for (const rawName of row.pokemon) {
+        const resolved = getSpecies(rawName, opts.regulationId);
+        const key = resolved ? resolved.id : normalizeId(rawName);
+        if (key && !uniqueSpecies.has(key)) {
+          uniqueSpecies.set(key, resolved ? resolved.name : rawName);
+        }
+      }
+    }
+
+    const usageById = new Map<string, UsageProfile>();
+    await mapWithConcurrency(
+      [...uniqueSpecies.entries()],
+      DEFAULT_MAX_CONCURRENCY,
+      async ([key, name]) => {
+        const profile = await this.fetchSpeciesProfile(name, opts.regulationId, formatId);
+        if (profile) {
+          usageById.set(key, profile);
+          usageById.set(profile.speciesId, profile);
+        }
+      },
+    );
+
+    const teams: Team[] = [];
+    const seenCompositions = new Set<string>();
+
+    for (const row of selectedRows) {
+      if (teams.length >= limit) break;
+      if (row.pokemon.length < 4) continue;
+
+      const pokemon: PokemonSet[] = row.pokemon.map((rawName) => {
+        const resolved = getSpecies(rawName, opts.regulationId);
+        const key = resolved ? resolved.id : normalizeId(rawName);
+        const profile = usageById.get(key);
+        return buildPokemonSetFromUsage(rawName, profile, opts.regulationId, this.dexFacade);
+      });
+
+      const compKey = pokemon
+        .map((p) => p.speciesId)
+        .sort()
+        .join(",");
+      if (seenCompositions.has(compKey)) continue;
+      seenCompositions.add(compKey);
+
+      const idHash = fnv1aHash(`${row.author}|${row.record}|${row.tournament}|${compKey}`);
+      teams.push({
+        id: `pikalytics:${opts.regulationId}:${row.rank}:${idHash}`,
+        name: row.author,
+        regulationId: opts.regulationId,
+        pokemon,
+        sourceProvider: this.id,
+        ...(row.record ? { record: row.record } : {}),
+        ...(row.rank > 0 ? { placement: row.rank } : {}),
+      });
+    }
+
+    return teams;
+  }
+}
