@@ -1,0 +1,58 @@
+{
+  "defaultBranch": "main",
+  "mergeStrategy": "rebase",
+  "rulesFile": "AGENTS.md",
+  "checks": {
+    "always": [
+      "npm run typecheck",
+      "npm test"
+    ],
+    "conditional": [
+      {
+        "paths": [
+          "packages/shared/**",
+          "packages/server/**"
+        ],
+        "commands": [
+          "npm run check:worker"
+        ]
+      },
+      {
+        "paths": [
+          "frontend/**"
+        ],
+        "commands": [
+          "npm --prefix frontend run build"
+        ]
+      },
+      {
+        "paths": [
+          "packages/web/**"
+        ],
+        "commands": [
+          "npm run build"
+        ]
+      }
+    ]
+  },
+  "hotspotPaths": [
+    "package.json",
+    "package-lock.json",
+    "tsconfig.base.json",
+    "packages/shared/src/index.ts",
+    "packages/shared/src/models/**",
+    "packages/shared/src/formats/**",
+    "packages/server/src/app.ts",
+    "packages/server/wrangler.toml",
+    "packages/web/src/App.tsx",
+    "packages/web/src/api.ts"
+  ],
+  "review": {
+    "maxRounds": 3,
+    "sameAccountFallback": true
+  },
+  "defaults": {
+    "maxConcurrent": 2,
+    "pauseBeforeMerge": false
+  }
+}
