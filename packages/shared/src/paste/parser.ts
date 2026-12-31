@@ -249,14 +249,9 @@ export function parsePokepasteWithMeta(raw: string, opts?: ParseOptions): ParseR
     const dexNum = resolvedSpecies ? resolvedSpecies.num : 0;
     const types = resolvedSpecies ? [...resolvedSpecies.types] : undefined;
 
-    // Nickname: keep only when distinct from the resolved/raw species name.
+    // Nickname: preserve any explicitly supplied nickname that differs from the species text.
     const rawName = rawSet.name?.trim() ?? "";
-    const nickname =
-      rawName &&
-      normalizeId(rawName) !== normalizeId(species) &&
-      normalizeId(rawName) !== normalizeId(rawSpecies)
-        ? rawName
-        : undefined;
+    const nickname = rawName && rawName !== species && rawName !== rawSpecies ? rawName : undefined;
 
     // Gender: preserve explicit marker or species-fixed gender (e.g. Basculegion ♀ -> F).
     const fixedGender =
@@ -291,11 +286,16 @@ export function parsePokepasteWithMeta(raw: string, opts?: ParseOptions): ParseR
       }
     }
 
-    // Level: Champions enforces level 50.
-    if (rawSet.level !== undefined && rawSet.level !== CHAMPIONS_LEVEL) {
-      warnings.push(
-        `Level ${rawSet.level} adjusted to Champions fixed level ${CHAMPIONS_LEVEL} for ${species}.`,
-      );
+    // Level: preserve explicit valid Showdown levels (1-100), defaulting to 50 when absent.
+    let level = CHAMPIONS_LEVEL;
+    if (rawSet.level !== undefined) {
+      if (Number.isInteger(rawSet.level) && rawSet.level >= 1 && rawSet.level <= 100) {
+        level = rawSet.level;
+      } else {
+        warnings.push(
+          `Invalid level ${rawSet.level} defaulted to ${CHAMPIONS_LEVEL} for ${species}.`,
+        );
+      }
     }
 
     // Nature.
@@ -362,7 +362,7 @@ export function parsePokepasteWithMeta(raw: string, opts?: ParseOptions): ParseR
       ...(gender ? { gender } : {}),
       item,
       ability,
-      level: CHAMPIONS_LEVEL,
+      level,
       nature,
       sps,
       ...(ivs ? { ivs } : {}),
