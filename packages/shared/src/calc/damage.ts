@@ -103,19 +103,24 @@ export const CalcDamageRequestSchema = z.object({
 });
 export type CalcDamageRequest = z.infer<typeof CalcDamageRequestSchema>;
 
-function applyExactStatsWithClonePreservation(pokemon: Pokemon, exactStats: StatLine): void {
+function applyCalcStateWithClonePreservation(
+  pokemon: Pokemon,
+  exactStats: StatLine,
+  explicitAbility: Pokemon["ability"],
+): void {
   const sync = (target: Pokemon): void => {
     for (const key of STAT_KEYS) {
       target.rawStats[key as StatID] = exactStats[key];
       target.stats[key as StatID] = exactStats[key];
     }
     target.originalCurHP = exactStats.hp;
+    target.ability = explicitAbility;
   };
 
   const baseClone = pokemon.clone.bind(pokemon);
   pokemon.clone = () => {
     const cloned = baseClone();
-    applyExactStatsWithClonePreservation(cloned, exactStats);
+    applyCalcStateWithClonePreservation(cloned, exactStats, explicitAbility);
     return cloned;
   };
   sync(pokemon);
@@ -161,18 +166,15 @@ function buildCalcPokemon(
     ...(resolved.calcOverrides ? { overrides: resolved.calcOverrides } : {}),
   });
 
-  // Never let @smogon/calc silently substitute a species' slot-0 ability when none was provided.
-  if (!trimmedAbility) {
-    pokemon.ability = undefined;
-  }
-
-  // Ensure exact Champions SP integer stats (including even non-31 IVs with sp > 0)
+  // Never let @smogon/calc silently substitute a species' slot-0 ability when none was provided,
+  // and ensure exact Champions SP integer stats (including even non-31 IVs with sp > 0)
   // survive @smogon/calc's internal Pokemon.clone() calls inside calculate().
+  const explicitAbility = trimmedAbility ? pokemon.ability : undefined;
   const exactStats = calcStats(resolved.dexSpecies.baseStats, sps, nature ?? "", {
     ivs,
     level: parsed.level,
   });
-  applyExactStatsWithClonePreservation(pokemon, exactStats);
+  applyCalcStateWithClonePreservation(pokemon, exactStats, explicitAbility);
 
   return pokemon;
 }
