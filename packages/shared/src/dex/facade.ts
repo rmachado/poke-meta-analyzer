@@ -1,5 +1,7 @@
+/// <reference path="./pkmn-mods.d.ts" />
 import {
   Dex,
+  toID,
   type Ability,
   type Item,
   type ModdedDex,
@@ -8,9 +10,13 @@ import {
   type StatsTable,
   type TypeName,
 } from "@pkmn/dex";
+import * as championsMod from "@pkmn/mods/champions";
+import * as championsRegMBMod from "@pkmn/mods/championsregmb";
 import {
   DEFAULT_REGULATION,
   getRegulation,
+  type ChampionsModId,
+  type RegulationDefinition,
   type RegulationId,
 } from "../formats/registry.js";
 import { buildSpeciesLookupCandidates, normalizeId } from "./normalize.js";
@@ -18,6 +24,21 @@ import { buildSpeciesLookupCandidates, normalizeId } from "./normalize.js";
 const EXCLUDED_NONSTANDARD = new Set(["CAP", "Custom", "LGPE", "Unobtainable"]);
 const EXCLUDED_TAGS = new Set(["True Past", "Past Unobtainable", "Pokestar"]);
 const REGIONAL_FORME_RE = /^(?:alola|galar|hisui|paldea)(?:-|$)/i;
+
+interface ModFormat {
+  readonly name: string;
+  readonly banlist?: readonly string[];
+}
+
+interface FormatBanlist {
+  readonly bannedSpeciesIds: Set<string>;
+  readonly bannedBaseSpeciesIds: Set<string>;
+}
+
+const MOD_FORMATS: Readonly<Record<ChampionsModId, readonly ModFormat[]>> = {
+  champions: (championsMod.Formats ?? []) as readonly ModFormat[],
+  championsregmb: (championsRegMBMod.Formats ?? []) as readonly ModFormat[],
+};
 
 export interface RosterEntry {
   id: string;
@@ -35,6 +56,7 @@ export interface RosterEntry {
 
 export interface DexFacade {
   readonly dex: ModdedDex;
+  getModDex(regulationId?: RegulationId): ModdedDex;
   getSpecies(nameOrId: string, regulationId?: RegulationId): Species | null;
   getMove(nameOrId: string): Move | null;
   getItem(nameOrId: string): Item | null;
@@ -44,22 +66,19 @@ export interface DexFacade {
   isMegaSpecies(species: Species): boolean;
   getSelectableForms(baseSpecies: string, regulationId?: RegulationId): Species[];
   /**
-   * Return the legal roster for a regulation.
-   *
-   * Applies explicit `reg.roster` / `reg.bannedSpecies` lists when present and
-   * excludes non-Champions / unavailable Dex entries (`CAP`, `Custom`, `LGPE`,
-   * `Unobtainable`, `True Past`, `Past Unobtainable`, `Pokestar`, Totem, Primal,
-   * cosmetic, non-Mega battle-only, and disabled Gmax/Tera/Mega forms).
-   *
-   * NOTE: `@pkmn/dex@0.11.3` does not ship an official per-regulation Champions
-   * allowlist yet; attach `roster` / `bannedSpecies` on a regulation entry to
-   * enforce exact species allowlists when available.
+   * Return the authoritative legal roster for the regulation derived from
+   * Pokémon Showdown's Champions mods (`@pkmn/mods/champions` for M-C/M-D and
+   * `@pkmn/mods/championsregmb` for M-B; M-A currently reuses `championsregmb`
+   * until upstream publishes a standalone M-A mod), filtered strictly to
+   * `species.isNonstandard === null`, non-battle-only forms (plus legal Megas),
+   * and the regulation format's official banlist.
    */
   getLegalRoster(regulationId?: RegulationId): RosterEntry[];
   /**
-   * Return canonical moves learnable by the species in the Dex's active
-   * generation (`dex.gen`, currently Gen 9), inheriting `prevo` and
-   * `changesFrom` without leaking base Kanto/regional moves into regional forms.
+   * Return canonical moves learnable by the species under the requested
+   * regulation's Champions mod learnset (`@pkmn/mods/champions` or
+   * `@pkmn/mods/championsregmb`), inheriting `prevo` and `changesFrom`
+   * without leaking base Kanto/regional moves into regional forms.
    */
   getLearnset(speciesNameOrId: string, regulationId?: RegulationId): Promise<string[]>;
   getTypeEffectiveness(moveType: string, defenderTypes: readonly string[]): number;
@@ -67,6 +86,14 @@ export interface DexFacade {
 
 function isExcludedNonstandard(nonstandard: string | null | undefined): boolean {
   return Boolean(nonstandard && EXCLUDED_NONSTANDARD.has(nonstandard));
+}
+
+function isTotemForm(species: Species): boolean {
+  return species.forme === "Totem" || species.forme.endsWith("-Totem");
+}
+
+function isGmaxForm(species: Species): boolean {
+  return species.forme === "Gmax" || species.forme.endsWith("-Gmax");
 }
 
 function hasExcludedTag(species: Species): boolean {
@@ -88,26 +115,70 @@ function isRegionalForm(species: Species): boolean {
   return REGIONAL_FORME_RE.test(species.forme);
 }
 
-function isTotemForm(species: Species): boolean {
-  return species.forme === "Totem" || species.forme.endsWith("-Totem");
-}
-
-function isGmaxForm(species: Species): boolean {
-  return species.forme === "Gmax" || species.forme.endsWith("-Gmax");
-}
-
 /**
  * Create a Champions-aware Dex facade backed by the given `ModdedDex` instance.
  *
- * NOTE: `@pkmn/dex@0.11.3` does not ship a dedicated `champions` mod or
- * `gen9championsvgc2026regm*` format definitions yet, so this facade layers
- * Champions regulation rules over the Gen 9 dex (which already includes all
- * Champions/Z-A Mega evolutions and Mega Stones flagged as `Future`/`Past`).
+ * Uses Pokémon Showdown's official `@pkmn/mods/champions` (Reg M-C/M-D) and
+ * `@pkmn/mods/championsregmb` (Reg M-B) mods for regulation-scoped rosters,
+ * selectable forms, format banlists, and learnsets.
  *
  * Servers that already import `@pkmn/sim` can pass `@pkmn/sim`'s `Dex` here
- * to avoid duplicating dex data in the Cloudflare Worker bundle.
+ * to avoid duplicating base dex data in the Cloudflare Worker bundle.
  */
 export function createDexFacade(dex: ModdedDex = Dex): DexFacade {
+  let cachedChampDex: ModdedDex | undefined;
+  let cachedRegMBDex: ModdedDex | undefined;
+  const cachedBanlists = new Map<string, FormatBanlist>();
+
+  const getChampDex = (): ModdedDex => {
+    cachedChampDex ??= dex.mod(toID("champions"), championsMod);
+    return cachedChampDex;
+  };
+
+  const getRegMBDex = (): ModdedDex => {
+    cachedRegMBDex ??= getChampDex().mod(toID("championsregmb"), championsRegMBMod);
+    return cachedRegMBDex;
+  };
+
+  const getModDex = (regulationId: RegulationId = DEFAULT_REGULATION): ModdedDex => {
+    const reg = getRegulation(regulationId);
+    return reg.modId === "championsregmb" ? getRegMBDex() : getChampDex();
+  };
+
+  const getFormatBanlist = (reg: RegulationDefinition, modDex: ModdedDex): FormatBanlist => {
+    const cached = cachedBanlists.get(reg.id);
+    if (cached) return cached;
+
+    const bannedSpeciesIds = new Set<string>();
+    const bannedBaseSpeciesIds = new Set<string>();
+
+    const format = reg.showdownFormatName
+      ? MOD_FORMATS[reg.modId].find((f) => f.name === reg.showdownFormatName)
+      : undefined;
+
+    for (const entry of [...(format?.banlist ?? []), ...(reg.bannedSpecies ?? [])]) {
+      const species = modDex.species.get(entry);
+      if (!species.exists || species.num <= 0) continue;
+      bannedSpeciesIds.add(species.id);
+      // Whole-species bans (e.g. "Heatran", "Tatsugiri") also ban their alternate/Mega forms,
+      // while form-specific bans (e.g. "Greninja-Bond") leave base "Greninja" / "Greninja-Mega" legal.
+      if (species.name === species.baseSpecies) {
+        bannedBaseSpeciesIds.add(normalizeId(species.baseSpecies));
+      }
+    }
+
+    const result: FormatBanlist = { bannedSpeciesIds, bannedBaseSpeciesIds };
+    cachedBanlists.set(reg.id, result);
+    return result;
+  };
+
+  const isBannedByFormat = (species: Species, banlist: FormatBanlist): boolean => {
+    return (
+      banlist.bannedSpeciesIds.has(species.id) ||
+      banlist.bannedBaseSpeciesIds.has(normalizeId(species.baseSpecies))
+    );
+  };
+
   const isMegaStone = (itemName: string): boolean => {
     const trimmed = itemName.trim();
     if (!trimmed) return false;
@@ -205,16 +276,20 @@ export function createDexFacade(dex: ModdedDex = Dex): DexFacade {
     regulationId: RegulationId = DEFAULT_REGULATION,
   ): Species[] => {
     const reg = getRegulation(regulationId);
+    const modDex = getModDex(regulationId);
+    const banlist = getFormatBanlist(reg, modDex);
     const resolved = getSpecies(baseSpecies, regulationId);
     if (!resolved) return [];
 
-    const base = dex.species.get(resolved.baseSpecies);
+    const base = modDex.species.get(resolved.baseSpecies);
     if (!base.exists || !base.otherFormes) return [];
 
     const forms: Species[] = [];
     for (const formName of base.otherFormes) {
-      const form = dex.species.get(formName);
+      const form = modDex.species.get(formName);
       if (isIneligibleSpecies(form)) continue;
+      if (form.isNonstandard !== null) continue;
+      if (isBannedByFormat(form, banlist)) continue;
       if (form.isCosmeticForme) continue;
       if (form.battleOnly) continue;
       if (isGmaxForm(form) && !reg.rules.dynamax) continue;
@@ -228,17 +303,19 @@ export function createDexFacade(dex: ModdedDex = Dex): DexFacade {
 
   const getLegalRoster = (regulationId: RegulationId = DEFAULT_REGULATION): RosterEntry[] => {
     const reg = getRegulation(regulationId);
+    const modDex = getModDex(regulationId);
+    const banlist = getFormatBanlist(reg, modDex);
     const allowlist = reg.roster ? new Set(reg.roster.map(normalizeId)) : null;
-    const banlist = reg.bannedSpecies ? new Set(reg.bannedSpecies.map(normalizeId)) : null;
     const roster: RosterEntry[] = [];
 
-    for (const species of dex.species.all()) {
+    for (const species of modDex.species.all()) {
       if (isIneligibleSpecies(species)) continue;
+      if (species.isNonstandard !== null) continue;
       if (species.isCosmeticForme) continue;
       if (isGmaxForm(species) && !reg.rules.dynamax) continue;
       if (species.forme.endsWith("-Tera") && !reg.rules.terastallization) continue;
+      if (isBannedByFormat(species, banlist)) continue;
 
-      if (banlist?.has(species.id) || banlist?.has(normalizeId(species.baseSpecies))) continue;
       if (
         allowlist &&
         !allowlist.has(species.id) &&
@@ -281,10 +358,13 @@ export function createDexFacade(dex: ModdedDex = Dex): DexFacade {
     speciesNameOrId: string,
     regulationId: RegulationId = DEFAULT_REGULATION,
   ): Promise<string[]> => {
-    const start = getSpecies(speciesNameOrId, regulationId);
-    if (!start) return [];
+    const modDex = getModDex(regulationId);
+    const resolved = getSpecies(speciesNameOrId, regulationId);
+    if (!resolved) return [];
 
-    const genPrefix = String(dex.gen);
+    const start = modDex.species.get(resolved.id);
+    if (!start.exists) return [];
+
     const visited = new Set<string>();
     const moveNames = new Set<string>();
     const queue: Species[] = [start];
@@ -294,14 +374,12 @@ export function createDexFacade(dex: ModdedDex = Dex): DexFacade {
       if (!current || !current.exists || visited.has(current.id)) continue;
       visited.add(current.id);
 
-      const learnsetData = await dex.learnsets.get(current.id);
+      const learnsetData = await modDex.learnsets.get(current.id);
       const learnset = learnsetData?.learnset;
       if (learnset) {
-        for (const [moveId, sources] of Object.entries(learnset)) {
-          // Filter out historical-only learnset entries (e.g. Gen 4-7 Hidden Power / Return).
-          if (!sources.some((source) => source.startsWith(genPrefix))) continue;
-          const move = dex.moves.get(moveId);
-          if (!move.exists || isExcludedNonstandard(move.isNonstandard)) continue;
+        for (const moveId of Object.keys(learnset)) {
+          const move = modDex.moves.get(moveId);
+          if (!move.exists || move.isNonstandard !== null) continue;
           if (move.isZ || move.isMax) continue;
           moveNames.add(move.name);
         }
@@ -312,8 +390,8 @@ export function createDexFacade(dex: ModdedDex = Dex): DexFacade {
         !isRegionalForm(current)
       ) {
         // Non-regional alternate forms like Tatsugiri-Droopy or Squawkabilly-Blue
-        // omit duplicate learnset entries in @pkmn/dex.
-        const base = dex.species.get(current.baseSpecies);
+        // omit duplicate learnset entries in the Champions mod.
+        const base = modDex.species.get(current.baseSpecies);
         if (base.exists) queue.push(base);
       }
 
@@ -321,13 +399,13 @@ export function createDexFacade(dex: ModdedDex = Dex): DexFacade {
       // Regional forms have regional prevos (e.g. Ninetales-Alola <- Vulpix-Alola),
       // so Kanto/base moves never leak into regional forms.
       if (current.prevo) {
-        const prevo = dex.species.get(current.prevo);
+        const prevo = modDex.species.get(current.prevo);
         if (prevo.exists) queue.push(prevo);
       }
 
       // Inherit from form origin (e.g. Rotom-Wash <- Rotom, Floette-Mega <- Floette-Eternal).
       if (current.changesFrom) {
-        const origin = dex.species.get(current.changesFrom);
+        const origin = modDex.species.get(current.changesFrom);
         if (origin.exists) queue.push(origin);
       }
     }
@@ -352,6 +430,7 @@ export function createDexFacade(dex: ModdedDex = Dex): DexFacade {
 
   return {
     dex,
+    getModDex,
     getSpecies,
     getMove,
     getItem,
@@ -373,6 +452,8 @@ function getDefaultFacade(): DexFacade {
   return defaultFacade;
 }
 
+export const getModDex: DexFacade["getModDex"] = (regulationId) =>
+  getDefaultFacade().getModDex(regulationId);
 export const getSpecies: DexFacade["getSpecies"] = (nameOrId, regulationId) =>
   getDefaultFacade().getSpecies(nameOrId, regulationId);
 export const getMove: DexFacade["getMove"] = (nameOrId) =>
