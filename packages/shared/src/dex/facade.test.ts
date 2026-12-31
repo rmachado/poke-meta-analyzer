@@ -213,6 +213,12 @@ describe("Selectable forms and legal roster", () => {
     expect(byNameMB.has("Steelix")).toBe(true);
     expect(byNameMB.has("Floette-Mega")).toBe(true);
 
+    // M-A has no bundled @pkmn/mods data yet — fail loudly rather than aliasing to M-B.
+    expect(() => getLegalRoster("m-a")).toThrow(/does not have bundled Champions mod data/);
+    expect(() => getSelectableForms("Rotom", "m-a")).toThrow(
+      /does not have bundled Champions mod data/,
+    );
+
     // Non-Champions, non-selectable, and Future-unreleased species are excluded in M-D
     expect(byNameMD.has("Castform-Sunny")).toBe(false);
     expect(byNameMD.has("Palafin-Hero")).toBe(false);
@@ -237,6 +243,21 @@ describe("Selectable forms and legal roster", () => {
 });
 
 describe("Learnset resolution and isolation", () => {
+  it("loads m-b learnsets cleanly on cold start before any m-d lookup", async () => {
+    const rotomMB = await getLearnset("Rotom-Wash", "m-b");
+    expect(rotomMB).toContain("Hydro Pump");
+    expect(rotomMB).toContain("Volt Switch");
+    expect(rotomMB).not.toContain("Psych Up");
+
+    const steelixMB = await getLearnset("Steelix", "m-b");
+    expect(steelixMB).toContain("Earthquake");
+    expect(steelixMB).toContain("Iron Head");
+
+    const garchompMB = await getLearnset("Garchomp", "m-b");
+    expect(garchompMB).toContain("Earthquake");
+    expect(garchompMB).not.toContain("Hidden Power");
+  });
+
   it("isolates regional form learnsets from base Kanto species", async () => {
     const alola = await getLearnset("Ninetales-Alola", "m-d");
     expect(alola).toContain("Blizzard");
@@ -273,6 +294,9 @@ describe("Learnset resolution and isolation", () => {
     expect(rotomMB).not.toContain("Psych Up");
     expect(rotomMB).toContain("Hydro Pump");
     expect(rotomMB).toContain("Volt Switch");
+    await expect(getLearnset("Rotom-Wash", "m-a")).rejects.toThrow(
+      /does not have bundled Champions mod data/,
+    );
   });
 
   it("filters out historical-only learnset sources (e.g. Gen 4-7 Hidden Power / Return)", async () => {
