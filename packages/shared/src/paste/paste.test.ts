@@ -529,7 +529,7 @@ IVs: 31 HP / 0 Atk / 31 Def / 31 SpA / 31 SpD / 0 Spe
     expect(rendered).toContain("IVs: 0 Atk / 0 Spe");
   });
 
-  it("dedupes moves, caps at 4, adjusts non-50 levels, and emits warnings for unknown entries", () => {
+  it("dedupes moves, caps at 4, preserves explicit levels, and emits warnings for unknown entries", () => {
     const paste = `
 Gyarados @ Fake Stone
 Ability: Fake Ability
@@ -545,12 +545,66 @@ Adamant Nature
 `;
 
     const { team, warnings } = parsePokepasteWithMeta(paste);
-    expect(team.pokemon[0]?.level).toBe(50);
+    expect(team.pokemon[0]?.level).toBe(100);
     expect(team.pokemon[0]?.moves).toEqual(["Waterfall", "Protect", "Crunch", "Earthquake"]);
     expect(warnings.some((w) => w.includes("Fake Stone"))).toBe(true);
     expect(warnings.some((w) => w.includes("Fake Ability"))).toBe(true);
-    expect(warnings.some((w) => w.includes("Level 100"))).toBe(true);
     expect(warnings.some((w) => w.includes("Dragon Dance"))).toBe(true);
+  });
+
+  it("preserves explicit non-50 levels and defaults absent levels to 50 through round-trip", () => {
+    const paste = `
+Gyarados @ Leftovers
+Level: 75
+- Waterfall
+
+Incineroar @ Sitrus Berry
+- Fake Out
+`;
+
+    const { team, warnings } = parsePokepasteWithMeta(paste);
+    expect(warnings).toEqual([]);
+    expect(() => TeamSchema.parse(team)).not.toThrow();
+    expect(team.pokemon[0]?.level).toBe(75);
+    expect(team.pokemon[1]?.level).toBe(50);
+
+    const rendered = renderPokepaste(team);
+    expect(rendered).toContain("Level: 75");
+    expect(rendered).toContain("Level: 50");
+
+    const reparsed = parsePokepasteWithMeta(rendered);
+    expect(reparsed.warnings).toEqual([]);
+    expect(reparsed.team).toEqual(team);
+  });
+
+  it("preserves explicit nicknames that normalize to the same species ID", () => {
+    const paste = `
+Gyarados! (Gyarados) @ Leftovers
+Level: 50
+- Waterfall
+`;
+
+    const { team, warnings } = parsePokepasteWithMeta(paste);
+    expect(warnings).toEqual([]);
+    expect(team.pokemon[0]?.nickname).toBe("Gyarados!");
+    expect(team.pokemon[0]?.species).toBe("Gyarados");
+
+    const rendered = renderPokepaste(team);
+    expect(rendered.split("\n")[0]).toBe("Gyarados! (Gyarados) @ Leftovers");
+
+    const reparsed = parsePokepasteWithMeta(rendered);
+    expect(reparsed.warnings).toEqual([]);
+    expect(reparsed.team).toEqual(team);
+  });
+
+  it("decodes full HTML5 named entities such as &eacute; from pokepast.es HTML", () => {
+    const html = "<pre>Pok&eacute; (Gyarados) @ Leftovers<br>- Waterfall</pre>";
+    const { team, warnings } = parsePokepasteWithMeta(html);
+    expect(warnings).toEqual([]);
+    expect(team.pokemon[0]?.nickname).toBe("Poké");
+
+    const rendered = renderPokepaste(team);
+    expect(rendered.split("\n")[0]).toBe("Poké (Gyarados) @ Leftovers");
   });
 
   it("never emits Tera Type: None for any Champions regulation", () => {

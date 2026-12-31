@@ -139,7 +139,7 @@ describe("Domain schemas", () => {
     expect(CHAMPIONS_FIXED_IV).toBe(31);
   });
 
-  it("enforces fixed Champions level 50", () => {
+  it("defaults level to 50 and accepts valid Showdown levels 1-100", () => {
     const baseSet = {
       species: "Gyarados",
       speciesId: "gyarados",
@@ -153,9 +153,14 @@ describe("Domain schemas", () => {
     };
     expect(PokemonSetSchema.parse(baseSet).level).toBe(CHAMPIONS_LEVEL);
     expect(PokemonSetSchema.parse({ ...baseSet, level: 50 }).level).toBe(50);
-    expect(PokemonSetSchema.safeParse({ ...baseSet, level: 100 }).success).toBe(false);
-    expect(PokemonSetSchema.safeParse({ ...baseSet, level: 49 }).success).toBe(false);
-    expect(PokemonSetSchema.safeParse({ ...baseSet, level: 1 }).success).toBe(false);
+    expect(PokemonSetSchema.parse({ ...baseSet, level: 75 }).level).toBe(75);
+    expect(PokemonSetSchema.parse({ ...baseSet, level: 100 }).level).toBe(100);
+    expect(PokemonSetSchema.parse({ ...baseSet, level: 49 }).level).toBe(49);
+    expect(PokemonSetSchema.parse({ ...baseSet, level: 1 }).level).toBe(1);
+    expect(PokemonSetSchema.safeParse({ ...baseSet, level: 0 }).success).toBe(false);
+    expect(PokemonSetSchema.safeParse({ ...baseSet, level: -1 }).success).toBe(false);
+    expect(PokemonSetSchema.safeParse({ ...baseSet, level: 101 }).success).toBe(false);
+    expect(PokemonSetSchema.safeParse({ ...baseSet, level: 50.5 }).success).toBe(false);
   });
 
   it("enforces isMega consistency with species form and held Mega Stone", () => {

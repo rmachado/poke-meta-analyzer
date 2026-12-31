@@ -1,42 +1,13 @@
-const NAMED_ENTITIES: Readonly<Record<string, string>> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
-  nbsp: " ",
-  female: "♀",
-  male: "♂",
-};
+import { decodeHTML } from "entities";
 
-const ENTITY_RE = /&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi;
 const PRE_BLOCK_RE = /<pre\b[^>]*>([\s\S]*?)<\/pre>/gi;
 const BR_TAG_RE = /<br\s*\/?>/gi;
 const HTML_TAG_RE = /<[^>]+>/g;
 const SP_LINE_RE = /^([ \t]*)SPs\s*:/gim;
 
-/** Decode standard named and numeric HTML entities in a single pass. */
+/** Decode standard named and numeric HTML5 entities (Worker-, Node-, and browser-safe). */
 export function decodeHtmlEntities(input: string): string {
-  return input.replace(ENTITY_RE, (match, dec?: string, hex?: string, named?: string) => {
-    if (dec !== undefined) {
-      const codePoint = Number.parseInt(dec, 10);
-      if (Number.isInteger(codePoint) && codePoint >= 0 && codePoint <= 0x10ffff) {
-        return String.fromCodePoint(codePoint);
-      }
-      return match;
-    }
-    if (hex !== undefined) {
-      const codePoint = Number.parseInt(hex, 16);
-      if (Number.isInteger(codePoint) && codePoint >= 0 && codePoint <= 0x10ffff) {
-        return String.fromCodePoint(codePoint);
-      }
-      return match;
-    }
-    if (named !== undefined) {
-      return NAMED_ENTITIES[named.toLowerCase()] ?? match;
-    }
-    return match;
-  });
+  return decodeHTML(input);
 }
 
 /**

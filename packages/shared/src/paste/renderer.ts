@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getSpecies as defaultGetSpecies, normalizeId, type DexFacade } from "../dex/index.js";
+import { getSpecies as defaultGetSpecies, type DexFacade } from "../dex/index.js";
 import { getRegulation, type RegulationId } from "../formats/index.js";
 import {
   CHAMPIONS_FIXED_IV,
@@ -59,11 +59,10 @@ function renderHeader(
   regulationId: RegulationId,
 ): string {
   const speciesName = set.species.trim();
-  const hasNickname =
-    Boolean(set.nickname?.trim()) &&
-    normalizeId(set.nickname ?? "") !== normalizeId(speciesName);
+  const trimmedNickname = set.nickname?.trim() ?? "";
+  const hasNickname = Boolean(trimmedNickname) && trimmedNickname !== speciesName;
 
-  const namePart = hasNickname ? `${set.nickname!.trim()} (${speciesName})` : speciesName;
+  const namePart = hasNickname ? `${trimmedNickname} (${speciesName})` : speciesName;
 
   let genderPart = "";
   if (set.gender === "M" || set.gender === "F") {
@@ -99,7 +98,7 @@ export function renderPokepaste(team: Team, opts?: RenderOptions): string {
       lines.push(`Ability: ${set.ability.trim()}`);
     }
 
-    lines.push(`Level: ${set.level || CHAMPIONS_LEVEL}`);
+    lines.push(`Level: ${set.level ?? CHAMPIONS_LEVEL}`);
 
     // Never emit "Tera Type: None" when terastallization is disabled for the regulation.
     if (regulation.rules.terastallization) {
