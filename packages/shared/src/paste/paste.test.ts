@@ -607,6 +607,30 @@ Level: 50
     expect(rendered.split("\n")[0]).toBe("Poké (Gyarados) @ Leftovers");
   });
 
+  it("does not decode HTML entities or strip angle brackets in plain Showdown text", () => {
+    const paste = `
+A &copy; (Gyarados) @ Leftovers
+Level: 50
+- Waterfall
+
+<3 (Incineroar) @ Sitrus Berry
+Level: 50
+- Fake Out
+`;
+    const { team, warnings } = parsePokepasteWithMeta(paste);
+    expect(warnings).toEqual([]);
+    expect(team.pokemon[0]?.nickname).toBe("A &copy;");
+    expect(team.pokemon[1]?.nickname).toBe("<3");
+
+    const rendered = renderPokepaste(team);
+    expect(rendered).toContain("A &copy; (Gyarados) @ Leftovers");
+    expect(rendered).toContain("<3 (Incineroar) @ Sitrus Berry");
+
+    const reparsed = parsePokepasteWithMeta(rendered);
+    expect(reparsed.warnings).toEqual([]);
+    expect(reparsed.team).toEqual(team);
+  });
+
   it("never emits Tera Type: None for any Champions regulation", () => {
     const team = parsePokepaste(`
 Gyarados @ Gyaradosite
