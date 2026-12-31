@@ -1,0 +1,23 @@
+{
+  "name": "@poke-meta-analyzer/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/app.ts"
+  },
+  "types": "./src/app.ts",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "tsx watch src/node.ts",
+    "check:worker": "wrangler deploy --dry-run --outdir dist-worker"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.2.0",
+    "@hono/zod-validator": "^0.9.4",
+    "@pkmn/sim": "^0.11.3",
+    "@poke-meta-analyzer/shared": "0.1.0",
+    "hono": "^5.0.7",
+    "zod": "^4.6.7"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "@poke-meta-analyzer/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "types": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@pkmn/data": "^0.11.3",
+    "@pkmn/dex": "^0.11.3",
+    "@pkmn/sets": "^8.0.0",
+    "@smogon/calc": "^0.12.0",
+    "zod": "^4.6.7"
+  }
+}

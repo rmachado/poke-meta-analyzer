@@ -1,0 +1,7 @@
+name = "poke-meta-analyzer-api"
+main = "src/worker.ts"
+compatibility_date = "2026-01-01"
+
+[vars]
+DEFAULT_REGULATION = "m-d"
+CORS_ORIGINS = "http://localhost:5173"

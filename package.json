@@ -1,0 +1,22 @@
+{
+  "name": "poke-meta-analyzer",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "typecheck": "npm run --workspaces --if-present typecheck",
+    "test": "vitest run",
+    "dev:server": "npm --workspace @poke-meta-analyzer/server run dev",
+    "check:worker": "npm --workspace @poke-meta-analyzer/server run check:worker"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261229.1",
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  }
+}
