@@ -565,13 +565,34 @@ describe("Champions damage calculator (@smogon/calc)", () => {
     );
     expect(heatranMega.maxDamage).toBeGreaterThan(0);
 
-    // Even IV (0) with sp=1 stays consistent with calcStat
+    // Even IV (0) with sp=1 stays consistent with calcStat AND survives @smogon/calc cloning
     const customIv = calcDamage(
       { species: "Torkoal", ability: "Drought", nature: "Quiet", ivs: { spe: 0 }, sps: { spe: 1 } },
       { species: "Dusclops", ability: "Pressure", nature: "Bold", ivs: { hp: 0 }, sps: { hp: 1 } },
       "Heat Wave",
     );
     expect(customIv.defenderHp).toBe(calcStat("hp", 40, 1, { iv: 0 }));
+
+    // 0 SpA IV, 1 SP, Modest Torkoal has exact SpA 100 (not 99) -> 104-126 vs Careful Rillaboom
+    expect(calcStat("spa", 85, 1, { iv: 0, nature: "Modest" })).toBe(100);
+    const evenIvDamage = calcDamage(
+      { species: "Torkoal", ability: "White Smoke", nature: "Modest", ivs: { spa: 0 }, sps: { spa: 1 } },
+      { species: "Rillaboom", ability: "Grassy Surge", nature: "Careful", sps: {} },
+      "Flamethrower",
+    );
+    expect(evenIvDamage.minDamage).toBe(104);
+    expect(evenIvDamage.maxDamage).toBe(126);
+
+    // Non-Champions levels (anything other than 50) are rejected
+    expect(() =>
+      calcEffectiveStats({ species: "Garchomp", level: 100 as 50, sps: { atk: 32 } }),
+    ).toThrow();
+    expect(() =>
+      calcDamage({ species: "Garchomp", level: 49 as 50 }, dusclops, "Earthquake"),
+    ).toThrow();
+    expect(() =>
+      calcEffectiveSpeed({ species: "Garchomp", level: 1 as 50 }),
+    ).toThrow();
 
     expect(() => calcDamage({ species: "NotAPokemon" }, dusclops, "Tackle")).toThrow(CalcInputError);
     expect(() => calcDamage(garchomp, dusclops, "NotAMove")).toThrow(CalcInputError);
@@ -638,6 +659,29 @@ describe("Champions speed tier calculator", () => {
     );
     expect(sneaslerOff.effectiveSpeed).toBe(sneaslerOff.rawSpeed);
     expect(sneaslerOn.effectiveSpeed).toBe(sneaslerOn.rawSpeed * 2);
+
+    // Active Unburden ignores speed modifiers from the consumed held item
+    const sneaslerIronBall = calcEffectiveSpeed(
+      { species: "Sneasler", ability: "Unburden", item: "Iron Ball", nature: "Hardy", sps: {} },
+      { unburdenActive: true },
+    );
+    expect(sneaslerIronBall.rawSpeed).toBe(140);
+    expect(sneaslerIronBall.effectiveSpeed).toBe(280);
+    expect(sneaslerIronBall.modifiers).toEqual(["Unburden (2×)"]);
+
+    const sneaslerScarf = calcEffectiveSpeed(
+      { species: "Sneasler", ability: "Unburden", item: "Choice Scarf", nature: "Hardy", sps: {} },
+      { unburdenActive: true },
+    );
+    expect(sneaslerScarf.effectiveSpeed).toBe(280);
+    expect(sneaslerScarf.modifiers).toEqual(["Unburden (2×)"]);
+
+    // Inactive Unburden still applies the held item's speed modifier
+    const sneaslerIronBallInactive = calcEffectiveSpeed(
+      { species: "Sneasler", ability: "Unburden", item: "Iron Ball", nature: "Hardy", sps: {} },
+      { unburdenActive: false },
+    );
+    expect(sneaslerIronBallInactive.effectiveSpeed).toBe(70);
 
     // Protosynthesis boosts Speed only when Speed is the highest non-HP stat
     const flutterSpeedHighest = calcEffectiveSpeed(

@@ -98,6 +98,7 @@ export function calcEffectiveSpeed(
   const mods: number[] = [];
   const abilityId = toID(parsed.ability);
   const itemId = toID(parsed.item);
+  let unburdenTriggered = false;
 
   if (abilityId === "swiftswim" && opts.weather === "Rain") {
     mods.push(8192);
@@ -117,6 +118,7 @@ export function calcEffectiveSpeed(
   } else if (abilityId === "unburden" && opts.unburdenActive) {
     mods.push(8192);
     modifiers.push("Unburden (2×)");
+    unburdenTriggered = true;
   } else if (
     abilityId === "protosynthesis" &&
     (opts.weather === "Sun" || itemId === "boosterenergy" || opts.protosynthesisActive) &&
@@ -133,12 +135,15 @@ export function calcEffectiveSpeed(
     modifiers.push("Quark Drive (1.5×)");
   }
 
-  if (itemId === "choicescarf") {
-    mods.push(6144);
-    modifiers.push("Choice Scarf (1.5×)");
-  } else if (itemId === "ironball" || itemId === "machobrace") {
-    mods.push(2048);
-    modifiers.push(`${parsed.item.trim()} (0.5×)`);
+  // When Unburden is active, the held item has already been consumed so its speed modifier no longer applies.
+  if (!unburdenTriggered) {
+    if (itemId === "choicescarf") {
+      mods.push(6144);
+      modifiers.push("Choice Scarf (1.5×)");
+    } else if (itemId === "ironball" || itemId === "machobrace") {
+      mods.push(2048);
+      modifiers.push(`${parsed.item.trim()} (0.5×)`);
+    }
   }
 
   if (opts.tailwind) {
