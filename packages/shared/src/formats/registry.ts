@@ -36,7 +36,7 @@ interface RegulationEntryBase {
   readonly name: string;
   readonly showdownFormatId: string;
   readonly showdownFormatName?: string;
-  readonly modId: ChampionsModId;
+  readonly modId?: ChampionsModId;
   readonly pikalyticsFormatId: string;
   readonly smogonStatsFormatId: string;
   readonly dateWindow: DateWindow;
@@ -65,15 +65,14 @@ const CHAMPIONS_DEFAULT_RULES: RegulationRules = {
  * are all derived from this object.
  *
  * NOTE: `@pkmn/mods@0.11.3` ships `champions` (Reg M-C/M-D) and `championsregmb`
- * (Reg M-B), but no standalone `championsregma` mod yet, so `m-a` currently maps
- * to `championsregmb` as the closest published earlier Champions ruleset.
+ * (Reg M-B), but no standalone `championsregma` mod yet, so `m-a` intentionally
+ * omits `modId` rather than silently misreporting M-B legality as M-A.
  */
 const RAW_REGULATION_REGISTRY = {
   "m-a": {
     id: "m-a",
     name: "Regulation M-A",
     showdownFormatId: "gen9championsvgc2026regma",
-    modId: "championsregmb",
     pikalyticsFormatId: "gen9championsvgc2026regma",
     smogonStatsFormatId: "gen9championsvgc2026regma",
     dateWindow: { start: null, end: null },
@@ -140,7 +139,7 @@ export const RegulationDefinitionSchema = z.object({
   name: z.string(),
   showdownFormatId: z.string(),
   showdownFormatName: z.string().optional(),
-  modId: ChampionsModIdSchema,
+  modId: ChampionsModIdSchema.optional(),
   pikalyticsFormatId: z.string(),
   smogonStatsFormatId: z.string(),
   dateWindow: DateWindowSchema,
@@ -156,7 +155,7 @@ function cloneDefinition(entry: RegulationEntryBase): RegulationDefinition {
     name: entry.name,
     showdownFormatId: entry.showdownFormatId,
     ...(entry.showdownFormatName ? { showdownFormatName: entry.showdownFormatName } : {}),
-    modId: entry.modId,
+    ...(entry.modId ? { modId: entry.modId } : {}),
     pikalyticsFormatId: entry.pikalyticsFormatId,
     smogonStatsFormatId: entry.smogonStatsFormatId,
     dateWindow: { ...entry.dateWindow },

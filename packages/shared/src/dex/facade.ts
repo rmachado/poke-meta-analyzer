@@ -68,10 +68,11 @@ export interface DexFacade {
   /**
    * Return the authoritative legal roster for the regulation derived from
    * Pokémon Showdown's Champions mods (`@pkmn/mods/champions` for M-C/M-D and
-   * `@pkmn/mods/championsregmb` for M-B; M-A currently reuses `championsregmb`
-   * until upstream publishes a standalone M-A mod), filtered strictly to
+   * `@pkmn/mods/championsregmb` for M-B), filtered strictly to
    * `species.isNonstandard === null`, non-battle-only forms (plus legal Megas),
    * and the regulation format's official banlist.
+   *
+   * Throws when a regulation has no bundled mod data (e.g. `m-a` in `@pkmn/mods@0.11.3`).
    */
   getLegalRoster(regulationId?: RegulationId): RosterEntry[];
   /**
@@ -79,6 +80,8 @@ export interface DexFacade {
    * regulation's Champions mod learnset (`@pkmn/mods/champions` or
    * `@pkmn/mods/championsregmb`), inheriting `prevo` and `changesFrom`
    * without leaking base Kanto/regional moves into regional forms.
+   *
+   * Throws when a regulation has no bundled mod data (e.g. `m-a` in `@pkmn/mods@0.11.3`).
    */
   getLearnset(speciesNameOrId: string, regulationId?: RegulationId): Promise<string[]>;
   getTypeEffectiveness(moveType: string, defenderTypes: readonly string[]): number;
@@ -128,6 +131,7 @@ function isRegionalForm(species: Species): boolean {
 export function createDexFacade(dex: ModdedDex = Dex): DexFacade {
   let cachedChampDex: ModdedDex | undefined;
   let cachedRegMBDex: ModdedDex | undefined;
+  let champLearnsetsWarmed = false;
   const cachedBanlists = new Map<string, FormatBanlist>();
 
   const getChampDex = (): ModdedDex => {
@@ -142,6 +146,11 @@ export function createDexFacade(dex: ModdedDex = Dex): DexFacade {
 
   const getModDex = (regulationId: RegulationId = DEFAULT_REGULATION): ModdedDex => {
     const reg = getRegulation(regulationId);
+    if (!reg.modId) {
+      throw new Error(
+        `Regulation "${reg.id}" (${reg.name}) does not have bundled Champions mod data in @pkmn/mods@0.11.3`,
+      );
+    }
     return reg.modId === "championsregmb" ? getRegMBDex() : getChampDex();
   };
 
@@ -152,9 +161,10 @@ export function createDexFacade(dex: ModdedDex = Dex): DexFacade {
     const bannedSpeciesIds = new Set<string>();
     const bannedBaseSpeciesIds = new Set<string>();
 
-    const format = reg.showdownFormatName
-      ? MOD_FORMATS[reg.modId].find((f) => f.name === reg.showdownFormatName)
-      : undefined;
+    const format =
+      reg.modId && reg.showdownFormatName
+        ? MOD_FORMATS[reg.modId].find((f) => f.name === reg.showdownFormatName)
+        : undefined;
 
     for (const entry of [...(format?.banlist ?? []), ...(reg.bannedSpecies ?? [])]) {
       const species = modDex.species.get(entry);
@@ -364,6 +374,14 @@ export function createDexFacade(dex: ModdedDex = Dex): DexFacade {
 
     const start = modDex.species.get(resolved.id);
     if (!start.exists) return [];
+
+    if (!champLearnsetsWarmed) {
+      // @pkmn/dex calls `parentDex.load("Learnsets")` without forwarding `modData`,
+      // triggering `forGen(10)` if a child mod (championsregmb) loads learnsets before
+      // its parent (champions). Warm the parent mod first.
+      await getChampDex().learnsets.get(toID("bulbasaur"));
+      champLearnsetsWarmed = true;
+    }
 
     const visited = new Set<string>();
     const moveNames = new Set<string>();
