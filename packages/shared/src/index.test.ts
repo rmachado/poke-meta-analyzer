@@ -4,8 +4,10 @@ import {
   DEFAULT_REGULATION,
   DEFAULT_REGULATION_ID,
   HealthResponseSchema,
+  REGULATION_IDS,
   REGULATION_REGISTRY,
   RegulationDefinitionSchema,
+  RegulationIdSchema,
   RegulationSchema,
   getRegulation,
   listRegulationDefinitions,
@@ -55,6 +57,21 @@ describe("@poke-meta-analyzer/shared", () => {
       pikalyticsFormatId: "gen9championsvgc2026regmd",
       smogonStatsFormatId: "gen9championsvgc2026regmd",
     });
+  });
+
+  it("derives RegulationIdSchema strictly from the single registry source and prevents mutation leaks", () => {
+    expect(RegulationIdSchema.options).toEqual(REGULATION_IDS);
+    expect(Object.keys(REGULATION_REGISTRY)).toEqual(REGULATION_IDS);
+    expect(CHAMPIONS_REGULATIONS.map((r) => r.id)).toEqual(REGULATION_IDS);
+
+    const copy = getRegulation("m-d");
+    copy.rules.level = 100;
+    copy.dateWindow.start = "2099-01-01";
+    expect(getRegulation("m-d").rules.level).toBe(50);
+    expect(getRegulation("m-d").dateWindow.start).toBeNull();
+    expect(Object.isFrozen(REGULATION_REGISTRY["m-d"])).toBe(true);
+    expect(Object.isFrozen(REGULATION_REGISTRY["m-d"].rules)).toBe(true);
+    expect(Object.isFrozen(REGULATION_REGISTRY["m-d"].dateWindow)).toBe(true);
   });
 
   it("validates health response schema", () => {

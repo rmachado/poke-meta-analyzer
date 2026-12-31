@@ -1,16 +1,10 @@
 import { z } from "zod";
 import {
   CHAMPIONS_FIXED_IV,
+  CHAMPIONS_LEVEL,
   CHAMPIONS_MAX_STAT_SP,
   CHAMPIONS_MAX_TOTAL_SP,
 } from "../models/stats.js";
-
-export const RegulationIdSchema = z.enum(["m-a", "m-b", "m-c", "m-d"]);
-export type RegulationId = z.infer<typeof RegulationIdSchema>;
-
-export const DEFAULT_REGULATION: RegulationId = "m-d";
-/** @deprecated Prefer DEFAULT_REGULATION. Kept for server compatibility. */
-export const DEFAULT_REGULATION_ID: RegulationId = DEFAULT_REGULATION;
 
 const IsoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD ISO date");
 
@@ -34,28 +28,20 @@ export const RegulationRulesSchema = z.object({
 });
 export type RegulationRules = z.infer<typeof RegulationRulesSchema>;
 
-export const RegulationSchema = z.object({
-  id: RegulationIdSchema,
-  name: z.string(),
-  showdownFormatId: z.string(),
-  active: z.boolean(),
-  rules: RegulationRulesSchema,
-});
-export type Regulation = z.infer<typeof RegulationSchema>;
-
-export const RegulationDefinitionSchema = z.object({
-  id: RegulationIdSchema,
-  name: z.string(),
-  showdownFormatId: z.string(),
-  pikalyticsFormatId: z.string(),
-  smogonStatsFormatId: z.string(),
-  dateWindow: DateWindowSchema,
-  rules: RegulationRulesSchema,
-});
-export type RegulationDefinition = z.infer<typeof RegulationDefinitionSchema>;
+interface RegulationEntryBase {
+  readonly id: string;
+  readonly name: string;
+  readonly showdownFormatId: string;
+  readonly pikalyticsFormatId: string;
+  readonly smogonStatsFormatId: string;
+  readonly dateWindow: DateWindow;
+  readonly rules: RegulationRules;
+  readonly roster?: readonly string[];
+  readonly bannedSpecies?: readonly string[];
+}
 
 const CHAMPIONS_DEFAULT_RULES: RegulationRules = {
-  level: 50,
+  level: CHAMPIONS_LEVEL,
   teamSize: 6,
   doubles: true,
   megaEvolution: true,
@@ -68,10 +54,12 @@ const CHAMPIONS_DEFAULT_RULES: RegulationRules = {
 };
 
 /**
- * Declarative Champions regulation registry.
- * Add future regulations (e.g. "m-e") by adding a single entry here and to RegulationIdSchema.
+ * Single declarative Champions regulation registry.
+ * To add a future regulation (e.g. "m-e"), add a single entry here;
+ * RegulationId, REGULATION_IDS, RegulationIdSchema, and CHAMPIONS_REGULATIONS
+ * are all derived from this object.
  */
-export const REGULATION_REGISTRY: Readonly<Record<RegulationId, RegulationDefinition>> = {
+const RAW_REGULATION_REGISTRY = {
   "m-a": {
     id: "m-a",
     name: "Regulation M-A",
@@ -108,32 +96,96 @@ export const REGULATION_REGISTRY: Readonly<Record<RegulationId, RegulationDefini
     dateWindow: { start: null, end: null },
     rules: { ...CHAMPIONS_DEFAULT_RULES },
   },
-};
+} as const satisfies Record<string, RegulationEntryBase>;
 
-export const CHAMPIONS_REGULATIONS: readonly RegulationDefinition[] = Object.values(
-  REGULATION_REGISTRY,
+export type RegulationId = keyof typeof RAW_REGULATION_REGISTRY;
+
+export const REGULATION_IDS = Object.keys(RAW_REGULATION_REGISTRY) as [
+  RegulationId,
+  ...RegulationId[],
+];
+
+export const RegulationIdSchema = z.enum(REGULATION_IDS);
+
+export const DEFAULT_REGULATION: RegulationId = "m-d";
+/** @deprecated Prefer DEFAULT_REGULATION. Kept for server compatibility. */
+export const DEFAULT_REGULATION_ID: RegulationId = DEFAULT_REGULATION;
+
+export const RegulationSchema = z.object({
+  id: RegulationIdSchema,
+  name: z.string(),
+  showdownFormatId: z.string(),
+  active: z.boolean(),
+  rules: RegulationRulesSchema,
+});
+export type Regulation = z.infer<typeof RegulationSchema>;
+
+export const RegulationDefinitionSchema = z.object({
+  id: RegulationIdSchema,
+  name: z.string(),
+  showdownFormatId: z.string(),
+  pikalyticsFormatId: z.string(),
+  smogonStatsFormatId: z.string(),
+  dateWindow: DateWindowSchema,
+  rules: RegulationRulesSchema,
+  roster: z.array(z.string()).readonly().optional(),
+  bannedSpecies: z.array(z.string()).readonly().optional(),
+});
+export type RegulationDefinition = z.infer<typeof RegulationDefinitionSchema>;
+
+function cloneDefinition(entry: RegulationEntryBase): RegulationDefinition {
+  return {
+    id: entry.id as RegulationId,
+    name: entry.name,
+    showdownFormatId: entry.showdownFormatId,
+    pikalyticsFormatId: entry.pikalyticsFormatId,
+    smogonStatsFormatId: entry.smogonStatsFormatId,
+    dateWindow: { ...entry.dateWindow },
+    rules: { ...entry.rules },
+    ...(entry.roster ? { roster: [...entry.roster] } : {}),
+    ...(entry.bannedSpecies ? { bannedSpecies: [...entry.bannedSpecies] } : {}),
+  };
+}
+
+function freezeDefinition(entry: RegulationEntryBase): RegulationDefinition {
+  const cloned = cloneDefinition(entry);
+  Object.freeze(cloned.dateWindow);
+  Object.freeze(cloned.rules);
+  if (cloned.roster) Object.freeze(cloned.roster);
+  if (cloned.bannedSpecies) Object.freeze(cloned.bannedSpecies);
+  return Object.freeze(cloned);
+}
+
+export const REGULATION_REGISTRY: Readonly<Record<RegulationId, RegulationDefinition>> =
+  Object.freeze(
+    Object.fromEntries(
+      REGULATION_IDS.map((id) => [id, freezeDefinition(RAW_REGULATION_REGISTRY[id])]),
+    ) as Record<RegulationId, RegulationDefinition>,
+  );
+
+export const CHAMPIONS_REGULATIONS: readonly RegulationDefinition[] = Object.freeze(
+  REGULATION_IDS.map((id) => REGULATION_REGISTRY[id]),
 );
 
 export function getRegulation(id: RegulationId = DEFAULT_REGULATION): RegulationDefinition {
-  return REGULATION_REGISTRY[id];
+  return cloneDefinition(RAW_REGULATION_REGISTRY[id]);
 }
 
 export function listRegulationDefinitions(): RegulationDefinition[] {
-  return CHAMPIONS_REGULATIONS.map((reg) => ({
-    ...reg,
-    dateWindow: { ...reg.dateWindow },
-    rules: { ...reg.rules },
-  }));
+  return REGULATION_IDS.map((id) => cloneDefinition(RAW_REGULATION_REGISTRY[id]));
 }
 
 export function listRegulations(
   activeRegulationId: RegulationId = DEFAULT_REGULATION,
 ): Regulation[] {
-  return CHAMPIONS_REGULATIONS.map((reg) => ({
-    id: reg.id,
-    name: reg.name,
-    showdownFormatId: reg.showdownFormatId,
-    rules: { ...reg.rules },
-    active: reg.id === activeRegulationId,
-  }));
+  return REGULATION_IDS.map((id) => {
+    const reg = RAW_REGULATION_REGISTRY[id];
+    return {
+      id: reg.id as RegulationId,
+      name: reg.name,
+      showdownFormatId: reg.showdownFormatId,
+      rules: { ...reg.rules },
+      active: reg.id === activeRegulationId,
+    };
+  });
 }

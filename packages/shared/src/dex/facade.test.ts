@@ -90,10 +90,13 @@ describe("Champions Dex facade — species resolution", () => {
     expect(mewtwo?.num).toBe(150);
   });
 
-  it("returns null for unknown, empty, or CAP species", () => {
+  it("returns null for unknown, empty, CAP, True Past, or Primal species", () => {
     expect(getSpecies("")).toBeNull();
     expect(getSpecies("NotARealPokemon")).toBeNull();
     expect(getSpecies("Crucibelle-Mega")).toBeNull();
+    expect(getSpecies("Pikachu-Cosplay")).toBeNull();
+    expect(getSpecies("Pichu-Spiky-eared")).toBeNull();
+    expect(getSpecies("Kyogre-Primal")).toBeNull();
   });
 });
 
@@ -181,6 +184,13 @@ describe("Selectable forms and legal roster", () => {
     expect(byName.has("Mimikyu-Busted")).toBe(false);
     expect(byName.has("Charizard-Gmax")).toBe(false);
     expect(byName.has("Crucibelle-Mega")).toBe(false);
+    expect(byName.has("Pikachu-Cosplay")).toBe(false);
+    expect(byName.has("Pikachu-Rock-Star")).toBe(false);
+    expect(byName.has("Pichu-Spiky-eared")).toBe(false);
+    expect(byName.has("Eternatus-Eternamax")).toBe(false);
+    expect(byName.has("Pokestar UFO")).toBe(false);
+    expect(byName.has("Kyogre-Primal")).toBe(false);
+    expect(byName.has("Groudon-Primal")).toBe(false);
   });
 });
 
@@ -208,6 +218,16 @@ describe("Learnset resolution and isolation", () => {
 
     const conkeldurr = await getLearnset("Conkeldurr", "m-d");
     expect(conkeldurr).toContain("Mach Punch");
+  });
+
+  it("filters out historical-only learnset sources (e.g. Gen 4-7 Hidden Power / Return)", async () => {
+    const garchomp = await getLearnset("Garchomp", "m-d");
+    expect(garchomp).toContain("Earthquake");
+    expect(garchomp).toContain("Draco Meteor");
+    expect(garchomp).not.toContain("Hidden Power");
+    expect(garchomp).not.toContain("Return");
+    expect(garchomp).not.toContain("Frustration");
+    expect(garchomp).not.toContain("Pursuit");
   });
 
   it("inherits learnsets for Mega forms and non-regional alternate forms", async () => {
