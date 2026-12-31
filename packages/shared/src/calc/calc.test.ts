@@ -393,6 +393,32 @@ describe("Champions damage calculator (@smogon/calc)", () => {
     expect(mawileHugePower.maxDamage / mawileNoPower.maxDamage).toBeGreaterThan(1.96);
     expect(mawileHugePower.maxDamage / mawileNoPower.maxDamage).toBeLessThan(2.04);
 
+    // Omitted/empty ability must NOT reinstate slot-0 ability (Huge Power) during clone()
+    const mawileEmptyAbility = calcDamage(
+      {
+        species: "Mawile-Mega",
+        item: "Mawilite",
+        ability: "",
+        nature: "Adamant",
+        sps: { atk: 32 },
+      },
+      garchomp,
+      "Iron Head",
+    );
+    expect(mawileEmptyAbility.minDamage).toBe(67);
+    expect(mawileEmptyAbility.maxDamage).toBe(81);
+    expect(mawileEmptyAbility.rolls).toEqual(mawileNoPower.rolls);
+    expect(mawileEmptyAbility.desc).not.toContain("Huge Power");
+
+    // Empty ability on defender must NOT reinstate slot-0 ability (e.g. Levitate)
+    const hydreigonNoAbility = calcDamage(
+      garchomp,
+      { species: "Hydreigon", ability: "", nature: "Timid", sps: {} },
+      "Stomping Tantrum",
+    );
+    expect(hydreigonNoAbility.maxDamage).toBeGreaterThan(0);
+    expect(hydreigonNoAbility.effectiveness).toBe(1);
+
     // Pixilate turns Hyper Voice into Fairy 1.2x (super-effective vs Dragon, neutral vs pure Ghost)
     const gardePixilate = {
       species: "Gardevoir-Mega",
