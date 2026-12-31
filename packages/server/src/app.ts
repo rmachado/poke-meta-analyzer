@@ -1,6 +1,7 @@
 import {
   ParsePasteRequestSchema,
   RenderPasteRequestSchema,
+  ValidateRequestSchema,
   listRegulations,
   parsePokepasteWithMeta,
   renderPokepaste,
@@ -8,12 +9,18 @@ import {
   type HealthResponse,
   type ParsePasteResponse,
   type RenderPasteResponse,
+  type ValidationResult,
 } from "@poke-meta-analyzer/shared";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { ZodError } from "zod";
+import {
+  UnsupportedRegulationError,
+  parsePokepasteForValidation,
+  validateTeam,
+} from "./engine/validator.js";
 import {
   detectRuntime,
   parseCorsOrigins,
@@ -127,6 +134,36 @@ export function createApp(defaults?: AppEnv): Hono<{ Bindings: AppEnv }> {
       pokepaste: renderPokepaste(input.team),
     };
     return c.json(body);
+  });
+
+  app.post("/api/validate", async (c) => {
+    let rawBody: unknown;
+    try {
+      rawBody = await c.req.json();
+    } catch {
+      throw new AppError(400, "Invalid JSON body", { code: "BAD_REQUEST" });
+    }
+    const input = ValidateRequestSchema.parse(rawBody);
+    const regulationId =
+      input.regulationId ??
+      input.team?.regulationId ??
+      resolveDefaultRegulation(c.env?.DEFAULT_REGULATION ?? defaults?.DEFAULT_REGULATION);
+
+    const teamInput =
+      input.team ?? parsePokepasteForValidation(input.pokepaste ?? "", regulationId);
+
+    try {
+      const result: ValidationResult = validateTeam(teamInput, {
+        regulationId,
+        allowIncomplete: input.allowIncomplete ?? false,
+      });
+      return c.json(result);
+    } catch (err) {
+      if (err instanceof UnsupportedRegulationError) {
+        throw new AppError(422, err.message, { code: "UNSUPPORTED_REGULATION" });
+      }
+      throw err;
+    }
   });
 
   app.notFound((c) => {
