@@ -75,6 +75,10 @@ const EXPLICIT_MEGA_SUFFIX_RE = /-mega(?:-[xyz])?$/i;
 
 let cachedFacade: DexFacade | undefined;
 const cachedValidators = new Map<RegulationId, CachedValidator>();
+const invalidSpTokensByPokemon = new WeakMap<
+  ValidationPokemonInput,
+  Partial<Record<StatKey, string>>
+>();
 
 export class UnsupportedRegulationError extends Error {
   readonly regulationId: RegulationId;
@@ -213,29 +217,83 @@ const STAT_ABBR_TO_KEY: Readonly<Record<string, StatKey>> = {
   spe: "spe",
 };
 
-function parseRawStatLineOverrides(block: string): Partial<Record<StatKey, number>> {
+function parseRawStatLineOverrides(block: string): {
+  overrides: Partial<Record<StatKey, number>>;
+  invalidTokens: Partial<Record<StatKey, string>>;
+} {
   const overrides: Partial<Record<StatKey, number>> = {};
+  const invalidTokens: Partial<Record<StatKey, string>> = {};
   for (const line of block.split("\n")) {
     const match = /^[ \t]*EVs\s*:\s*(.+)$/i.exec(line);
     if (!match?.[1]) continue;
     for (const part of match[1].split("/")) {
-      const statMatch = /^\s*(-?\d+(?:\.\d+)?)\s+(HP|Atk|Def|SpA|SpD|Spe)\s*$/i.exec(part);
+      const statMatch = /^\s*(\S+?)\s+(HP|Atk|Def|SpA|SpD|Spe)\s*$/i.exec(part);
       if (!statMatch?.[1] || !statMatch[2]) continue;
+      const rawToken = statMatch[1];
       const key = STAT_ABBR_TO_KEY[statMatch[2].toLowerCase()];
-      const num = Number(statMatch[1]);
-      if (key && Number.isFinite(num)) {
-        overrides[key] = num;
+      if (!key) continue;
+
+      if (/^-?\d+$/.test(rawToken)) {
+        if (invalidTokens[key]) continue;
+        const num = Number(rawToken);
+        if (Number.isFinite(num)) {
+          overrides[key] = num;
+        } else {
+          overrides[key] = Number.NaN;
+          invalidTokens[key] = rawToken;
+        }
+        continue;
       }
+
+      // Signed (+10.5, +10), decimal (10.5, 10.0, .5), exponent (1e1, 1e-1), or
+      // non-numeric tokens must never fall back to SimTeams.import's parseInt.
+      const num = Number(rawToken);
+      overrides[key] = Number.isFinite(num) && !Number.isInteger(num) ? num : Number.NaN;
+      invalidTokens[key] = rawToken;
     }
   }
-  return overrides;
+  return { overrides, invalidTokens };
+}
+
+function splitExportSetBlocks(normalized: string): string[] {
+  const blocks: string[] = [];
+  let current: string[] = [];
+  let sawTeamHeader = false;
+
+  const flush = () => {
+    if (current.length > 0) {
+      blocks.push(current.join("\n"));
+      current = [];
+    }
+  };
+
+  for (const rawLine of normalized.split("\n")) {
+    const trimmed = rawLine.trim();
+    if (trimmed.startsWith("===")) {
+      flush();
+      // Match @pkmn/sets importTeam(one = true): stop when a second team header
+      // follows a non-empty team.
+      if (sawTeamHeader && blocks.length > 0) {
+        break;
+      }
+      sawTeamHeader = true;
+      continue;
+    }
+    if (!trimmed) {
+      flush();
+      continue;
+    }
+    current.push(rawLine);
+  }
+  flush();
+  return blocks;
 }
 
 /**
  * Parse a raw Showdown/Champions pokepaste (or `pokepast.es` HTML page) without
- * clamping SPs, converting EVs, truncating fractional SPs, deduplicating moves,
- * truncating move counts, or clearing invalid natures so `validateTeam` reports
- * every real error.
+ * clamping SPs, converting EVs, truncating fractional/signed/exponent SPs,
+ * deduplicating moves, truncating move counts, or clearing invalid natures so
+ * `validateTeam` reports every real error.
  */
 export function parsePokepasteForValidation(
   raw: string,
@@ -247,89 +305,139 @@ export function parsePokepasteForValidation(
   }
 
   const normalized = normalizeHeaderGenderSymbols(normalizeStatLinesForImport(cleaned));
-  const rawBlocks = normalized
-    .split(/\n{2,}/)
-    .map((b) => b.trim())
-    .filter((b) => b.length > 0);
-  const rawHeaderSpeciesList = rawBlocks.map((block) =>
-    extractHeaderSpecies(block.split("\n")[0] ?? ""),
-  );
-
-  // @pkmn/sim Teams.import returns null for single-line export pastes lacking a
-  // newline (e.g. "Gyarados @ Focus Sash"). Append a blank line for non-packed
-  // single-line input so incomplete sets are retained and validated instead of
-  // silently producing zero Pokémon.
-  const importInput =
-    !normalized.includes("\n") && !normalized.includes("|") ? `${normalized}\n\n` : normalized;
-  const imported = SimTeams.import(importInput) ?? [];
   const facade = getSimFacade();
 
-  if (imported.length === 0 && rawBlocks.length > 0) {
+  // Packed Showdown team format (single line containing `|`).
+  if (!normalized.includes("\n") && normalized.includes("|")) {
+    const packed = SimTeams.import(normalized) ?? [];
     return {
       regulationId,
-      pokemon: rawHeaderSpeciesList.map((species) => ({
-        species,
+      pokemon: packed.map((rawSet) => {
+        const gender: "M" | "F" | "" | undefined =
+          rawSet.gender === "M" || rawSet.gender === "F" ? rawSet.gender : undefined;
+        return {
+          species: rawSet.species?.trim() ?? "",
+          ...(rawSet.name?.trim() ? { nickname: rawSet.name.trim() } : {}),
+          ...(gender ? { gender } : {}),
+          item: rawSet.item?.trim() ?? "",
+          ability: rawSet.ability?.trim() ?? "",
+          level: rawSet.level ?? CHAMPIONS_LEVEL,
+          nature: rawSet.nature?.trim() ?? "",
+          sps: {
+            hp: rawSet.evs?.hp ?? 0,
+            atk: rawSet.evs?.atk ?? 0,
+            def: rawSet.evs?.def ?? 0,
+            spa: rawSet.evs?.spa ?? 0,
+            spd: rawSet.evs?.spd ?? 0,
+            spe: rawSet.evs?.spe ?? 0,
+          },
+          ...(rawSet.ivs
+            ? {
+                ivs: {
+                  hp: rawSet.ivs.hp,
+                  atk: rawSet.ivs.atk,
+                  def: rawSet.ivs.def,
+                  spa: rawSet.ivs.spa,
+                  spd: rawSet.ivs.spd,
+                  spe: rawSet.ivs.spe,
+                },
+              }
+            : {}),
+          moves: (rawSet.moves ?? []).map((move) => move.trim()),
+        };
+      }),
+    };
+  }
+
+  // Parse each export set block individually so metadata headers (e.g.
+  // `=== [gen9championsvgc2026regmd] Example ===`) and extra blank lines can
+  // never shift raw SP/species overrides relative to the imported set.
+  const setBlocks = splitExportSetBlocks(normalized);
+  const pokemon: ValidationPokemonInput[] = [];
+
+  for (const rawBlock of setBlocks) {
+    const rawHeaderSpecies = extractHeaderSpecies(rawBlock.split("\n")[0] ?? "");
+    const { overrides: rawStatOverrides, invalidTokens } = parseRawStatLineOverrides(rawBlock);
+
+    // Append a blank line so @pkmn/sim Teams.import retains single-line sets
+    // (e.g. "Gyarados @ Focus Sash") instead of returning null.
+    const blockSets = SimTeams.import(`${rawBlock}\n\n`) ?? [];
+
+    if (blockSets.length === 0) {
+      const fallback: ValidationPokemonInput = {
+        species: rawHeaderSpecies,
         item: "",
         ability: "",
         level: CHAMPIONS_LEVEL,
         nature: "",
-        sps: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+        sps: {
+          hp: rawStatOverrides.hp ?? 0,
+          atk: rawStatOverrides.atk ?? 0,
+          def: rawStatOverrides.def ?? 0,
+          spa: rawStatOverrides.spa ?? 0,
+          spd: rawStatOverrides.spd ?? 0,
+          spe: rawStatOverrides.spe ?? 0,
+        },
         moves: [],
-      })),
-    };
-  }
-
-  const pokemon: ValidationPokemonInput[] = imported.map((rawSet, idx) => {
-    const rawBlock = rawBlocks[idx] ?? "";
-    const rawHeaderSpecies = rawHeaderSpeciesList[idx] ?? "";
-    const importedSpecies = rawSet.species?.trim() ?? "";
-    const importedResolves = Boolean(importedSpecies && facade.getSpecies(importedSpecies, regulationId));
-
-    // Preserve raw header text when @pkmn/sim Teams.import collapsed an unknown
-    // species like "Mega Whimsicott" -> "megawhimsicott" or "Wash Rotom" -> "washrotom".
-    let species = importedSpecies;
-    if (!importedResolves && rawHeaderSpecies) {
-      species = rawHeaderSpecies;
+      };
+      if (Object.keys(invalidTokens).length > 0) {
+        invalidSpTokensByPokemon.set(fallback, invalidTokens);
+      }
+      pokemon.push(fallback);
+      continue;
     }
 
-    const gender: "M" | "F" | "" | undefined =
-      rawSet.gender === "M" || rawSet.gender === "F" ? rawSet.gender : undefined;
+    for (const rawSet of blockSets) {
+      const importedSpecies = rawSet.species?.trim() ?? "";
+      const importedResolves = Boolean(
+        importedSpecies && facade.getSpecies(importedSpecies, regulationId),
+      );
 
-    // Preserve fractional/negative SP tokens that SimTeams.import truncates with parseInt.
-    const rawStatOverrides = parseRawStatLineOverrides(rawBlock);
-    const sps = {
-      hp: rawStatOverrides.hp ?? rawSet.evs?.hp ?? 0,
-      atk: rawStatOverrides.atk ?? rawSet.evs?.atk ?? 0,
-      def: rawStatOverrides.def ?? rawSet.evs?.def ?? 0,
-      spa: rawStatOverrides.spa ?? rawSet.evs?.spa ?? 0,
-      spd: rawStatOverrides.spd ?? rawSet.evs?.spd ?? 0,
-      spe: rawStatOverrides.spe ?? rawSet.evs?.spe ?? 0,
-    };
+      // Preserve raw header text when @pkmn/sim Teams.import collapsed an unknown
+      // species like "Mega Whimsicott" -> "megawhimsicott" or "Wash Rotom" -> "washrotom".
+      const species = !importedResolves && rawHeaderSpecies ? rawHeaderSpecies : importedSpecies;
 
-    const ivs = rawSet.ivs
-      ? {
-          hp: rawSet.ivs.hp,
-          atk: rawSet.ivs.atk,
-          def: rawSet.ivs.def,
-          spa: rawSet.ivs.spa,
-          spd: rawSet.ivs.spd,
-          spe: rawSet.ivs.spe,
-        }
-      : undefined;
+      const gender: "M" | "F" | "" | undefined =
+        rawSet.gender === "M" || rawSet.gender === "F" ? rawSet.gender : undefined;
 
-    return {
-      species,
-      ...(rawSet.name?.trim() ? { nickname: rawSet.name.trim() } : {}),
-      ...(gender ? { gender } : {}),
-      item: rawSet.item?.trim() ?? "",
-      ability: rawSet.ability?.trim() ?? "",
-      level: rawSet.level ?? CHAMPIONS_LEVEL,
-      nature: rawSet.nature?.trim() ?? "",
-      sps,
-      ...(ivs ? { ivs } : {}),
-      moves: (rawSet.moves ?? []).map((move) => move.trim()),
-    };
-  });
+      const sps = {
+        hp: rawStatOverrides.hp ?? rawSet.evs?.hp ?? 0,
+        atk: rawStatOverrides.atk ?? rawSet.evs?.atk ?? 0,
+        def: rawStatOverrides.def ?? rawSet.evs?.def ?? 0,
+        spa: rawStatOverrides.spa ?? rawSet.evs?.spa ?? 0,
+        spd: rawStatOverrides.spd ?? rawSet.evs?.spd ?? 0,
+        spe: rawStatOverrides.spe ?? rawSet.evs?.spe ?? 0,
+      };
+
+      const ivs = rawSet.ivs
+        ? {
+            hp: rawSet.ivs.hp,
+            atk: rawSet.ivs.atk,
+            def: rawSet.ivs.def,
+            spa: rawSet.ivs.spa,
+            spd: rawSet.ivs.spd,
+            spe: rawSet.ivs.spe,
+          }
+        : undefined;
+
+      const entry: ValidationPokemonInput = {
+        species,
+        ...(rawSet.name?.trim() ? { nickname: rawSet.name.trim() } : {}),
+        ...(gender ? { gender } : {}),
+        item: rawSet.item?.trim() ?? "",
+        ability: rawSet.ability?.trim() ?? "",
+        level: rawSet.level ?? CHAMPIONS_LEVEL,
+        nature: rawSet.nature?.trim() ?? "",
+        sps,
+        ...(ivs ? { ivs } : {}),
+        moves: (rawSet.moves ?? []).map((move) => move.trim()),
+      };
+      if (Object.keys(invalidTokens).length > 0) {
+        invalidSpTokensByPokemon.set(entry, invalidTokens);
+      }
+      pokemon.push(entry);
+    }
+  }
 
   return {
     regulationId,
@@ -359,12 +467,12 @@ function toSimPokemonSet(
     nature: input.nature.trim(),
     gender: input.gender === "M" || input.gender === "F" ? input.gender : "",
     evs: {
-      hp: input.sps.hp,
-      atk: input.sps.atk,
-      def: input.sps.def,
-      spa: input.sps.spa,
-      spd: input.sps.spd,
-      spe: input.sps.spe,
+      hp: Number.isFinite(input.sps.hp) ? input.sps.hp : 0,
+      atk: Number.isFinite(input.sps.atk) ? input.sps.atk : 0,
+      def: Number.isFinite(input.sps.def) ? input.sps.def : 0,
+      spa: Number.isFinite(input.sps.spa) ? input.sps.spa : 0,
+      spd: Number.isFinite(input.sps.spd) ? input.sps.spd : 0,
+      spe: Number.isFinite(input.sps.spe) ? input.sps.spe : 0,
     },
     ivs,
     level: input.level ?? CHAMPIONS_LEVEL,
@@ -711,17 +819,22 @@ export function validateTeam(
     }
 
     // SP bounds (0..32 integer per stat, <= 66 total, warn if < 66).
+    const invalidSpTokens = invalidSpTokensByPokemon.get(input);
     let allStatsValid = true;
     for (const statKey of STAT_KEYS) {
       const value = input.sps[statKey];
-      if (!Number.isInteger(value) || value < 0 || value > maxStatSp) {
+      const rawToken = invalidSpTokens?.[statKey];
+      if (rawToken !== undefined || !Number.isInteger(value) || value < 0 || value > maxStatSp) {
         allStatsValid = false;
         handledSpStat.add(slot);
-        const reason = !Number.isInteger(value)
-          ? `must be an integer (got ${value})`
-          : value < 0
-            ? `cannot be negative (got ${value})`
-            : `(${value}) exceeds the Champions per-stat cap of ${maxStatSp}`;
+        const reason =
+          rawToken !== undefined
+            ? `must be a plain integer (got "${rawToken}")`
+            : !Number.isInteger(value)
+              ? `must be an integer (got ${value})`
+              : value < 0
+                ? `cannot be negative (got ${value})`
+                : `(${value}) exceeds the Champions per-stat cap of ${maxStatSp}`;
         pushPokemonIssue(pokemonIssues, slot, {
           code: "SP_STAT_OVER_CAP",
           severity: "error",
@@ -733,7 +846,10 @@ export function validateTeam(
       }
     }
 
-    const total = totalSp(input.sps);
+    const allStatsFinite = STAT_KEYS.every((k) => Number.isFinite(input.sps[k]));
+    const total = allStatsFinite
+      ? totalSp(input.sps)
+      : STAT_KEYS.reduce((sum, k) => sum + (Number.isFinite(input.sps[k]) ? input.sps[k] : 0), 0);
     if (total > maxTotalSp) {
       handledSpTotal.add(slot);
       pushPokemonIssue(pokemonIssues, slot, {
