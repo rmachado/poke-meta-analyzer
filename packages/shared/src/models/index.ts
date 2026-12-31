@@ -36,3 +36,22 @@ export {
   type RuntimeName,
   type Team,
 } from "./domain.js";
+
+export {
+  ValidateRequestSchema,
+  ValidationCodeSchema,
+  ValidationFieldSchema,
+  ValidationIssueSchema,
+  ValidationPokemonInputSchema,
+  ValidationResultSchema,
+  ValidationSeveritySchema,
+  ValidationTeamInputSchema,
+  type ValidateRequest,
+  type ValidationCode,
+  type ValidationField,
+  type ValidationIssue,
+  type ValidationPokemonInput,
+  type ValidationResult,
+  type ValidationSeverity,
+  type ValidationTeamInput,
+} from "./validation.js";
