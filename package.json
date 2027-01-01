@@ -9,14 +9,22 @@
     "typecheck": "npm run --workspaces --if-present typecheck",
     "test": "vitest run",
     "dev:server": "npm --workspace @poke-meta-analyzer/server run dev",
+    "dev:web": "npm --workspace @poke-meta-analyzer/web run dev",
+    "dev": "concurrently -n server,web -c cyan,green \"npm run dev:server\" \"npm run dev:web\"",
+    "build": "npm --workspace @poke-meta-analyzer/shared run typecheck && npm --workspace @poke-meta-analyzer/web run build && npm --workspace @poke-meta-analyzer/server run typecheck && npm --workspace @poke-meta-analyzer/server run check:worker",
     "check:worker": "npm --workspace @poke-meta-analyzer/server run check:worker"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261229.1",
     "@types/node": "^26.6.12",
+    "concurrently": "^9.2.1",
     "tsx": "^4.23.18",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2",
     "wrangler": "^4.177.0"
+  },
+  "overrides": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
   }
 }
