@@ -1014,4 +1014,256 @@ describe("Interactive Champions Teambuilder", () => {
     expect((screen.getByLabelText("SpD SP") as HTMLInputElement).value).toBe("18");
     expect((screen.getByTestId("item-picker") as HTMLInputElement).value).toBe("Assault Vest");
   });
+
+  it("rejects stale spread and learnset patches after same-species Replace Active Team", async () => {
+    let resolveSpread!: (res: Response) => void;
+    const delayedSpreadPromise = new Promise<Response>((resolve) => {
+      resolveSpread = resolve;
+    });
+
+    const replacementPaste = [
+      "Incineroar @ Assault Vest",
+      "Ability: Intimidate",
+      "Level: 50",
+      "EVs: 2 HP / 32 Atk / 32 Spe",
+      "Adamant Nature",
+      "- Fake Out",
+      "- Flare Blitz",
+      "- Knock Off",
+      "- U-turn",
+    ].join("\n");
+    const parsedReplacement = parsePokepasteWithMeta(replacementPaste, {
+      regulationId: "m-d",
+      spreadMode: "auto",
+    });
+
+    const team: Team = {
+      id: "team-replace-race",
+      name: "Original Team",
+      regulationId: "m-d",
+      pokemon: [
+        {
+          species: "Incineroar",
+          speciesId: "incineroar",
+          dexNum: 727,
+          item: "Sitrus Berry",
+          ability: "Intimidate",
+          level: 50,
+          nature: "Hardy",
+          sps: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+          moves: ["Fake Out"],
+          isMega: false,
+          types: ["Fire", "Dark"],
+        },
+      ],
+    };
+    localStorage.setItem(
+      TEAMBUILDER_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        teams: [team],
+        activeTeamIdByReg: { "m-d": "team-replace-race" },
+      }),
+    );
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const cfg = mockStartup(url);
+        if (cfg) return cfg;
+        if (url.startsWith("/api/providers/usage")) {
+          return delayedSpreadPromise;
+        }
+        if (url === "/api/paste/parse") {
+          return new Response(JSON.stringify(parsedReplacement), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (url === "/api/validate") {
+          const body = JSON.parse(String(init?.body ?? "{}")) as { team?: Team };
+          return new Response(
+            JSON.stringify(makeItemClauseValidation(body.team?.pokemon ?? [])),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(JSON.stringify({ error: "unexpected " + url }), { status: 404 });
+      }),
+    );
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Teambuilder" }));
+
+    // Start delayed top meta spread fetch for original Incineroar
+    fireEvent.click(screen.getByRole("button", { name: "Import Top Meta Spread" }));
+
+    // Replace active team in place with a DIFFERENT Incineroar set in Slot 1
+    fireEvent.click(screen.getByRole("button", { name: "Import Paste" }));
+    fireEvent.change(screen.getByLabelText("Pokepaste text"), {
+      target: { value: replacementPaste },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Parse Paste" }));
+    await screen.findByRole("button", { name: "Replace Active Team" });
+    fireEvent.click(screen.getByRole("button", { name: "Replace Active Team" }));
+
+    expect((screen.getByLabelText("Nature") as HTMLSelectElement).value).toBe("Adamant");
+    expect((screen.getByLabelText("Atk SP") as HTMLInputElement).value).toBe("32");
+
+    // Resolve the stale spread response from BEFORE the replacement
+    resolveSpread(
+      new Response(
+        JSON.stringify({
+          species: "Incineroar",
+          speciesId: "incineroar",
+          usagePercent: 48,
+          abilities: {},
+          items: {},
+          moves: {},
+          teammates: {},
+          spreads: [
+            {
+              nature: "Careful",
+              sps: { hp: 32, atk: 0, def: 16, spa: 0, spd: 18, spe: 0 },
+              percent: 42.3,
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    // Flush microtasks and confirm newly imported Incineroar is untouched
+    await waitFor(() => {
+      expect((screen.getByLabelText("Nature") as HTMLSelectElement).value).toBe("Adamant");
+    });
+    expect((screen.getByLabelText("HP SP") as HTMLInputElement).value).toBe("2");
+    expect((screen.getByLabelText("Atk SP") as HTMLInputElement).value).toBe("32");
+    expect((screen.getByLabelText("Spe SP") as HTMLInputElement).value).toBe("32");
+    expect((screen.getByTestId("item-picker") as HTMLInputElement).value).toBe("Assault Vest");
+  });
+
+  it("rejects stale deferred learnset patches after same-species Replace Active Team", async () => {
+    let resolveAlolaLearnset!: (moves: string[]) => void;
+    const alolaLearnsetPromise = new Promise<string[]>((resolve) => {
+      resolveAlolaLearnset = resolve;
+    });
+
+    const syncSpy = vi
+      .spyOn(teambuilderUtils, "getCachedLearnsetIdsSync")
+      .mockReturnValue(null);
+    const asyncSpy = vi
+      .spyOn(teambuilderUtils, "getCachedLearnset")
+      .mockImplementation((speciesName) => {
+        if (speciesName === "Ninetales-Alola") {
+          return alolaLearnsetPromise;
+        }
+        return Promise.resolve(["Flamethrower", "Protect"]);
+      });
+
+    const replacementPaste = [
+      "Ninetales-Alola @ Light Clay",
+      "Ability: Snow Warning",
+      "Level: 50",
+      "EVs: 2 HP / 32 SpA / 32 Spe",
+      "Timid Nature",
+      "- Blizzard",
+      "- Aurora Veil",
+      "- Moonblast",
+      "- Protect",
+    ].join("\n");
+    const parsedReplacement = parsePokepasteWithMeta(replacementPaste, {
+      regulationId: "m-d",
+      spreadMode: "auto",
+    });
+
+    const initialTeam: Team = {
+      id: "team-learnset-replace-race",
+      name: "Learnset Replace Race",
+      regulationId: "m-d",
+      pokemon: [
+        {
+          species: "Ninetales",
+          speciesId: "ninetales",
+          dexNum: 38,
+          item: "Heat Rock",
+          ability: "Drought",
+          level: 50,
+          nature: "Hardy",
+          sps: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+          moves: ["Flamethrower", "Protect"],
+          isMega: false,
+          types: ["Fire"],
+        },
+      ],
+    };
+    localStorage.setItem(
+      TEAMBUILDER_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        teams: [initialTeam],
+        activeTeamIdByReg: { "m-d": "team-learnset-replace-race" },
+      }),
+    );
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const cfg = mockStartup(url);
+        if (cfg) return cfg;
+        if (url === "/api/paste/parse") {
+          return new Response(JSON.stringify(parsedReplacement), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (url === "/api/validate") {
+          const body = JSON.parse(String(init?.body ?? "{}")) as { team?: Team };
+          return new Response(
+            JSON.stringify(makeItemClauseValidation(body.team?.pokemon ?? [])),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(JSON.stringify({ error: "unexpected " + url }), { status: 404 });
+      }),
+    );
+
+    try {
+      render(<App />);
+      fireEvent.click(screen.getByRole("button", { name: "Teambuilder" }));
+
+      // Switch to Ninetales-Alola while its learnset request stays pending
+      const spSwitch = screen.getByTestId("species-picker");
+      fireEvent.focus(spSwitch);
+      fireEvent.change(spSwitch, { target: { value: "Ninetales-Alola" } });
+      const alolaList = await screen.findByRole("listbox", { name: "Species options" });
+      fireEvent.mouseDown(within(alolaList).getByRole("option", { name: /Ninetales-Alola/ }));
+
+      // Replace active team in place with a full Ninetales-Alola set in Slot 1
+      fireEvent.click(screen.getByRole("button", { name: "Import Paste" }));
+      fireEvent.change(screen.getByLabelText("Pokepaste text"), {
+        target: { value: replacementPaste },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Parse Paste" }));
+      await screen.findByRole("button", { name: "Replace Active Team" });
+      fireEvent.click(screen.getByRole("button", { name: "Replace Active Team" }));
+
+      expect((screen.getByTestId("move-picker-0") as HTMLInputElement).value).toBe("Blizzard");
+      expect((screen.getByTestId("move-picker-1") as HTMLInputElement).value).toBe("Aurora Veil");
+
+      // Resolve stale learnset promise -> replacement moves MUST stay untouched
+      resolveAlolaLearnset(["Aurora Veil", "Blizzard", "Protect"]);
+
+      await waitFor(() => {
+        expect((screen.getByTestId("move-picker-0") as HTMLInputElement).value).toBe("Blizzard");
+      });
+      expect((screen.getByTestId("move-picker-1") as HTMLInputElement).value).toBe("Aurora Veil");
+      expect((screen.getByTestId("move-picker-2") as HTMLInputElement).value).toBe("Moonblast");
+      expect((screen.getByTestId("move-picker-3") as HTMLInputElement).value).toBe("Protect");
+    } finally {
+      syncSpy.mockRestore();
+      asyncSpy.mockRestore();
+    }
+  });
 });

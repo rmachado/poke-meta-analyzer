@@ -41,6 +41,7 @@ export interface PokemonEditorHandle {
 
 interface PokemonEditorPanelProps {
   teamId: string;
+  teamEpoch: number;
   slotIndex: number;
   pokemon: PokemonSet | undefined;
   teamPokemon: readonly PokemonSet[];
@@ -52,6 +53,7 @@ interface PokemonEditorPanelProps {
     teamId: string,
     slotIndex: number,
     expectedSpeciesId: string,
+    expectedEpoch: number,
     updater: (current: PokemonSet) => PokemonSet,
   ) => void;
   onNotify: (message: string, tone?: "success" | "info" | "warning" | "error") => void;
@@ -95,6 +97,7 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
   function PokemonEditorPanel(
     {
       teamId,
+      teamEpoch,
       slotIndex,
       pokemon,
       teamPokemon,
@@ -118,16 +121,18 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
     const [loadingLearnset, setLoadingLearnset] = useState(false);
 
     // Guard async form-switch learnset move filtering so stale responses never
-    // overwrite a different team, slot, species, or newer manual move edit.
+    // overwrite a different team, replacement epoch, slot, species, or newer manual move edit.
     const moveFilterSeqRef = useRef(0);
     const latestContextRef = useRef({
       teamId,
+      teamEpoch,
       slotIndex,
       speciesId: pokemon?.speciesId ?? "",
       regulationId,
     });
     latestContextRef.current = {
       teamId,
+      teamEpoch,
       slotIndex,
       speciesId: pokemon?.speciesId ?? "",
       regulationId,
@@ -135,7 +140,7 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
 
     useEffect(() => {
       moveFilterSeqRef.current += 1;
-    }, [teamId, slotIndex, regulationId]);
+    }, [teamId, teamEpoch, slotIndex, regulationId]);
 
     useImperativeHandle(ref, () => ({
       focusField(field: ValidationField) {
@@ -292,6 +297,7 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
 
     function scheduleLearnsetMoveFilter(
       targetTeamId: string,
+      targetTeamEpoch: number,
       targetSlotIndex: number,
       targetSpecies: PokemonSet,
       candidateMoves: readonly string[],
@@ -306,6 +312,7 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
           const ctx = latestContextRef.current;
           if (
             ctx.teamId !== targetTeamId ||
+            ctx.teamEpoch !== targetTeamEpoch ||
             ctx.slotIndex !== targetSlotIndex ||
             ctx.speciesId !== targetSpecies.speciesId ||
             ctx.regulationId !== targetReg
@@ -315,12 +322,18 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
           const legalIds = new Set(legalMoves.map((m) => normalizeId(m)).filter(Boolean));
           const retained = filterMovesByLearnsetIds(candidateMoves, legalIds);
           if (retained.length > 0) {
-            // Merge ONLY filtered moves into the latest authoritative set so newer
-            // SP, item, ability, nature, or IV edits made while awaiting are never lost.
-            onPatchSlot(targetTeamId, targetSlotIndex, targetSpecies.speciesId, (current) => ({
-              ...current,
-              moves: retained,
-            }));
+            // Merge ONLY filtered moves into the latest authoritative set matching the
+            // exact replacement epoch so neither newer edits nor replaced teams are overwritten.
+            onPatchSlot(
+              targetTeamId,
+              targetSlotIndex,
+              targetSpecies.speciesId,
+              targetTeamEpoch,
+              (current) => ({
+                ...current,
+                moves: retained,
+              }),
+            );
           }
         })
         .catch(() => {
@@ -355,7 +368,7 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
 
       onUpdateSlot(slotIndex, next);
       if (deferredCandidateMoves.length > 0) {
-        scheduleLearnsetMoveFilter(teamId, slotIndex, next, deferredCandidateMoves);
+        scheduleLearnsetMoveFilter(teamId, teamEpoch, slotIndex, next, deferredCandidateMoves);
       }
     }
 
@@ -396,7 +409,7 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
 
       onUpdateSlot(slotIndex, nextSet);
       if (deferredCandidateMoves.length > 0) {
-        scheduleLearnsetMoveFilter(teamId, slotIndex, nextSet, deferredCandidateMoves);
+        scheduleLearnsetMoveFilter(teamId, teamEpoch, slotIndex, nextSet, deferredCandidateMoves);
       }
     }
 
@@ -766,6 +779,7 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
             {/* Right column: Native Champions SP Spread Editor */}
             <SpSpreadEditor
               teamId={teamId}
+              teamEpoch={teamEpoch}
               slotIndex={slotIndex}
               pokemon={pokemon}
               baseStats={baseStats}

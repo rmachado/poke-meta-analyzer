@@ -48,6 +48,7 @@ export default function Teambuilder() {
     activeSnapshot,
     teams,
     activeTeam,
+    activeTeamEpoch,
     createTeam,
     duplicateTeam,
     renameTeam,
@@ -365,6 +366,7 @@ export default function Teambuilder() {
       <PokemonEditorPanel
         ref={editorRef}
         teamId={activeTeam.id}
+        teamEpoch={activeTeamEpoch}
         slotIndex={selectedSlot}
         pokemon={activeTeam.pokemon[selectedSlot]}
         teamPokemon={activeTeam.pokemon}
