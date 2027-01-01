@@ -20,6 +20,7 @@ import { evaluateTeam } from "../engine/evaluator.js";
 import {
   buildThreatModelFromTeams,
   buildThreatModelFromUsage,
+  buildUsageSnapshotFromTeams,
 } from "../engine/threatModel.js";
 import { UnsupportedRegulationError } from "../engine/validator.js";
 import { resolveDefaultRegulation, type AppEnv } from "../env.js";
@@ -50,6 +51,7 @@ const AnalyzeRequestSchema = z.object({
   pastes: z.array(z.string()).optional(),
   topThreats: z.number().int().min(1).max(50).optional(),
   topCountersPerThreat: z.number().int().min(1).max(30).optional(),
+  ensureCounterFilterCoverage: z.boolean().optional(),
   field: CalcFieldOptionsSchema.optional(),
 });
 
@@ -339,12 +341,17 @@ export function registerAnalysisRoutes(
           sourceSummary,
           source,
         });
+
+        usageSnapshot = buildUsageSnapshotFromTeams(combined.teams, {
+          regulationId,
+        });
       }
 
       const counterMatrix = await buildCounterMatrix(threatModel, {
         usageSnapshot,
         field: input.field,
         topPerThreat: input.topCountersPerThreat ?? 10,
+        ensureFilterCoverage: input.ensureCounterFilterCoverage ?? false,
       });
 
       return c.json({

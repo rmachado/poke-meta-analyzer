@@ -951,4 +951,44 @@ ${moves.map((m) => `- **${m}**: 90%`).join("\n")}
       code: "UPSTREAM_ERROR",
     });
   });
+
+  it("POST /api/analyze in team/paste mode populates field-derived usage metadata and counter filter coverage", async () => {
+    const app = createApp();
+    const team = makeIceWeakTeam();
+    const res = await app.request("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        regulationId: "m-d",
+        topThreats: 2,
+        topCountersPerThreat: 10,
+        ensureCounterFilterCoverage: true,
+        teams: [team],
+      }),
+    });
+
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as {
+      counterMatrix: {
+        threats: Array<{
+          threatSpeciesId: string;
+          counters: Array<{
+            pokemon: { speciesId: string };
+            isFromUsage: boolean;
+            usagePercent: number;
+          }>;
+        }>;
+      };
+    };
+
+    const firstThreatCounters = data.counterMatrix.threats[0]?.counters ?? [];
+    const fieldDerivedCounters = firstThreatCounters.filter(
+      (c) => c.isFromUsage && c.usagePercent > 0,
+    );
+    expect(fieldDerivedCounters.length).toBeGreaterThan(0);
+    // Species present on the analyzed team (e.g. Rillaboom / Dragonite) retain 100% usage even outside topThreats=2
+    expect(
+      fieldDerivedCounters.some((c) => c.pokemon.speciesId === "rillaboom" && c.usagePercent === 100),
+    ).toBe(true);
+  });
 });

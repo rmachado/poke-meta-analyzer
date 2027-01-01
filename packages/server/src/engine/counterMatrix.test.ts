@@ -302,4 +302,60 @@ describe("counterMatrix", () => {
     expect(boosted.threatReturn.maxPercent).toBe(baseline.threatReturn.maxPercent);
     expect(boosted.surviveVerdict).toBe("always");
   });
+
+  it("includes filter-coverage candidates ranked outside topPerThreat when ensureFilterCoverage is true", async () => {
+    const threatModel = makeThreatModel(
+      makeSet("Garchomp", {
+        ability: "Rough Skin",
+        nature: "Jolly",
+        sps: { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 },
+        moves: ["Earthquake", "Dragon Claw", "Rock Slide", "Protect"],
+      }),
+    );
+
+    const fillers: RosterPoolCandidate[] = Array.from({ length: 10 }, () => ({
+      set: makeSet("Baxcalibur", {
+        item: "Loaded Dice",
+        ability: "Thermal Exchange",
+        nature: "Jolly",
+        sps: { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 },
+        moves: ["Icicle Spear", "Ice Shard", "Glaive Rush", "Protect"],
+      }),
+      baseStats: { hp: 115, atk: 145, def: 92, spa: 75, spd: 86, spe: 87 },
+      usagePercent: 0,
+      isFromUsage: false,
+    }));
+
+    // Lower-ranked redirector from usage that would be cut off by slice(0, 10).
+    const amoonguss: RosterPoolCandidate = {
+      set: makeSet("Amoonguss", {
+        item: "Rocky Helmet",
+        ability: "Regenerator",
+        nature: "Bold",
+        sps: { hp: 32, atk: 0, def: 32, spa: 0, spd: 2, spe: 0 },
+        moves: ["Spore", "Rage Powder", "Pollen Puff", "Protect"],
+      }),
+      baseStats: { hp: 114, atk: 85, def: 70, spa: 85, spd: 80, spe: 30 },
+      usagePercent: 18,
+      isFromUsage: true,
+    };
+
+    const pool = [...fillers, amoonguss];
+    const sliced = await buildCounterMatrix(threatModel, {
+      pool,
+      topPerThreat: 10,
+      ensureFilterCoverage: false,
+    });
+    expect(sliced.threats[0]!.counters.some((c) => c.pokemon.speciesId === "amoonguss")).toBe(false);
+
+    const covered = await buildCounterMatrix(threatModel, {
+      pool,
+      topPerThreat: 10,
+      ensureFilterCoverage: true,
+    });
+    const found = covered.threats[0]!.counters.find((c) => c.pokemon.speciesId === "amoonguss");
+    expect(found).toBeDefined();
+    expect(found?.roles).toContain("redirector");
+    expect(found?.isFromUsage).toBe(true);
+  });
 });

@@ -46,8 +46,73 @@ export interface CounterMatrixOptions {
   usageSnapshot?: Record<string, UsageProfile>;
   field?: CalcFieldOptions;
   topPerThreat?: number;
+  /**
+   * When true, expand the sliced candidate list with the top-ranked matches
+   * from every `(role × survivability × meta-relevance)` client filter bucket
+   * so filters never miss valid matches ranked outside `topPerThreat`.
+   */
+  ensureFilterCoverage?: boolean;
   generatedAt?: string;
   dexFacade?: DexFacade;
+}
+
+const FILTER_ROLE_BUCKETS: readonly ("all" | CounterRole)[] = [
+  "all",
+  "ohko-check",
+  "bulky-check",
+  "speed-control",
+  "redirector",
+  "fake-out-pivot",
+  "weather-setter",
+];
+const FILTER_SURVIVE_BUCKETS = ["all", "always", "roll"] as const;
+const FILTER_META_BUCKETS = [false, true] as const;
+
+export function selectCounterCandidates(
+  sortedCandidates: readonly CounterCandidate[],
+  topPerThreat: number,
+  ensureFilterCoverage: boolean,
+): CounterCandidate[] {
+  if (!ensureFilterCoverage) {
+    return sortedCandidates.slice(0, topPerThreat);
+  }
+
+  const selectedIndices = new Set<number>();
+  const addTopMatching = (
+    limit: number,
+    predicate: (candidate: CounterCandidate) => boolean,
+  ): void => {
+    let added = 0;
+    for (let i = 0; i < sortedCandidates.length; i++) {
+      if (!predicate(sortedCandidates[i]!)) continue;
+      selectedIndices.add(i);
+      added += 1;
+      if (added >= limit) break;
+    }
+  };
+
+  addTopMatching(topPerThreat, () => true);
+  addTopMatching(topPerThreat, (c) => c.isFromUsage || c.usagePercent > 0);
+
+  const comboLimit = Math.min(topPerThreat, 3);
+  for (const role of FILTER_ROLE_BUCKETS) {
+    for (const minSurvive of FILTER_SURVIVE_BUCKETS) {
+      for (const metaOnly of FILTER_META_BUCKETS) {
+        if (role === "all" && minSurvive === "all") continue;
+        addTopMatching(comboLimit, (c) => {
+          if (role !== "all" && !c.roles.includes(role)) return false;
+          if (minSurvive === "always" && c.surviveVerdict !== "always") return false;
+          if (minSurvive === "roll" && c.surviveVerdict === "never") return false;
+          if (metaOnly && !c.isFromUsage && c.usagePercent <= 0) return false;
+          return true;
+        });
+      }
+    }
+  }
+
+  return [...selectedIndices]
+    .sort((a, b) => a - b)
+    .map((idx) => sortedCandidates[idx]!);
 }
 
 export function emptyDamageResult(defenderHp = 1): DamageCalcResult {
@@ -427,7 +492,11 @@ export async function buildCounterMatrix(
       threatSpeciesId: threat.pokemon.speciesId,
       usagePercent: threat.usagePercent,
       threatPokemon: threat.pokemon,
-      counters: candidates.slice(0, topPerThreat),
+      counters: selectCounterCandidates(
+        candidates,
+        topPerThreat,
+        Boolean(options?.ensureFilterCoverage),
+      ),
     });
   }
 

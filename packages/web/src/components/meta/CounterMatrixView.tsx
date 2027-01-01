@@ -31,6 +31,21 @@ export default function CounterMatrixView({
   const [minSurvive, setMinSurvive] = useState<MinSurviveFilter>("all");
   const [metaOnly, setMetaOnly] = useState<boolean>(false);
   const [threatSearch, setThreatSearch] = useState<string>("");
+  const [expandedThreats, setExpandedThreats] = useState<Set<string>>(() => new Set());
+
+  const hasActiveFilter = roleFilter !== "all" || minSurvive !== "all" || metaOnly;
+
+  function toggleExpanded(speciesId: string) {
+    setExpandedThreats((prev) => {
+      const next = new Set(prev);
+      if (next.has(speciesId)) {
+        next.delete(speciesId);
+      } else {
+        next.add(speciesId);
+      }
+      return next;
+    });
+  }
 
   const filteredReports = useMemo(() => {
     const query = threatSearch.trim().toLowerCase();
@@ -159,48 +174,65 @@ export default function CounterMatrixView({
 
       {/* Per-threat counter cards */}
       <div className="space-y-4">
-        {filteredReports.map(({ report, counters }) => (
-          <section
-            key={report.threatSpeciesId}
-            aria-label={`Counters for ${report.threatSpecies}`}
-            className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-3"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
-              <div className="flex items-center gap-2.5">
-                <Sprite
-                  info={report.threatPokemon}
-                  size={40}
-                  title={report.threatSpecies}
-                  className="shrink-0 rounded-lg bg-slate-800"
-                />
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-100">{report.threatSpecies}</h3>
-                  <div className="text-[11px] text-slate-400">
-                    {report.usagePercent.toFixed(1)}% usage ·{" "}
-                    {counters.length} of {report.counters.length} counters shown
+        {filteredReports.map(({ report, counters }) => {
+          const isExpanded = hasActiveFilter || expandedThreats.has(report.threatSpeciesId);
+          const visibleCounters = isExpanded ? counters : counters.slice(0, 10);
+          const hiddenCount = counters.length - visibleCounters.length;
+
+          return (
+            <section
+              key={report.threatSpeciesId}
+              aria-label={`Counters for ${report.threatSpecies}`}
+              className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+                <div className="flex items-center gap-2.5">
+                  <Sprite
+                    info={report.threatPokemon}
+                    size={40}
+                    title={report.threatSpecies}
+                    className="shrink-0 rounded-lg bg-slate-800"
+                  />
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-100">{report.threatSpecies}</h3>
+                    <div className="text-[11px] text-slate-400">
+                      {report.usagePercent.toFixed(1)}% usage ·{" "}
+                      {counters.length} of {report.counters.length} counters match
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
 
-            {counters.length === 0 ? (
-              <p className="text-xs text-slate-500">
-                No counters match the active filters for {report.threatSpecies}.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {counters.map((counter) => (
-                  <CounterRow
-                    key={`${report.threatSpeciesId}-${counter.pokemon.speciesId}-${counter.pokemon.item}`}
-                    counter={counter}
-                    alreadyOnTeam={draftSpeciesIds.has(counter.pokemon.speciesId)}
-                    onAddToTeam={onAddToTeam}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
-        ))}
+              {visibleCounters.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  No counters match the active filters for {report.threatSpecies}.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {visibleCounters.map((counter) => (
+                    <CounterRow
+                      key={`${report.threatSpeciesId}-${counter.pokemon.speciesId}-${counter.pokemon.item}`}
+                      counter={counter}
+                      alreadyOnTeam={draftSpeciesIds.has(counter.pokemon.speciesId)}
+                      onAddToTeam={onAddToTeam}
+                    />
+                  ))}
+                  {!hasActiveFilter && counters.length > 10 && (
+                    <button
+                      type="button"
+                      onClick={() => toggleExpanded(report.threatSpeciesId)}
+                      className="w-full rounded-lg border border-slate-800 bg-slate-950/60 py-1.5 text-xs font-medium text-sky-300 hover:border-slate-600 hover:text-sky-200"
+                    >
+                      {isExpanded
+                        ? "Show top 10 counters"
+                        : `Show all ${counters.length} counters (+${hiddenCount} filter-coverage picks)`}
+                    </button>
+                  )}
+                </div>
+              )}
+            </section>
+          );
+        })}
       </div>
     </div>
   );

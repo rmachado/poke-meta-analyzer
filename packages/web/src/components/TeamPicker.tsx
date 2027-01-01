@@ -110,17 +110,15 @@ export default function TeamPicker() {
   // Pick a valid provider automatically once GET /api/providers resolves.
   useEffect(() => {
     if (providers.length === 0) return;
-    const stillValid = providers.some((p) => p.id === selectedProviderId);
-    if (!stillValid) {
+    setSelectedProviderId((prev) => {
+      if (providers.some((p) => p.id === prev)) return prev;
       const preferred =
         providers.find((p) => p.supportsUsage && p.configured !== false) ??
         providers.find((p) => p.configured !== false) ??
         providers[0];
-      if (preferred) {
-        setSelectedProviderId(preferred.id);
-      }
-    }
-  }, [providers, selectedProviderId]);
+      return preferred ? preferred.id : prev;
+    });
+  }, [providers]);
 
   // Abort and clear regulation-scoped team listings when regulation or provider changes.
   useEffect(() => {
@@ -338,6 +336,7 @@ export default function TeamPicker() {
         regulationId,
         eloCutoff: presetElo,
         topThreats: clampTopThreats(topThreats),
+        ensureCounterFilterCoverage: true,
       },
       presetElo,
     );
@@ -349,6 +348,7 @@ export default function TeamPicker() {
     const req: AnalyzeRequest = {
       regulationId,
       topThreats: clampTopThreats(topThreats),
+      ensureCounterFilterCoverage: true,
       ...(dateRange.trim() ? { dateRange: dateRange.trim() } : {}),
     };
 

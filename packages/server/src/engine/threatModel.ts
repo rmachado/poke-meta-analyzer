@@ -951,6 +951,46 @@ export function buildThreatModelFromTeams(
   };
 }
 
+/**
+ * Derive a `UsageProfile` snapshot covering **every** species appearing in
+ * `rawTeams` (untruncated by `topN`).
+ *
+ * Used by team/paste analysis mode so `buildCounterMatrix` / `buildRosterPool`
+ * populate accurate field-level `usagePercent`, `isFromUsage: true`, and
+ * observed sets rather than leaving every candidate at `0%`.
+ */
+export function buildUsageSnapshotFromTeams(
+  rawTeams: readonly Team[],
+  options?: Pick<TeamThreatModelOptions, "regulationId" | "dexFacade">,
+): Record<string, UsageProfile> {
+  const fullModel = buildThreatModelFromTeams(rawTeams, {
+    regulationId: options?.regulationId,
+    dexFacade: options?.dexFacade,
+    topN: undefined,
+  });
+
+  const snapshot: Record<string, UsageProfile> = {};
+  for (const threat of fullModel.threats) {
+    snapshot[threat.pokemon.speciesId] = {
+      species: threat.pokemon.species,
+      speciesId: threat.pokemon.speciesId,
+      usagePercent: threat.usagePercent,
+      abilities: { ...threat.abilityDistribution },
+      items: { ...threat.itemDistribution },
+      moves: { ...threat.moveDistribution },
+      teammates: { ...threat.teammates },
+      spreads: threat.commonSpreads.map((s) => ({
+        nature: s.nature,
+        sps: { ...s.sps },
+        percent: s.percent,
+        ...(s.naturePercent !== undefined ? { naturePercent: s.naturePercent } : {}),
+        ...(s.isMarginal !== undefined ? { isMarginal: s.isMarginal } : {}),
+      })),
+    };
+  }
+  return snapshot;
+}
+
 function normalizePercentRecord(
   raw: Record<string, number>,
   limit?: number,

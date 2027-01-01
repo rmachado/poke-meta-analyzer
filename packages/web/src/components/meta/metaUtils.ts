@@ -322,29 +322,20 @@ export function computeSpeedLadderRows(
 
   const rows: ComputedSpeedRow[] = threatModel.speedLadder.map((entry) => {
     const matched = threatById.get(entry.speciesId);
-    const setInput = matched
-      ? {
-          species: matched.pokemon.species,
-          speciesId: matched.pokemon.speciesId,
-          dexNum: matched.pokemon.dexNum,
-          item: matched.pokemon.item,
-          ability: matched.pokemon.ability,
-          level: 50 as const,
-          nature: matched.pokemon.nature,
-          sps: matched.pokemon.sps,
-          ...(matched.pokemon.ivs ? { ivs: matched.pokemon.ivs } : {}),
-          isMega: matched.pokemon.isMega,
-        }
-      : {
-          species: entry.species,
-          speciesId: entry.speciesId,
-          item: entry.item,
-          ability: entry.ability,
-          level: 50 as const,
-          nature: entry.nature,
-          sps: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: entry.speSp },
-          isMega: entry.isMega,
-        };
+    const setInput = {
+      species: entry.species,
+      speciesId: entry.speciesId,
+      ...(matched ? { dexNum: matched.pokemon.dexNum } : {}),
+      item: entry.item,
+      ability: entry.ability,
+      level: 50 as const,
+      nature: entry.nature,
+      sps: matched
+        ? { ...matched.pokemon.sps, spe: entry.speSp }
+        : { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: entry.speSp },
+      ...(matched?.pokemon.ivs ? { ivs: matched.pokemon.ivs } : {}),
+      isMega: entry.isMega,
+    };
 
     try {
       const calc = calcEffectiveSpeed(setInput, {

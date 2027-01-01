@@ -64,20 +64,50 @@ function writeStoredRegulationId(regulationId: RegulationId): void {
   }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isValidStoredSnapshot(
+  value: unknown,
+  expectedRegulationId: RegulationId,
+): value is AnalyzeResponse {
+  if (!isRecord(value)) return false;
+  if (value.regulationId !== expectedRegulationId) return false;
+
+  const tm = value.threatModel;
+  const cm = value.counterMatrix;
+  if (!isRecord(tm) || !isRecord(cm)) return false;
+
+  if (
+    tm.regulationId !== expectedRegulationId ||
+    typeof tm.sourceSummary !== "string" ||
+    typeof tm.totalTeams !== "number" ||
+    !Array.isArray(tm.threats) ||
+    !Array.isArray(tm.cores) ||
+    !Array.isArray(tm.archetypes) ||
+    !Array.isArray(tm.speedLadder)
+  ) {
+    return false;
+  }
+
+  if (
+    cm.regulationId !== expectedRegulationId ||
+    typeof cm.poolSize !== "number" ||
+    !Array.isArray(cm.threats)
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
 function readStoredSnapshot(expectedRegulationId: RegulationId): AnalyzeResponse | null {
   try {
     const raw = sessionStorage.getItem(SNAPSHOT_STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<AnalyzeResponse>;
-    if (
-      !parsed ||
-      parsed.regulationId !== expectedRegulationId ||
-      !parsed.threatModel ||
-      !parsed.counterMatrix
-    ) {
-      return null;
-    }
-    return parsed as AnalyzeResponse;
+    const parsed: unknown = JSON.parse(raw);
+    return isValidStoredSnapshot(parsed, expectedRegulationId) ? parsed : null;
   } catch {
     return null;
   }
