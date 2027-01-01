@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { SpriteInfo } from "../sprite";
 import { spriteUrl } from "../sprite";
 
@@ -10,19 +10,29 @@ interface Props {
 }
 
 export default function Sprite({ info, size = 24, className, title }: Props) {
+  const rawUrl = spriteUrl(info);
   const [failed, setFailed] = useState(false);
-  const url = failed ? undefined : spriteUrl(info);
+
+  // Reset failed state whenever the resolved sprite URL changes so the
+  // component recovers cleanly when reused for a different Pokémon.
+  useEffect(() => {
+    setFailed(false);
+  }, [rawUrl]);
+
+  const url = failed ? undefined : rawUrl;
+  const alt = title ?? info.species ?? info.name ?? "";
 
   if (!url) {
-    return <PokeFallback size={size} name={title} className={className} />;
+    return <PokeFallback size={size} name={alt} className={className} />;
   }
+
   return (
     <img
       src={url}
       width={size}
       height={size}
-      alt={title ?? ""}
-      title={title}
+      alt={alt}
+      title={title ?? alt}
       loading="lazy"
       className={`object-contain ${className ?? ""}`}
       onError={() => setFailed(true)}
@@ -30,7 +40,15 @@ export default function Sprite({ info, size = 24, className, title }: Props) {
   );
 }
 
-export function PokeFallback({ size, name, className }: { size: number; name?: string; className?: string }) {
+export function PokeFallback({
+  size,
+  name,
+  className,
+}: {
+  size: number;
+  name?: string;
+  className?: string;
+}) {
   return (
     <span
       title={name}
