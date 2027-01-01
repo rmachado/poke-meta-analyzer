@@ -539,6 +539,7 @@ interface SpeciesAccumulator {
   >;
   observedSpreadCount: number;
   observedNatures: Map<NatureName, number>;
+  marginalNatures: Map<NatureName, { count: number; naturePercent?: number }>;
   marginalSpreads: Map<
     string,
     {
@@ -659,6 +660,7 @@ export function buildThreatModelFromTeams(
           spreads: new Map(),
           observedSpreadCount: 0,
           observedNatures: new Map(),
+          marginalNatures: new Map(),
           marginalSpreads: new Map(),
         };
         accumulators.set(resolved.id, acc);
@@ -721,6 +723,18 @@ export function buildThreatModelFromTeams(
                 : {}),
               ...(mon.spreadMeta?.spreadPercent !== undefined
                 ? { spreadPercent: mon.spreadMeta.spreadPercent }
+                : {}),
+            });
+          }
+        } else if (mon.nature) {
+          const existing = acc.marginalNatures.get(mon.nature);
+          if (existing) {
+            existing.count += 1;
+          } else {
+            acc.marginalNatures.set(mon.nature, {
+              count: 1,
+              ...(mon.spreadMeta?.naturePercent !== undefined
+                ? { naturePercent: mon.spreadMeta.naturePercent }
                 : {}),
             });
           }
@@ -844,19 +858,36 @@ export function buildThreatModelFromTeams(
             isMarginal: true,
           }));
         } else {
-          const benchmark = buildBenchmarkSpread(acc.species, regulationId, dexFacade);
           const topObservedNature = [...acc.observedNatures.entries()].sort(
             (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
           )[0]?.[0];
-          repNature = topObservedNature ?? benchmark.nature;
-          repSps = benchmark.sps;
-          commonSpreads = [
-            {
-              nature: repNature,
-              sps: { ...repSps },
-              percent: 100,
-            },
-          ];
+          const topMarginalNature = [...acc.marginalNatures.entries()].sort(
+            (a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]),
+          )[0];
+
+          if (!topObservedNature && topMarginalNature) {
+            const [marginalNature, meta] = topMarginalNature;
+            repNature = marginalNature;
+            repSps = emptyStatLine();
+            repSpreadMeta = {
+              isMarginal: true,
+              ...(meta.naturePercent !== undefined
+                ? { naturePercent: clampPercent1(meta.naturePercent) }
+                : {}),
+            };
+            commonSpreads = [];
+          } else {
+            const benchmark = buildBenchmarkSpread(acc.species, regulationId, dexFacade);
+            repNature = topObservedNature ?? benchmark.nature;
+            repSps = benchmark.sps;
+            commonSpreads = [
+              {
+                nature: repNature,
+                sps: { ...repSps },
+                percent: 100,
+              },
+            ];
+          }
         }
       }
 

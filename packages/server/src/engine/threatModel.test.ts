@@ -613,6 +613,49 @@ describe("threatModel engine", () => {
         isMarginal: true,
       },
     ]);
+
+    // Nature-only marginal set (zero SPs) preserves reported nature & provenance without inventing a 100% joint spread.
+    const natureOnlyMarginalTeam = makeTeam("pikalytics-nature-only", [
+      makeSet("Rillaboom", {
+        nature: "Calm",
+        sps: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+        spreadMeta: {
+          isMarginal: true,
+          naturePercent: 80,
+        },
+      }),
+    ]);
+    const natureOnlyModel = buildThreatModelFromTeams([natureOnlyMarginalTeam], {
+      regulationId: DEFAULT_REG,
+      generatedAt: FIXED_TIME,
+    });
+    expect(() => ThreatModelSchema.parse(natureOnlyModel)).not.toThrow();
+    const natureOnlyThreat = natureOnlyModel.threats[0]!;
+    expect(natureOnlyThreat.pokemon.nature).toBe("Calm");
+    expect(natureOnlyThreat.pokemon.sps).toEqual({ hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 });
+    expect(natureOnlyThreat.pokemon.spreadMeta).toEqual({
+      isMarginal: true,
+      naturePercent: 80,
+    });
+    expect(natureOnlyThreat.commonSpreads).toEqual([]);
+
+    // Mixed with an observed joint spread: observed spread wins cleanly without marginal contamination.
+    const mixedNatureOnlyModel = buildThreatModelFromTeams(
+      [natureOnlyMarginalTeam, observedTeam],
+      {
+        regulationId: DEFAULT_REG,
+        generatedAt: FIXED_TIME,
+      },
+    );
+    expect(mixedNatureOnlyModel.threats[0]!.pokemon.nature).toBe("Jolly");
+    expect(mixedNatureOnlyModel.threats[0]!.pokemon.spreadMeta).toBeUndefined();
+    expect(mixedNatureOnlyModel.threats[0]!.commonSpreads).toEqual([
+      {
+        nature: "Jolly",
+        sps: { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 },
+        percent: 100,
+      },
+    ]);
   });
 
   it("builds a complete ThreatModel in Usage-Stats Mode directly from mocked Smogon chaos JSON", () => {
