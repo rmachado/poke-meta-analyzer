@@ -586,7 +586,7 @@ describe("Meta Explorer Dashboard", () => {
     ).toBeTruthy();
   });
 
-  it("reveals filter-coverage counters ranked outside the default top 10 when filtering", async () => {
+  it("reveals all matching counters ranked outside the default top 10 when filtering (including > 3 in same bucket)", async () => {
     const snapshot = makeRichSnapshot();
     const baseCounter = snapshot.counterMatrix.threats[0]!.counters[0]!;
     const fillers = Array.from({ length: 10 }, (_, idx) => ({
@@ -597,16 +597,16 @@ describe("Meta Explorer Dashboard", () => {
         speciesId: `fillermon${idx + 1}`,
       },
       roles: ["ohko-check" as const],
-      surviveVerdict: "never" as const,
+      surviveVerdict: "always" as const,
       isFromUsage: false,
       usagePercent: 0,
     }));
-    const redirectorOutsideTop10 = {
+    const redirectorsOutsideTop10 = Array.from({ length: 5 }, (_, idx) => ({
       ...baseCounter,
       pokemon: {
         ...baseCounter.pokemon,
-        species: "Amoonguss",
-        speciesId: "amoonguss",
+        species: `Redirector${idx + 1}`,
+        speciesId: `redirector${idx + 1}`,
         dexNum: 591,
         item: "Rocky Helmet",
         ability: "Regenerator",
@@ -614,11 +614,11 @@ describe("Meta Explorer Dashboard", () => {
         types: ["Grass", "Poison"],
       },
       roles: ["redirector" as const],
-      surviveVerdict: "always" as const,
-      isFromUsage: true,
-      usagePercent: 35.0,
-    };
-    snapshot.counterMatrix.threats[0]!.counters = [...fillers, redirectorOutsideTop10];
+      surviveVerdict: "never" as const,
+      isFromUsage: false,
+      usagePercent: 0,
+    }));
+    snapshot.counterMatrix.threats[0]!.counters = [...fillers, ...redirectorsOutsideTop10];
     sessionStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(snapshot));
 
     vi.stubGlobal(
@@ -635,12 +635,14 @@ describe("Meta Explorer Dashboard", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Counter Matrix" }));
     // Default view shows top 10 only
     expect(screen.getByText("FillerMon1")).toBeTruthy();
-    expect(screen.queryByText("Amoonguss")).toBeNull();
-    expect(screen.getByRole("button", { name: /Show all 11 counters/ })).toBeTruthy();
+    expect(screen.queryByText("Redirector1")).toBeNull();
+    expect(screen.getByRole("button", { name: /Show all 15 counters/ })).toBeTruthy();
 
-    // Filtering by Redirector finds Amoonguss ranked 11th immediately
+    // Filtering by Redirector finds ALL 5 redirectors ranked 11th..15th immediately
     fireEvent.click(screen.getByRole("button", { name: "Redirector" }));
-    expect(screen.getByText("Amoonguss")).toBeTruthy();
+    for (let i = 1; i <= 5; i++) {
+      expect(screen.getByText(`Redirector${i}`)).toBeTruthy();
+    }
     expect(screen.queryByText("FillerMon1")).toBeNull();
   });
 

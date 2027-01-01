@@ -11,7 +11,7 @@ import {
 } from "@poke-meta-analyzer/shared";
 import { describe, expect, it } from "vitest";
 import type { UsageProfile } from "../providers/base.js";
-import { buildCounterMatrix } from "./counterMatrix.js";
+import { buildCounterMatrix, selectCounterCandidates } from "./counterMatrix.js";
 import { buildPoolBenchmarkSpread, buildRosterPool, type RosterPoolCandidate } from "./rosterPool.js";
 
 function makeSet(
@@ -303,7 +303,7 @@ describe("counterMatrix", () => {
     expect(boosted.surviveVerdict).toBe("always");
   });
 
-  it("includes filter-coverage candidates ranked outside topPerThreat when ensureFilterCoverage is true", async () => {
+  it("returns all matching candidates beyond topPerThreat without a per-filter cap when ensureFilterCoverage is true", async () => {
     const threatModel = makeThreatModel(
       makeSet("Garchomp", {
         ability: "Rough Skin",
@@ -326,8 +326,8 @@ describe("counterMatrix", () => {
       isFromUsage: false,
     }));
 
-    // Lower-ranked redirector from usage that would be cut off by slice(0, 10).
-    const amoonguss: RosterPoolCandidate = {
+    // Five redirectors outside top 10 with identical surviveVerdict/usage bucket.
+    const redirectors: RosterPoolCandidate[] = Array.from({ length: 5 }, () => ({
       set: makeSet("Amoonguss", {
         item: "Rocky Helmet",
         ability: "Regenerator",
@@ -336,16 +336,17 @@ describe("counterMatrix", () => {
         moves: ["Spore", "Rage Powder", "Pollen Puff", "Protect"],
       }),
       baseStats: { hp: 114, atk: 85, def: 70, spa: 85, spd: 80, spe: 30 },
-      usagePercent: 18,
-      isFromUsage: true,
-    };
+      usagePercent: 0,
+      isFromUsage: false,
+    }));
 
-    const pool = [...fillers, amoonguss];
+    const pool = [...fillers, ...redirectors];
     const sliced = await buildCounterMatrix(threatModel, {
       pool,
       topPerThreat: 10,
       ensureFilterCoverage: false,
     });
+    expect(sliced.threats[0]!.counters.length).toBe(10);
     expect(sliced.threats[0]!.counters.some((c) => c.pokemon.speciesId === "amoonguss")).toBe(false);
 
     const covered = await buildCounterMatrix(threatModel, {
@@ -353,9 +354,41 @@ describe("counterMatrix", () => {
       topPerThreat: 10,
       ensureFilterCoverage: true,
     });
-    const found = covered.threats[0]!.counters.find((c) => c.pokemon.speciesId === "amoonguss");
-    expect(found).toBeDefined();
-    expect(found?.roles).toContain("redirector");
-    expect(found?.isFromUsage).toBe(true);
+    expect(covered.threats[0]!.counters.length).toBe(15);
+    const redirectorMatches = covered.threats[0]!.counters.filter(
+      (c) => c.roles.includes("redirector"),
+    );
+    expect(redirectorMatches.length).toBe(5);
+
+    // Also verify selectCounterCandidates retains ranks 11..15 directly (no cap of 3).
+    const baseCandidate = covered.threats[0]!.counters[0]!;
+    const ranked = [
+      ...Array.from({ length: 10 }, (_, idx) => ({
+        ...baseCandidate,
+        pokemon: { ...baseCandidate.pokemon, species: `Top${idx + 1}`, speciesId: `top${idx + 1}` },
+        roles: ["ohko-check" as const],
+        surviveVerdict: "always" as const,
+        usagePercent: 0,
+        isFromUsage: false,
+      })),
+      ...Array.from({ length: 5 }, (_, idx) => ({
+        ...baseCandidate,
+        pokemon: {
+          ...baseCandidate.pokemon,
+          species: `Redirector${idx + 1}`,
+          speciesId: `redirector${idx + 1}`,
+        },
+        roles: ["redirector" as const],
+        surviveVerdict: "never" as const,
+        usagePercent: 0,
+        isFromUsage: false,
+      })),
+    ];
+    expect(selectCounterCandidates(ranked, 10, false).length).toBe(10);
+    expect(
+      selectCounterCandidates(ranked, 10, true)
+        .filter((c) => c.roles.includes("redirector"))
+        .map((c) => c.pokemon.speciesId),
+    ).toEqual(["redirector1", "redirector2", "redirector3", "redirector4", "redirector5"]);
   });
 });
