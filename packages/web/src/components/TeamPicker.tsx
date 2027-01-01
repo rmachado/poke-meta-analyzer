@@ -121,9 +121,24 @@ export default function TeamPicker() {
   const analyzeAbortRef = useRef<AbortController | null>(null);
   const analyzeGenRef = useRef<number>(0);
 
+  const userPickedProviderRef = useRef(false);
+
   useEffect(() => {
     if (providers.length === 0) return;
     setSelectedProviderId((prev) => {
+      if (providers.some((p) => p.id === prev) && userPickedProviderRef.current) {
+        return prev;
+      }
+      const snapshotProvider =
+        activeSnapshot?.threatModel.source?.requestedProvider ??
+        activeSnapshot?.threatModel.source?.provider;
+      const fromSnapshot =
+        snapshotProvider && snapshotProvider !== "auto"
+          ? providers.find((p) => p.id === snapshotProvider)
+          : undefined;
+      if (fromSnapshot && !userPickedProviderRef.current) {
+        return fromSnapshot.id;
+      }
       if (providers.some((p) => p.id === prev)) return prev;
       const preferred =
         providers.find((p) => p.supportsUsage && p.configured !== false) ??
@@ -360,7 +375,12 @@ export default function TeamPicker() {
                 value={selectedProviderId}
                 disabled={configLoading || providers.length === 0}
                 onChange={(e) => {
-                  setSelectedProviderId(e.target.value as ProviderId);
+                  const nextProviderId = e.target.value as ProviderId;
+                  userPickedProviderRef.current = true;
+                  if (selectedProviderId !== "" && nextProviderId !== selectedProviderId) {
+                    setActiveSnapshot(null);
+                  }
+                  setSelectedProviderId(nextProviderId);
                 }}
               >
                 {providers.length === 0 && (

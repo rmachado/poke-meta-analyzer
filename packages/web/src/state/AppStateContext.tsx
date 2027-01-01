@@ -24,6 +24,11 @@ import type {
   RegulationId,
   Team,
 } from "../types";
+import {
+  deletePersistedSnapshot,
+  readPersistedSnapshot,
+  writePersistedSnapshot,
+} from "./snapshotStore";
 
 export const REGULATION_STORAGE_KEY = "pma.regulation_id.v1";
 export const SNAPSHOT_STORAGE_KEY = "pma.meta_snapshot.v1";
@@ -385,8 +390,27 @@ export function AppStateProvider({
   regulationIdRef.current = regulationId;
   const workspaceRef = useRef<TeambuilderWorkspace>(workspace);
   workspaceRef.current = workspace;
+  const snapshotMutationGenRef = useRef<number>(0);
   const toastIdRef = useRef<number>(0);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const hydrateSnapshotForRegulation = useCallback((targetReg: RegulationId) => {
+    const startGen = snapshotMutationGenRef.current;
+    void readPersistedSnapshot(targetReg, isValidStoredSnapshot).then((stored) => {
+      if (!stored) return;
+      if (regulationIdRef.current !== targetReg) return;
+      if (snapshotMutationGenRef.current !== startGen) return;
+      setActiveSnapshotState(stored);
+      writeStoredSnapshot(stored);
+    });
+  }, []);
+
+  // Hydrate full snapshot from IndexedDB on initial mount (handles >5MB snapshots
+  // and tab restarts that sessionStorage cannot retain).
+  useEffect(() => {
+    if (initialSnapshot !== undefined) return;
+    hydrateSnapshotForRegulation(regulationIdRef.current);
+  }, [initialSnapshot, hydrateSnapshotForRegulation]);
 
   useEffect(() => {
     return () => {
@@ -450,9 +474,13 @@ export function AppStateProvider({
         if (!initialRegulationId && !readStoredRegulationId() && serverDefault) {
           regulationIdRef.current = serverDefault;
           setRegulationIdState(serverDefault);
+          const cached = readStoredSnapshot(serverDefault);
           setActiveSnapshotState((prev) =>
-            prev && prev.regulationId === serverDefault ? prev : null,
+            prev && prev.regulationId === serverDefault ? prev : cached,
           );
+          if (initialSnapshot === undefined && !cached) {
+            hydrateSnapshotForRegulation(serverDefault);
+          }
           setWorkspace((prev) => {
             const ensured = ensureRegulationHasTeam(prev, serverDefault!);
             workspaceRef.current = ensured;
@@ -476,7 +504,7 @@ export function AppStateProvider({
       cancelled = true;
       controller.abort();
     };
-  }, [initialRegulationId, reloadToken]);
+  }, [initialRegulationId, initialSnapshot, hydrateSnapshotForRegulation, reloadToken]);
 
   const focusThreatCounters = useCallback((threatSpeciesId: string) => {
     const normalized = normalizeId(threatSpeciesId);
@@ -490,30 +518,47 @@ export function AppStateProvider({
   }, []);
 
   const setActiveSnapshot = useCallback((snapshot: AnalyzeResponse | null) => {
-    if (snapshot !== null && snapshot.regulationId !== regulationIdRef.current) {
+    const activeReg = regulationIdRef.current;
+    if (snapshot !== null && snapshot.regulationId !== activeReg) {
       return;
     }
+    snapshotMutationGenRef.current += 1;
     setActiveSnapshotState(snapshot);
     writeStoredSnapshot(snapshot);
+    if (snapshot) {
+      void writePersistedSnapshot(snapshot);
+    } else {
+      void deletePersistedSnapshot(activeReg);
+    }
   }, []);
 
-  const setRegulationId = useCallback((nextId: RegulationId) => {
-    regulationIdRef.current = nextId;
-    setRegulationIdState(nextId);
-    writeStoredRegulationId(nextId);
-    setActiveSnapshotState((prev) => {
-      const next = prev && prev.regulationId === nextId ? prev : null;
-      if (next !== prev) {
-        writeStoredSnapshot(next);
+  const setRegulationId = useCallback(
+    (nextId: RegulationId) => {
+      if (nextId === regulationIdRef.current) return;
+      regulationIdRef.current = nextId;
+      snapshotMutationGenRef.current += 1;
+      setRegulationIdState(nextId);
+      writeStoredRegulationId(nextId);
+      // Do NOT delete the previous regulation's IndexedDB entry; each regulation
+      // keeps its own persisted snapshot so switching back restores it immediately.
+      const cached = readStoredSnapshot(nextId);
+      setActiveSnapshotState(cached);
+      if (cached) {
+        writeStoredSnapshot(cached);
+      } else {
+        writeStoredSnapshot(null);
       }
-      return next;
-    });
-    setWorkspace((prev) => {
-      const ensured = ensureRegulationHasTeam(prev, nextId);
-      workspaceRef.current = ensured;
-      return ensured;
-    });
-  }, []);
+      if (initialSnapshot === undefined) {
+        hydrateSnapshotForRegulation(nextId);
+      }
+      setWorkspace((prev) => {
+        const ensured = ensureRegulationHasTeam(prev, nextId);
+        workspaceRef.current = ensured;
+        return ensured;
+      });
+    },
+    [initialSnapshot, hydrateSnapshotForRegulation],
+  );
 
   const createTeam = useCallback(
     (name?: string): Team => {

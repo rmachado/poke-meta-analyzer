@@ -324,4 +324,36 @@ describe("TeamPicker", () => {
     const analyzeButton = screen.getByRole("button", { name: "Analyze Meta" }) as HTMLButtonElement;
     expect(analyzeButton.disabled).toBe(true);
   });
+
+  it("clears the active analysis snapshot when the user switches to another provider", async () => {
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const cfg = mockConfigResponse(url);
+      if (cfg) return cfg;
+      if (url === "/api/analyze") {
+        return new Response(JSON.stringify(makeSnapshot("m-d", "Smogon M-D Snapshot")), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ error: "unexpected" }), { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("option", { name: "Smogon Usage Stats" })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Analyze Meta" }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Active Meta Snapshot")).toBeTruthy();
+    });
+
+    // Explicitly switching provider clears the previous provider's analysis
+    fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "labmaus" } });
+    expect(screen.queryByLabelText("Active Meta Snapshot")).toBeNull();
+  });
 });
