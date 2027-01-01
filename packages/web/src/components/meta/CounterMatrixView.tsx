@@ -1,5 +1,6 @@
-import { Search } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { normalizeId } from "@poke-meta-analyzer/shared";
+import { Search, X } from "lucide-react";
+import { useMemo, useState } from "react";
 import type { CounterCandidate, CounterMatrix, CounterRole } from "../../types";
 import Sprite from "../Sprite";
 import CounterRow from "./CounterRow";
@@ -14,7 +15,8 @@ interface CounterMatrixViewProps {
   counterMatrix: CounterMatrix;
   draftSpeciesIds: Set<string>;
   onAddToTeam: (counter: CounterCandidate) => void;
-  initialThreatSearch?: string;
+  focusedThreatId?: string | null;
+  onClearFocusedThreat?: () => void;
 }
 
 const SURVIVE_OPTIONS: readonly { value: MinSurviveFilter; label: string }[] = [
@@ -27,19 +29,24 @@ export default function CounterMatrixView({
   counterMatrix,
   draftSpeciesIds,
   onAddToTeam,
-  initialThreatSearch = "",
+  focusedThreatId = null,
+  onClearFocusedThreat,
 }: CounterMatrixViewProps) {
   const [roleFilter, setRoleFilter] = useState<"all" | CounterRole>("all");
   const [minSurvive, setMinSurvive] = useState<MinSurviveFilter>("all");
   const [metaOnly, setMetaOnly] = useState<boolean>(false);
-  const [threatSearch, setThreatSearch] = useState<string>(initialThreatSearch);
+  const [threatSearch, setThreatSearch] = useState<string>("");
   const [expandedThreats, setExpandedThreats] = useState<Set<string>>(() => new Set());
 
-  useEffect(() => {
-    if (initialThreatSearch) {
-      setThreatSearch(initialThreatSearch);
-    }
-  }, [initialThreatSearch]);
+  const normalizedFocusId = focusedThreatId ? normalizeId(focusedThreatId) : null;
+  const focusedReport = useMemo(() => {
+    if (!normalizedFocusId) return null;
+    return (
+      counterMatrix.threats.find(
+        (report) => normalizeId(report.threatSpeciesId) === normalizedFocusId,
+      ) ?? null
+    );
+  }, [counterMatrix.threats, normalizedFocusId]);
 
   const hasActiveFilter = roleFilter !== "all" || minSurvive !== "all" || metaOnly;
 
@@ -59,6 +66,9 @@ export default function CounterMatrixView({
     const query = threatSearch.trim().toLowerCase();
     return counterMatrix.threats
       .filter((report) => {
+        if (normalizedFocusId) {
+          return normalizeId(report.threatSpeciesId) === normalizedFocusId;
+        }
         if (!query) return true;
         return report.threatSpecies.toLowerCase().includes(query);
       })
@@ -70,7 +80,7 @@ export default function CounterMatrixView({
           metaOnly,
         }),
       }));
-  }, [counterMatrix.threats, roleFilter, minSurvive, metaOnly, threatSearch]);
+  }, [counterMatrix.threats, normalizedFocusId, roleFilter, minSurvive, metaOnly, threatSearch]);
 
   if (counterMatrix.threats.length === 0) {
     return (
@@ -92,11 +102,35 @@ export default function CounterMatrixView({
               aria-label="Filter threats in counter matrix"
               type="search"
               value={threatSearch}
-              onChange={(e) => setThreatSearch(e.target.value)}
+              onChange={(e) => {
+                if (normalizedFocusId && onClearFocusedThreat) {
+                  onClearFocusedThreat();
+                }
+                setThreatSearch(e.target.value);
+              }}
               placeholder="Jump to threat…"
               className="w-full rounded-lg border border-slate-700 bg-slate-900 py-1.5 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
             />
           </label>
+
+          {normalizedFocusId && (
+            <div
+              data-testid="focused-threat-chip"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/50 bg-sky-500/15 px-2.5 py-1 text-xs font-medium text-sky-100"
+            >
+              <span>Focused: {focusedReport?.threatSpecies ?? focusedThreatId}</span>
+              {onClearFocusedThreat && (
+                <button
+                  type="button"
+                  aria-label="Clear focused threat"
+                  onClick={onClearFocusedThreat}
+                  className="rounded p-0.5 text-sky-300 hover:bg-sky-500/20 hover:text-white"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="inline-flex rounded-lg border border-slate-700 bg-slate-900 p-0.5 text-xs">
             <button

@@ -2,6 +2,7 @@ import {
   CHAMPIONS_LEVEL,
   CHAMPIONS_MAX_STAT_SP,
   CHAMPIONS_MAX_TOTAL_SP,
+  STAT_KEYS,
   calcDamage,
   calcEffectiveSpeed,
   calcEffectiveStats,
@@ -325,6 +326,16 @@ export function getMaxAllowedSpForStat(currentSps: StatLine, stat: StatKey): num
     currentVal,
     Math.min(CHAMPIONS_MAX_STAT_SP, CHAMPIONS_MAX_TOTAL_SP - otherTotal),
   );
+}
+
+export function isValidChampionsSpread(sps: StatLine): boolean {
+  for (const key of STAT_KEYS) {
+    const val = sps[key];
+    if (!Number.isFinite(val) || !Number.isInteger(val) || val < 0 || val > CHAMPIONS_MAX_STAT_SP) {
+      return false;
+    }
+  }
+  return totalSp(sps) <= CHAMPIONS_MAX_TOTAL_SP;
 }
 
 export function spsEqual(a: StatLine, b: StatLine): boolean {

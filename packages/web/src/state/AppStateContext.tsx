@@ -2,6 +2,7 @@ import {
   DEFAULT_REGULATION,
   RegulationIdSchema,
   listRegulations,
+  normalizeId,
 } from "@poke-meta-analyzer/shared";
 import {
   createContext,
@@ -294,9 +295,9 @@ export interface AppStateContextValue {
   providers: ProviderMetadata[];
   activeTab: AppTab;
   setActiveTab: (tab: AppTab) => void;
-  /** Optional one-shot threat species to focus inside Meta Explorer -> Counter Matrix. */
-  metaFocusThreat: string | null;
-  focusThreatCounters: (threatSpecies: string) => void;
+  /** Optional one-shot exact threat species ID to focus inside Meta Explorer -> Counter Matrix. */
+  metaFocusThreatId: string | null;
+  focusThreatCounters: (threatSpeciesId: string) => void;
   clearMetaFocusThreat: () => void;
   activeSnapshot: AnalyzeResponse | null;
   setActiveSnapshot: (snapshot: AnalyzeResponse | null) => void;
@@ -359,7 +360,7 @@ export function AppStateProvider({
   });
   const [providers, setProviders] = useState<ProviderMetadata[]>([]);
   const [activeTab, setActiveTab] = useState<AppTab>(initialTab);
-  const [metaFocusThreat, setMetaFocusThreat] = useState<string | null>(null);
+  const [metaFocusThreatId, setMetaFocusThreatId] = useState<string | null>(null);
   const [activeSnapshot, setActiveSnapshotState] = useState<AnalyzeResponse | null>(() => {
     const startReg = initialRegulationId ?? readStoredRegulationId() ?? DEFAULT_REGULATION;
     if (initialSnapshot !== undefined) {
@@ -477,13 +478,15 @@ export function AppStateProvider({
     };
   }, [initialRegulationId, reloadToken]);
 
-  const focusThreatCounters = useCallback((threatSpecies: string) => {
-    setMetaFocusThreat(threatSpecies);
+  const focusThreatCounters = useCallback((threatSpeciesId: string) => {
+    const normalized = normalizeId(threatSpeciesId);
+    if (!normalized) return;
+    setMetaFocusThreatId(normalized);
     setActiveTab("meta");
   }, []);
 
   const clearMetaFocusThreat = useCallback(() => {
-    setMetaFocusThreat(null);
+    setMetaFocusThreatId(null);
   }, []);
 
   const setActiveSnapshot = useCallback((snapshot: AnalyzeResponse | null) => {
@@ -804,7 +807,7 @@ export function AppStateProvider({
       providers,
       activeTab,
       setActiveTab,
-      metaFocusThreat,
+      metaFocusThreatId,
       focusThreatCounters,
       clearMetaFocusThreat,
       activeSnapshot,
@@ -840,7 +843,7 @@ export function AppStateProvider({
       setRegulationId,
       providers,
       activeTab,
-      metaFocusThreat,
+      metaFocusThreatId,
       focusThreatCounters,
       clearMetaFocusThreat,
       activeSnapshot,

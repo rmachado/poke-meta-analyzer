@@ -422,7 +422,10 @@ describe("TeamEvaluator", () => {
 
     fireEvent.click(within(heatmapSection).getByRole("button", { name: "Tailwind (ours)" }));
     expect(within(heatmapSection).getByTestId("heatmap-cell-0-fluttermane").textContent).toContain("▲");
-    // Speed-only toggle does not trigger a redundant /api/evaluate call
+    fireEvent.click(within(heatmapSection).getByRole("button", { name: "Trick Room" }));
+    fireEvent.click(within(heatmapSection).getByRole("button", { name: "Trick Room" }));
+    // Wait past the 180ms evaluate debounce to prove speed-only toggles do not trigger /api/evaluate
+    await new Promise((resolve) => setTimeout(resolve, 260));
     expect(evalCalls.length).toBe(1);
 
     // Damage toggle (Reflect) triggers a new /api/evaluate call with field.isReflect = true
@@ -442,14 +445,231 @@ describe("TeamEvaluator", () => {
     const trRows = within(ladderSection).getAllByRole("row").slice(1);
     expect(trRows[0]!.textContent).toContain("Incineroar"); // 82 slowest moves first
 
-    // Clicking coverage gap button navigates straight to Meta Explorer -> Counter Matrix filtered to Flutter Mane
+    // Clicking coverage gap button navigates straight to Meta Explorer -> Counter Matrix focused to exact ID
     fireEvent.click(within(gapCard).getByRole("button", { name: /view counters in meta explorer/i }));
     await waitFor(() => {
-      expect(screen.getByLabelText("Filter threats in counter matrix")).toBeTruthy();
+      expect(screen.getByTestId("focused-threat-chip")).toBeTruthy();
     });
+    expect(screen.getByTestId("focused-threat-chip").textContent).toContain("Flutter Mane");
     expect(
       (screen.getByLabelText("Filter threats in counter matrix") as HTMLInputElement).value,
-    ).toBe("Flutter Mane");
+    ).toBe("");
+    expect(screen.getByLabelText("Counters for Flutter Mane")).toBeTruthy();
+    expect(screen.queryByLabelText("Counters for Incineroar")).toBeNull();
+  });
+
+  it("focuses exact normalized threat ID for Mew without showing Mewtwo counters", async () => {
+    seedTeam([GARCHOMP]);
+
+    const mewSet: PokemonSet = {
+      species: "Mew",
+      speciesId: "mew",
+      dexNum: 151,
+      item: "Leftovers",
+      ability: "Synchronize",
+      level: 50,
+      nature: "Timid",
+      sps: { hp: 32, atk: 0, def: 0, spa: 2, spd: 0, spe: 32 },
+      moves: ["Psychic", "Protect"],
+      isMega: false,
+      types: ["Psychic"],
+    };
+    const mewtwoSet: PokemonSet = {
+      species: "Mewtwo",
+      speciesId: "mewtwo",
+      dexNum: 150,
+      item: "Life Orb",
+      ability: "Pressure",
+      level: 50,
+      nature: "Timid",
+      sps: { hp: 2, atk: 0, def: 0, spa: 32, spd: 0, spe: 32 },
+      moves: ["Psystrike", "Protect"],
+      isMega: false,
+      types: ["Psychic"],
+    };
+
+    const mewThreat: MetaThreat = {
+      pokemon: mewSet,
+      teamsUsedOn: 10,
+      usagePercent: 30,
+      itemDistribution: { Leftovers: 100 },
+      abilityDistribution: { Synchronize: 100 },
+      moveDistribution: { Psychic: 100 },
+      teammates: {},
+      commonSpreads: [{ nature: "Timid", sps: mewSet.sps, percent: 100 }],
+    };
+    const mewtwoThreat: MetaThreat = {
+      pokemon: mewtwoSet,
+      teamsUsedOn: 8,
+      usagePercent: 25,
+      itemDistribution: { "Life Orb": 100 },
+      abilityDistribution: { Pressure: 100 },
+      moveDistribution: { Psystrike: 100 },
+      teammates: {},
+      commonSpreads: [{ nature: "Timid", sps: mewtwoSet.sps, percent: 100 }],
+    };
+
+    const snapshot: AnalyzeResponse = {
+      regulationId: "m-d",
+      threatModel: {
+        regulationId: "m-d",
+        sourceSummary: "Mew vs Mewtwo Test",
+        totalTeams: 20,
+        threats: [mewThreat, mewtwoThreat],
+        cores: [],
+        archetypes: [],
+        speedLadder: [],
+        generatedAt: "2027-01-01T00:00:00.000Z",
+      },
+      counterMatrix: {
+        regulationId: "m-d",
+        poolSize: 10,
+        threats: [
+          {
+            threatSpecies: "Mew",
+            threatSpeciesId: "mew",
+            usagePercent: 30,
+            threatPokemon: mewSet,
+            counters: [],
+          },
+          {
+            threatSpecies: "Mewtwo",
+            threatSpeciesId: "mewtwo",
+            usagePercent: 25,
+            threatPokemon: mewtwoSet,
+            counters: [],
+          },
+        ],
+        generatedAt: "2027-01-01T00:00:00.000Z",
+      },
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === "/api/regulations") {
+          return new Response(JSON.stringify(listRegulations("m-d")), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (url === "/api/providers") {
+          return new Response(
+            JSON.stringify({
+              providers: [
+                { id: "smogon", name: "Smogon Usage Stats", supportsTeams: false, supportsUsage: true, configured: true },
+              ],
+              defaultRegulation: "m-d",
+              regulations: listRegulations("m-d"),
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url === "/api/evaluate") {
+          const req = JSON.parse(String(init?.body ?? "{}")) as EvaluateRequest;
+          const base = makeFakeEvaluation(req);
+          base.offensiveCoverage.coverageGaps = [
+            {
+              ...base.offensiveCoverage.coverageGaps[0]!,
+              threatSpecies: "Mew",
+              threatSpeciesId: "mew",
+              usagePercent: 30,
+            },
+          ];
+          return new Response(JSON.stringify(base), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify({ error: "unexpected " + url }), { status: 404 });
+      }),
+    );
+
+    const { AppShell } = await import("../../App");
+    render(
+      <AppStateProvider initialTab="evaluator" initialRegulationId="m-d" initialSnapshot={snapshot}>
+        <AppShell />
+      </AppStateProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("coverage-gap-mew")).toBeTruthy();
+    });
+
+    fireEvent.click(
+      within(screen.getByTestId("coverage-gap-mew")).getByRole("button", {
+        name: /view counters in meta explorer/i,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("focused-threat-chip")).toBeTruthy();
+    });
+    expect(screen.getByLabelText("Counters for Mew")).toBeTruthy();
+    expect(screen.queryByLabelText("Counters for Mewtwo")).toBeNull();
+
+    // Clearing focus restores both Mew and Mewtwo
+    fireEvent.click(screen.getByRole("button", { name: "Clear focused threat" }));
+    expect(screen.getByLabelText("Counters for Mew")).toBeTruthy();
+    expect(screen.getByLabelText("Counters for Mewtwo")).toBeTruthy();
+  });
+
+  it("blocks Apply SP to Team in Inline Calc Drawer while spread exceeds 66 SP cap", async () => {
+    const overBudgetMon: PokemonSet = {
+      ...GARCHOMP,
+      sps: { hp: 32, atk: 32, def: 10, spa: 0, spd: 0, spe: 0 }, // 74/66 SP
+    };
+    seedTeam([overBudgetMon]);
+    vi.stubGlobal("fetch", mockFetch());
+
+    const { AppShell } = await import("../../App");
+    render(
+      <AppStateProvider
+        initialTab="evaluator"
+        initialRegulationId="m-d"
+        initialSnapshot={makeSnapshot()}
+      >
+        <AppShell />
+      </AppStateProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("heatmap-cell-0-incineroar")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByTestId("heatmap-cell-0-incineroar"));
+    const dialog = screen.getByRole("dialog", { name: /Garchomp vs Incineroar Inline Calculator/i });
+
+    const defInput = within(dialog).getByLabelText("Def SP") as HTMLInputElement;
+    const applyBtn = within(dialog).getByRole("button", {
+      name: "Apply SP to Team",
+    }) as HTMLButtonElement;
+
+    // Reduce from 74 -> 73 SP: dirty, but still illegal above 66 cap -> Apply MUST remain disabled
+    fireEvent.change(defInput, { target: { value: "9" } });
+    expect(within(dialog).getByTestId("drawer-sp-budget").textContent).toContain("73/66 SP");
+    expect(within(dialog).getByTestId("drawer-sp-invalid-warning")).toBeTruthy();
+    expect(applyBtn.disabled).toBe(true);
+
+    // Reduce down to 66 SP -> warning clears and Apply becomes enabled
+    fireEvent.change(defInput, { target: { value: "2" } });
+    expect(within(dialog).getByTestId("drawer-sp-budget").textContent).toContain("66/66 SP");
+    expect(within(dialog).queryByTestId("drawer-sp-invalid-warning")).toBeNull();
+    expect(applyBtn.disabled).toBe(false);
+
+    fireEvent.click(applyBtn);
+    const stored = JSON.parse(localStorage.getItem(TEAMBUILDER_STORAGE_KEY)!) as {
+      teams: Team[];
+    };
+    expect(stored.teams[0]!.pokemon[0]!.sps).toEqual({
+      hp: 32,
+      atk: 32,
+      def: 2,
+      spa: 0,
+      spd: 0,
+      spe: 0,
+    });
   });
 
   it("opens Inline Calc Drawer on cell click, updates calcs live on SP tweak, and applies SP to Team", async () => {

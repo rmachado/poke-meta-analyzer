@@ -12,6 +12,7 @@ import {
   formatCellKo,
   getMaxAllowedSpForStat,
   getThreatsCarryingType,
+  isValidChampionsSpread,
   HEATMAP_FIELD_DEFAULTS,
 } from "./evaluatorUtils";
 
@@ -151,6 +152,15 @@ describe("evaluatorUtils", () => {
     const over = { hp: 32, atk: 32, def: 10, spa: 0, spd: 0, spe: 0 };
     expect(clampStatSpWithBudget(over, "def", 12)).toEqual(over);
     expect(clampStatSpWithBudget(over, "def", 2)).toEqual({ ...over, def: 2 });
+
+    // Validation rejects over-cap totals and out-of-range/non-integer per-stat values
+    expect(isValidChampionsSpread(full)).toBe(true);
+    expect(isValidChampionsSpread({ hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 })).toBe(true);
+    expect(isValidChampionsSpread(over)).toBe(false);
+    expect(isValidChampionsSpread({ hp: 32, atk: 32, def: 9, spa: 0, spd: 0, spe: 0 })).toBe(false);
+    expect(isValidChampionsSpread({ hp: 33, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 })).toBe(false);
+    expect(isValidChampionsSpread({ hp: -1, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 })).toBe(false);
+    expect(isValidChampionsSpread({ hp: 1.5, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 })).toBe(false);
   });
 
   it("formats compact cell KO labels and derives verdict consistently", () => {

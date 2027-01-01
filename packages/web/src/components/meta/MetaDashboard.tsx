@@ -28,21 +28,21 @@ export default function MetaDashboard({ snapshot }: { snapshot: AnalyzeResponse 
     addPokemonToTeam,
     showToast,
     setActiveTab,
-    metaFocusThreat,
+    metaFocusThreatId,
     clearMetaFocusThreat,
   } = useAppState();
   const [subView, setSubView] = useState<MetaSubView>("threats");
-  const [counterFocusQuery, setCounterFocusQuery] = useState<string>("");
+  const [focusedThreatId, setFocusedThreatId] = useState<string | null>(null);
   const [selectedThreat, setSelectedThreat] = useState<MetaThreat | null>(null);
   const [coreFilter, setCoreFilter] = useState<string[] | null>(null);
   const [inspectedTeam, setInspectedTeam] = useState<Team | null>(null);
 
   useEffect(() => {
-    if (!metaFocusThreat) return;
+    if (!metaFocusThreatId) return;
     setSubView("counters");
-    setCounterFocusQuery(metaFocusThreat);
+    setFocusedThreatId(metaFocusThreatId);
     clearMetaFocusThreat();
-  }, [metaFocusThreat, clearMetaFocusThreat]);
+  }, [metaFocusThreatId, clearMetaFocusThreat]);
 
   const draftSpeciesIds = useMemo(
     () => new Set(draftTeam.map((mon) => mon.speciesId)),
@@ -166,7 +166,8 @@ export default function MetaDashboard({ snapshot }: { snapshot: AnalyzeResponse 
           counterMatrix={snapshot.counterMatrix}
           draftSpeciesIds={draftSpeciesIds}
           onAddToTeam={handleAddToTeam}
-          initialThreatSearch={counterFocusQuery}
+          focusedThreatId={focusedThreatId}
+          onClearFocusedThreat={() => setFocusedThreatId(null)}
         />
       )}
 
