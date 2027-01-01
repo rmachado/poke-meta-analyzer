@@ -1,5 +1,5 @@
 import { Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { CounterCandidate, CounterMatrix, CounterRole } from "../../types";
 import Sprite from "../Sprite";
 import CounterRow from "./CounterRow";
@@ -14,6 +14,7 @@ interface CounterMatrixViewProps {
   counterMatrix: CounterMatrix;
   draftSpeciesIds: Set<string>;
   onAddToTeam: (counter: CounterCandidate) => void;
+  initialThreatSearch?: string;
 }
 
 const SURVIVE_OPTIONS: readonly { value: MinSurviveFilter; label: string }[] = [
@@ -26,12 +27,19 @@ export default function CounterMatrixView({
   counterMatrix,
   draftSpeciesIds,
   onAddToTeam,
+  initialThreatSearch = "",
 }: CounterMatrixViewProps) {
   const [roleFilter, setRoleFilter] = useState<"all" | CounterRole>("all");
   const [minSurvive, setMinSurvive] = useState<MinSurviveFilter>("all");
   const [metaOnly, setMetaOnly] = useState<boolean>(false);
-  const [threatSearch, setThreatSearch] = useState<string>("");
+  const [threatSearch, setThreatSearch] = useState<string>(initialThreatSearch);
   const [expandedThreats, setExpandedThreats] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    if (initialThreatSearch) {
+      setThreatSearch(initialThreatSearch);
+    }
+  }, [initialThreatSearch]);
 
   const hasActiveFilter = roleFilter !== "all" || minSurvive !== "all" || metaOnly;
 

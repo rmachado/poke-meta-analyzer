@@ -1,5 +1,5 @@
 import { AlertTriangle, Gauge, Layers, ShieldAlert, Users } from "lucide-react";
-import { useMemo, useState, type ComponentType } from "react";
+import { useEffect, useMemo, useState, type ComponentType } from "react";
 import { useAppState } from "../../state";
 import type { AnalyzeResponse, CounterCandidate, MetaThreat, Team } from "../../types";
 import TeamDetailsModal from "../TeamDetailsModal";
@@ -23,11 +23,26 @@ const SUB_VIEWS: readonly {
 ];
 
 export default function MetaDashboard({ snapshot }: { snapshot: AnalyzeResponse }) {
-  const { draftTeam, addPokemonToTeam, showToast, setActiveTab } = useAppState();
+  const {
+    draftTeam,
+    addPokemonToTeam,
+    showToast,
+    setActiveTab,
+    metaFocusThreat,
+    clearMetaFocusThreat,
+  } = useAppState();
   const [subView, setSubView] = useState<MetaSubView>("threats");
+  const [counterFocusQuery, setCounterFocusQuery] = useState<string>("");
   const [selectedThreat, setSelectedThreat] = useState<MetaThreat | null>(null);
   const [coreFilter, setCoreFilter] = useState<string[] | null>(null);
   const [inspectedTeam, setInspectedTeam] = useState<Team | null>(null);
+
+  useEffect(() => {
+    if (!metaFocusThreat) return;
+    setSubView("counters");
+    setCounterFocusQuery(metaFocusThreat);
+    clearMetaFocusThreat();
+  }, [metaFocusThreat, clearMetaFocusThreat]);
 
   const draftSpeciesIds = useMemo(
     () => new Set(draftTeam.map((mon) => mon.speciesId)),
@@ -151,6 +166,7 @@ export default function MetaDashboard({ snapshot }: { snapshot: AnalyzeResponse 
           counterMatrix={snapshot.counterMatrix}
           draftSpeciesIds={draftSpeciesIds}
           onAddToTeam={handleAddToTeam}
+          initialThreatSearch={counterFocusQuery}
         />
       )}
 

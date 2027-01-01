@@ -1,5 +1,6 @@
 import { AlertCircle, BarChart3, Grid3X3, RefreshCw, Wrench } from "lucide-react";
 import type { ComponentType } from "react";
+import TeamEvaluator from "./components/evaluator/TeamEvaluator";
 import MetaDashboard from "./components/meta/MetaDashboard";
 import Teambuilder from "./components/teambuilder/Teambuilder";
 import TeamPicker from "./components/TeamPicker";
@@ -148,39 +149,7 @@ export function AppShell() {
 
         {activeTab === "teambuilder" && <Teambuilder />}
 
-        {activeTab === "evaluator" && (
-          <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-6 space-y-4">
-            <div className="flex items-center gap-2">
-              <Grid3X3 className="h-5 w-5 text-emerald-400" />
-              <h2 className="text-base font-semibold">Team Evaluator</h2>
-            </div>
-            <p className="text-sm text-slate-300">
-              Live 6×N matchup heatmap, defensive weakness grid, coverage gap report, and interleaved speed ladder arrive in Phase 3.4.
-            </p>
-            <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-4 text-xs text-slate-400">
-              {activeSnapshot ? (
-                <span>
-                  Meta Snapshot loaded for{" "}
-                  <strong className="text-emerald-300">{activeRegulation.name}</strong>:{" "}
-                  {activeSnapshot.threatModel.threats.length} threats ({activeSnapshot.threatModel.sourceSummary}).
-                </span>
-              ) : (
-                <span>
-                  No Meta Snapshot loaded for{" "}
-                  <strong className="text-slate-200">{activeRegulation.name}</strong> yet. Run an analysis in{" "}
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("meta")}
-                    className="text-sky-400 hover:underline"
-                  >
-                    Meta Explorer
-                  </button>{" "}
-                  to populate threats and counters.
-                </span>
-              )}
-            </div>
-          </section>
-        )}
+        {activeTab === "evaluator" && <TeamEvaluator />}
       </main>
       <Toast toast={toast} onDismiss={dismissToast} />
     </div>

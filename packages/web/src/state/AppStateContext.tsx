@@ -294,6 +294,10 @@ export interface AppStateContextValue {
   providers: ProviderMetadata[];
   activeTab: AppTab;
   setActiveTab: (tab: AppTab) => void;
+  /** Optional one-shot threat species to focus inside Meta Explorer -> Counter Matrix. */
+  metaFocusThreat: string | null;
+  focusThreatCounters: (threatSpecies: string) => void;
+  clearMetaFocusThreat: () => void;
   activeSnapshot: AnalyzeResponse | null;
   setActiveSnapshot: (snapshot: AnalyzeResponse | null) => void;
   /** Teams saved in localStorage scoped to the active regulation. */
@@ -355,6 +359,7 @@ export function AppStateProvider({
   });
   const [providers, setProviders] = useState<ProviderMetadata[]>([]);
   const [activeTab, setActiveTab] = useState<AppTab>(initialTab);
+  const [metaFocusThreat, setMetaFocusThreat] = useState<string | null>(null);
   const [activeSnapshot, setActiveSnapshotState] = useState<AnalyzeResponse | null>(() => {
     const startReg = initialRegulationId ?? readStoredRegulationId() ?? DEFAULT_REGULATION;
     if (initialSnapshot !== undefined) {
@@ -471,6 +476,15 @@ export function AppStateProvider({
       controller.abort();
     };
   }, [initialRegulationId, reloadToken]);
+
+  const focusThreatCounters = useCallback((threatSpecies: string) => {
+    setMetaFocusThreat(threatSpecies);
+    setActiveTab("meta");
+  }, []);
+
+  const clearMetaFocusThreat = useCallback(() => {
+    setMetaFocusThreat(null);
+  }, []);
 
   const setActiveSnapshot = useCallback((snapshot: AnalyzeResponse | null) => {
     if (snapshot !== null && snapshot.regulationId !== regulationIdRef.current) {
@@ -790,6 +804,9 @@ export function AppStateProvider({
       providers,
       activeTab,
       setActiveTab,
+      metaFocusThreat,
+      focusThreatCounters,
+      clearMetaFocusThreat,
       activeSnapshot,
       setActiveSnapshot,
       teams,
@@ -823,6 +840,9 @@ export function AppStateProvider({
       setRegulationId,
       providers,
       activeTab,
+      metaFocusThreat,
+      focusThreatCounters,
+      clearMetaFocusThreat,
       activeSnapshot,
       setActiveSnapshot,
       teams,
