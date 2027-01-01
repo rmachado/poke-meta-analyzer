@@ -55,3 +55,18 @@ export {
   type ValidationSeverity,
   type ValidationTeamInput,
 } from "./validation.js";
+
+export {
+  CommonSpreadSchema,
+  MetaArchetypeSchema,
+  MetaCoreSchema,
+  MetaThreatSchema,
+  SpeedLadderEntrySchema,
+  ThreatModelSchema,
+  type CommonSpread,
+  type MetaArchetype,
+  type MetaCore,
+  type MetaThreat,
+  type SpeedLadderEntry,
+  type ThreatModel,
+} from "./analysis.js";
