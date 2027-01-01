@@ -14,7 +14,7 @@ import {
   Swords,
   Wind,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { cn } from "../../lib/utils";
 import type {
   CalcTerrain,
@@ -677,6 +677,11 @@ export default function InlineCalcDrawer({
                         max={CHAMPIONS_MAX_STAT_SP}
                         value={value}
                         onChange={(e) => updateStatSp(stat, Number(e.target.value))}
+                        style={
+                          {
+                            "--slider-fill": `${(Math.max(0, Math.min(CHAMPIONS_MAX_STAT_SP, value)) / CHAMPIONS_MAX_STAT_SP) * 100}%`,
+                          } as CSSProperties
+                        }
                         className="pma-slider w-full"
                       />
                     </div>

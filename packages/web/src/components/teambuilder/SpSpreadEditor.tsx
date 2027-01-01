@@ -14,7 +14,7 @@ import {
   type StatLine,
 } from "@poke-meta-analyzer/shared";
 import { ChevronDown, ChevronRight, Download, Loader2, RotateCcw } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { fetchSpeciesUsage } from "../../api";
 import { cn } from "../../lib/utils";
 import type { PokemonSet, RegulationId } from "../../types";
@@ -448,6 +448,11 @@ export default function SpSpreadEditor({
                   aria-label={`${STAT_LABELS[stat]} SP slider`}
                   value={Math.max(0, Math.min(CHAMPIONS_MAX_STAT_SP, spValue))}
                   onChange={(e) => setStatSp(stat, e.target.value)}
+                  style={
+                    {
+                      "--slider-fill": `${(Math.max(0, Math.min(CHAMPIONS_MAX_STAT_SP, spValue)) / CHAMPIONS_MAX_STAT_SP) * 100}%`,
+                    } as CSSProperties
+                  }
                   className="pma-slider w-full"
                 />
               </div>

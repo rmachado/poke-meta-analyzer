@@ -93,7 +93,7 @@
   }
 }
 
-/* Accessible styled range slider thumb */
+/* Accessible styled range slider with filled progress track */
 input[type="range"].pma-slider {
   -webkit-appearance: none;
   appearance: none;
@@ -102,22 +102,28 @@ input[type="range"].pma-slider {
 }
 
 input[type="range"].pma-slider::-webkit-slider-runnable-track {
-  height: 6px;
+  height: 7px;
   border-radius: 9999px;
-  background: hsl(var(--muted) / 1);
+  background: linear-gradient(
+    to right,
+    hsl(var(--primary)) 0%,
+    hsl(var(--primary)) var(--slider-fill, 0%),
+    hsl(var(--muted)) var(--slider-fill, 0%),
+    hsl(var(--muted)) 100%
+  );
   border: 1px solid hsl(var(--border) / 0.9);
 }
 
 input[type="range"].pma-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  margin-top: -6px;
+  margin-top: -5.5px;
   height: 16px;
   width: 16px;
   border-radius: 9999px;
   background: hsl(var(--primary));
   border: 2px solid hsl(var(--background));
-  box-shadow: 0 0 0 1px hsl(var(--primary) / 0.5), 0 2px 6px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0 0 1px hsl(var(--primary) / 0.6), 0 2px 6px rgba(0, 0, 0, 0.55);
   transition: transform 0.12s ease, background-color 0.12s ease;
 }
 
@@ -126,9 +132,15 @@ input[type="range"].pma-slider:hover::-webkit-slider-thumb {
 }
 
 input[type="range"].pma-slider::-moz-range-track {
-  height: 6px;
+  height: 7px;
   border-radius: 9999px;
-  background: hsl(var(--muted) / 1);
+  background: linear-gradient(
+    to right,
+    hsl(var(--primary)) 0%,
+    hsl(var(--primary)) var(--slider-fill, 0%),
+    hsl(var(--muted)) var(--slider-fill, 0%),
+    hsl(var(--muted)) 100%
+  );
   border: 1px solid hsl(var(--border) / 0.9);
 }
 
@@ -138,6 +150,6 @@ input[type="range"].pma-slider::-moz-range-thumb {
   border-radius: 9999px;
   background: hsl(var(--primary));
   border: 2px solid hsl(var(--background));
-  box-shadow: 0 0 0 1px hsl(var(--primary) / 0.5), 0 2px 6px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0 0 1px hsl(var(--primary) / 0.6), 0 2px 6px rgba(0, 0, 0, 0.55);
   transition: transform 0.12s ease, background-color 0.12s ease;
 }

@@ -11,7 +11,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { analyzeMeta, fetchPasteDetails, fetchProviderTeams } from "../api";
 import { cn } from "../lib/utils";
 import { useAppState } from "../state";
@@ -510,6 +510,11 @@ export default function TeamPicker() {
                   max={MAX_TOP_THREATS}
                   step={1}
                   className="pma-slider w-36"
+                  style={
+                    {
+                      "--slider-fill": `${((topThreats - MIN_TOP_THREATS) / (MAX_TOP_THREATS - MIN_TOP_THREATS)) * 100}%`,
+                    } as CSSProperties
+                  }
                   value={topThreats}
                   onChange={(e) => setTopThreats(clampTopThreats(Number(e.target.value)))}
                 />
