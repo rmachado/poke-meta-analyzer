@@ -546,8 +546,8 @@ describe("Meta Explorer Dashboard", () => {
 
     // Verify it appears in Teambuilder tab
     fireEvent.click(screen.getByRole("button", { name: "Teambuilder" }));
-    expect(screen.getByText("Draft Team Slots (1/6)")).toBeTruthy();
-    expect(screen.getByText("Urshifu-Rapid-Strike")).toBeTruthy();
+    expect(screen.getByText("Team Slots (1/6)")).toBeTruthy();
+    expect(screen.getAllByText("Urshifu-Rapid-Strike").length).toBeGreaterThan(0);
   });
 
   it("reverses Speed Ladder under Trick Room and applies Rain/Tailwind multipliers", async () => {

@@ -21,11 +21,13 @@ import type {
   ProviderMetadata,
   Regulation,
   RegulationId,
+  Team,
 } from "../types";
 
 export const REGULATION_STORAGE_KEY = "pma.regulation_id.v1";
 export const SNAPSHOT_STORAGE_KEY = "pma.meta_snapshot.v1";
 export const DRAFT_TEAM_STORAGE_KEY = "pma.draft_team.v1";
+export const TEAMBUILDER_STORAGE_KEY = "pma.teambuilder.v1";
 export const MAX_TEAM_SIZE = 6;
 
 export type ToastTone = "success" | "info" | "warning" | "error";
@@ -43,6 +45,32 @@ export type AddToTeamResult =
 interface StoredDraftTeam {
   regulationId: RegulationId;
   pokemon: PokemonSet[];
+}
+
+interface TeambuilderWorkspace {
+  version: 1;
+  teams: Team[];
+  activeTeamIdByReg: Partial<Record<RegulationId, string>>;
+}
+
+function createTeamId(): string {
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return `team-${crypto.randomUUID()}`;
+    }
+  } catch {
+    // fallback below
+  }
+  return `team-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function createEmptyTeam(regulationId: RegulationId, name = "Team 1"): Team {
+  return {
+    id: createTeamId(),
+    name,
+    regulationId,
+    pokemon: [],
+  };
 }
 
 function readStoredRegulationId(): RegulationId | null {
@@ -122,10 +150,6 @@ function writeStoredSnapshot(snapshot: AnalyzeResponse | null): void {
     try {
       sessionStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(snapshot));
     } catch {
-      // Never persist a truncated matrix as though it were complete (which would
-      // silently break client-side counter filters after reload). Remove any stale
-      // snapshot so reload cleanly prompts for reanalysis while React state keeps
-      // the full snapshot during the current session.
       sessionStorage.removeItem(SNAPSHOT_STORAGE_KEY);
     }
   } catch {
@@ -133,7 +157,7 @@ function writeStoredSnapshot(snapshot: AnalyzeResponse | null): void {
   }
 }
 
-function readStoredDraftTeam(expectedRegulationId: RegulationId): PokemonSet[] {
+function readLegacyDraftTeam(expectedRegulationId: RegulationId): PokemonSet[] {
   try {
     const raw = sessionStorage.getItem(DRAFT_TEAM_STORAGE_KEY);
     if (!raw) return [];
@@ -151,17 +175,115 @@ function readStoredDraftTeam(expectedRegulationId: RegulationId): PokemonSet[] {
   }
 }
 
-function writeStoredDraftTeam(regulationId: RegulationId, pokemon: PokemonSet[]): void {
+function isValidStoredTeam(value: unknown): value is Team {
+  if (!isRecord(value)) return false;
+  if (typeof value.id !== "string" || !value.id.trim()) return false;
+  if (typeof value.name !== "string") return false;
+  const reg = RegulationIdSchema.safeParse(value.regulationId);
+  if (!reg.success) return false;
+  if (!Array.isArray(value.pokemon)) return false;
+  return true;
+}
+
+function readStoredWorkspace(initialRegulationId: RegulationId): TeambuilderWorkspace {
+  let teams: Team[] = [];
+  let activeTeamIdByReg: Partial<Record<RegulationId, string>> = {};
+
   try {
-    if (pokemon.length === 0) {
-      sessionStorage.removeItem(DRAFT_TEAM_STORAGE_KEY);
-      return;
+    const raw = localStorage.getItem(TEAMBUILDER_STORAGE_KEY);
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (isRecord(parsed) && Array.isArray(parsed.teams)) {
+        teams = parsed.teams.filter(isValidStoredTeam).map((t) => ({
+          ...t,
+          pokemon: t.pokemon.slice(0, MAX_TEAM_SIZE),
+        }));
+      }
+      if (isRecord(parsed) && isRecord(parsed.activeTeamIdByReg)) {
+        for (const [key, val] of Object.entries(parsed.activeTeamIdByReg)) {
+          const parsedReg = RegulationIdSchema.safeParse(key);
+          if (parsedReg.success && typeof val === "string" && val.trim()) {
+            activeTeamIdByReg[parsedReg.data] = val;
+          }
+        }
+      }
     }
-    const payload: StoredDraftTeam = { regulationId, pokemon };
-    sessionStorage.setItem(DRAFT_TEAM_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    teams = [];
+    activeTeamIdByReg = {};
+  }
+
+  // Ensure the initial regulation always has at least one team, migrating any
+  // legacy sessionStorage draft team when localStorage is empty for that reg.
+  if (!teams.some((t) => t.regulationId === initialRegulationId)) {
+    const legacyPokemon = readLegacyDraftTeam(initialRegulationId);
+    const seed = createEmptyTeam(initialRegulationId, "Team 1");
+    seed.pokemon = legacyPokemon;
+    teams = [...teams, seed];
+    activeTeamIdByReg = { ...activeTeamIdByReg, [initialRegulationId]: seed.id };
+  } else {
+    const activeId = activeTeamIdByReg[initialRegulationId];
+    if (!activeId || !teams.some((t) => t.id === activeId && t.regulationId === initialRegulationId)) {
+      const first = teams.find((t) => t.regulationId === initialRegulationId)!;
+      activeTeamIdByReg = { ...activeTeamIdByReg, [initialRegulationId]: first.id };
+    }
+  }
+
+  return { version: 1, teams, activeTeamIdByReg };
+}
+
+function writeStoredWorkspace(workspace: TeambuilderWorkspace): void {
+  try {
+    localStorage.setItem(TEAMBUILDER_STORAGE_KEY, JSON.stringify(workspace));
   } catch {
     // ignore storage quota/privacy mode failures
   }
+}
+
+function ensureRegulationHasTeam(
+  workspace: TeambuilderWorkspace,
+  regulationId: RegulationId,
+): TeambuilderWorkspace {
+  const regTeams = workspace.teams.filter((t) => t.regulationId === regulationId);
+  if (regTeams.length === 0) {
+    const seed = createEmptyTeam(regulationId, "Team 1");
+    return {
+      ...workspace,
+      teams: [...workspace.teams, seed],
+      activeTeamIdByReg: { ...workspace.activeTeamIdByReg, [regulationId]: seed.id },
+    };
+  }
+  const activeId = workspace.activeTeamIdByReg[regulationId];
+  if (!activeId || !regTeams.some((t) => t.id === activeId)) {
+    return {
+      ...workspace,
+      activeTeamIdByReg: { ...workspace.activeTeamIdByReg, [regulationId]: regTeams[0]!.id },
+    };
+  }
+  return workspace;
+}
+
+function getActiveTeamFromWorkspace(
+  workspace: TeambuilderWorkspace,
+  regulationId: RegulationId,
+): Team {
+  const activeId = workspace.activeTeamIdByReg[regulationId];
+  const exact = workspace.teams.find(
+    (t) => t.id === activeId && t.regulationId === regulationId,
+  );
+  if (exact) return exact;
+  const fallback = workspace.teams.find((t) => t.regulationId === regulationId);
+  if (fallback) return fallback;
+  return createEmptyTeam(regulationId, "Team 1");
+}
+
+function nextDefaultTeamName(regTeams: readonly Team[]): string {
+  const used = new Set(regTeams.map((t) => t.name.trim().toLowerCase()));
+  let idx = regTeams.length + 1;
+  while (used.has(`team ${idx}`)) {
+    idx += 1;
+  }
+  return `Team ${idx}`;
 }
 
 export interface AppStateContextValue {
@@ -174,6 +296,20 @@ export interface AppStateContextValue {
   setActiveTab: (tab: AppTab) => void;
   activeSnapshot: AnalyzeResponse | null;
   setActiveSnapshot: (snapshot: AnalyzeResponse | null) => void;
+  /** Teams saved in localStorage scoped to the active regulation. */
+  teams: Team[];
+  /** Currently selected team for the active regulation. */
+  activeTeam: Team;
+  createTeam: (name?: string) => Team;
+  duplicateTeam: (teamId: string) => Team | null;
+  renameTeam: (teamId: string, name: string) => void;
+  deleteTeam: (teamId: string) => void;
+  selectTeam: (teamId: string) => void;
+  replaceActiveTeamPokemon: (pokemon: PokemonSet[], opts?: { name?: string }) => void;
+  importTeamAsNew: (name: string, pokemon: PokemonSet[]) => Team;
+  updateTeamSlot: (slotIndex: number, pokemon: PokemonSet) => void;
+  removeTeamSlot: (slotIndex: number) => void;
+  /** Convenience alias kept in sync with `activeTeam.pokemon`. */
   draftTeam: PokemonSet[];
   addPokemonToTeam: (pokemon: PokemonSet) => AddToTeamResult;
   removePokemonFromTeam: (index: number) => void;
@@ -219,9 +355,9 @@ export function AppStateProvider({
     }
     return readStoredSnapshot(startReg);
   });
-  const [draftTeam, setDraftTeam] = useState<PokemonSet[]>(() => {
+  const [workspace, setWorkspace] = useState<TeambuilderWorkspace>(() => {
     const startReg = initialRegulationId ?? readStoredRegulationId() ?? DEFAULT_REGULATION;
-    return readStoredDraftTeam(startReg);
+    return readStoredWorkspace(startReg);
   });
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [configLoading, setConfigLoading] = useState<boolean>(true);
@@ -230,8 +366,8 @@ export function AppStateProvider({
 
   const regulationIdRef = useRef<RegulationId>(regulationId);
   regulationIdRef.current = regulationId;
-  const draftTeamRef = useRef<PokemonSet[]>(draftTeam);
-  draftTeamRef.current = draftTeam;
+  const workspaceRef = useRef<TeambuilderWorkspace>(workspace);
+  workspaceRef.current = workspace;
   const toastIdRef = useRef<number>(0);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -242,6 +378,17 @@ export function AppStateProvider({
       }
     };
   }, []);
+
+  const commitWorkspace = useCallback(
+    (updater: (prev: TeambuilderWorkspace) => TeambuilderWorkspace) => {
+      const next = updater(workspaceRef.current);
+      workspaceRef.current = next;
+      setWorkspace(next);
+      writeStoredWorkspace(next);
+      return next;
+    },
+    [],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -283,14 +430,17 @@ export function AppStateProvider({
           setRegulations(loadedRegs);
         }
 
-        // Only apply the server default when the user has not explicitly picked a regulation.
         if (!initialRegulationId && !readStoredRegulationId() && serverDefault) {
           regulationIdRef.current = serverDefault;
           setRegulationIdState(serverDefault);
           setActiveSnapshotState((prev) =>
             prev && prev.regulationId === serverDefault ? prev : null,
           );
-          setDraftTeam(readStoredDraftTeam(serverDefault));
+          setWorkspace((prev) => {
+            const ensured = ensureRegulationHasTeam(prev, serverDefault!);
+            workspaceRef.current = ensured;
+            return ensured;
+          });
         }
 
         if (errors.length > 0) {
@@ -330,38 +480,219 @@ export function AppStateProvider({
       }
       return next;
     });
-    setDraftTeam(readStoredDraftTeam(nextId));
-  }, []);
-
-  const addPokemonToTeam = useCallback((pokemon: PokemonSet): AddToTeamResult => {
-    const current = draftTeamRef.current;
-    if (current.length >= MAX_TEAM_SIZE) {
-      return { added: false, reason: "full" };
-    }
-    if (current.some((existing) => existing.speciesId === pokemon.speciesId)) {
-      return { added: false, reason: "duplicate" };
-    }
-    const next = [...current, pokemon];
-    draftTeamRef.current = next;
-    setDraftTeam(next);
-    writeStoredDraftTeam(regulationIdRef.current, next);
-    return { added: true, slot: next.length };
-  }, []);
-
-  const removePokemonFromTeam = useCallback((index: number) => {
-    setDraftTeam((prev) => {
-      const next = prev.filter((_, i) => i !== index);
-      draftTeamRef.current = next;
-      writeStoredDraftTeam(regulationIdRef.current, next);
-      return next;
+    setWorkspace((prev) => {
+      const ensured = ensureRegulationHasTeam(prev, nextId);
+      workspaceRef.current = ensured;
+      return ensured;
     });
   }, []);
 
+  const createTeam = useCallback(
+    (name?: string): Team => {
+      const regId = regulationIdRef.current;
+      const regTeams = workspaceRef.current.teams.filter((t) => t.regulationId === regId);
+      const created = createEmptyTeam(regId, name?.trim() || nextDefaultTeamName(regTeams));
+      commitWorkspace((prev) => ({
+        ...prev,
+        teams: [...prev.teams, created],
+        activeTeamIdByReg: { ...prev.activeTeamIdByReg, [regId]: created.id },
+      }));
+      return created;
+    },
+    [commitWorkspace],
+  );
+
+  const duplicateTeam = useCallback(
+    (teamId: string): Team | null => {
+      const source = workspaceRef.current.teams.find((t) => t.id === teamId);
+      if (!source) return null;
+      const copy: Team = {
+        ...source,
+        id: createTeamId(),
+        name: `${source.name || "Team"} (Copy)`,
+        pokemon: source.pokemon.map((mon) => ({
+          ...mon,
+          sps: { ...mon.sps },
+          ...(mon.ivs ? { ivs: { ...mon.ivs } } : {}),
+          moves: [...mon.moves],
+          ...(mon.types ? { types: [...mon.types] } : {}),
+        })),
+      };
+      commitWorkspace((prev) => ({
+        ...prev,
+        teams: [...prev.teams, copy],
+        activeTeamIdByReg: { ...prev.activeTeamIdByReg, [copy.regulationId]: copy.id },
+      }));
+      return copy;
+    },
+    [commitWorkspace],
+  );
+
+  const renameTeam = useCallback(
+    (teamId: string, name: string) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      commitWorkspace((prev) => ({
+        ...prev,
+        teams: prev.teams.map((t) => (t.id === teamId ? { ...t, name: trimmed } : t)),
+      }));
+    },
+    [commitWorkspace],
+  );
+
+  const deleteTeam = useCallback(
+    (teamId: string) => {
+      const target = workspaceRef.current.teams.find((t) => t.id === teamId);
+      if (!target) return;
+      commitWorkspace((prev) => {
+        const remaining = prev.teams.filter((t) => t.id !== teamId);
+        return ensureRegulationHasTeam(
+          { ...prev, teams: remaining },
+          target.regulationId,
+        );
+      });
+    },
+    [commitWorkspace],
+  );
+
+  const selectTeam = useCallback(
+    (teamId: string) => {
+      const target = workspaceRef.current.teams.find(
+        (t) => t.id === teamId && t.regulationId === regulationIdRef.current,
+      );
+      if (!target) return;
+      commitWorkspace((prev) => ({
+        ...prev,
+        activeTeamIdByReg: { ...prev.activeTeamIdByReg, [target.regulationId]: target.id },
+      }));
+    },
+    [commitWorkspace],
+  );
+
+  const replaceActiveTeamPokemon = useCallback(
+    (pokemon: PokemonSet[], opts?: { name?: string }) => {
+      const regId = regulationIdRef.current;
+      const sliced = pokemon.slice(0, MAX_TEAM_SIZE);
+      commitWorkspace((prev) => {
+        const ensured = ensureRegulationHasTeam(prev, regId);
+        const activeId = ensured.activeTeamIdByReg[regId]!;
+        return {
+          ...ensured,
+          teams: ensured.teams.map((t) =>
+            t.id === activeId
+              ? {
+                  ...t,
+                  pokemon: sliced,
+                  ...(opts?.name?.trim() ? { name: opts.name.trim() } : {}),
+                }
+              : t,
+          ),
+        };
+      });
+    },
+    [commitWorkspace],
+  );
+
+  const importTeamAsNew = useCallback(
+    (name: string, pokemon: PokemonSet[]): Team => {
+      const regId = regulationIdRef.current;
+      const regTeams = workspaceRef.current.teams.filter((t) => t.regulationId === regId);
+      const created: Team = {
+        id: createTeamId(),
+        name: name.trim() || nextDefaultTeamName(regTeams),
+        regulationId: regId,
+        pokemon: pokemon.slice(0, MAX_TEAM_SIZE),
+      };
+      commitWorkspace((prev) => ({
+        ...prev,
+        teams: [...prev.teams, created],
+        activeTeamIdByReg: { ...prev.activeTeamIdByReg, [regId]: created.id },
+      }));
+      return created;
+    },
+    [commitWorkspace],
+  );
+
+  const updateTeamSlot = useCallback(
+    (slotIndex: number, pokemon: PokemonSet) => {
+      if (slotIndex < 0 || slotIndex >= MAX_TEAM_SIZE) return;
+      const regId = regulationIdRef.current;
+      commitWorkspace((prev) => {
+        const ensured = ensureRegulationHasTeam(prev, regId);
+        const activeId = ensured.activeTeamIdByReg[regId]!;
+        return {
+          ...ensured,
+          teams: ensured.teams.map((t) => {
+            if (t.id !== activeId) return t;
+            const nextPokemon = [...t.pokemon];
+            if (slotIndex < nextPokemon.length) {
+              nextPokemon[slotIndex] = pokemon;
+            } else {
+              nextPokemon.push(pokemon);
+            }
+            return { ...t, pokemon: nextPokemon.slice(0, MAX_TEAM_SIZE) };
+          }),
+        };
+      });
+    },
+    [commitWorkspace],
+  );
+
+  const removeTeamSlot = useCallback(
+    (slotIndex: number) => {
+      const regId = regulationIdRef.current;
+      commitWorkspace((prev) => {
+        const ensured = ensureRegulationHasTeam(prev, regId);
+        const activeId = ensured.activeTeamIdByReg[regId]!;
+        return {
+          ...ensured,
+          teams: ensured.teams.map((t) =>
+            t.id === activeId
+              ? { ...t, pokemon: t.pokemon.filter((_, idx) => idx !== slotIndex) }
+              : t,
+          ),
+        };
+      });
+    },
+    [commitWorkspace],
+  );
+
+  const addPokemonToTeam = useCallback(
+    (pokemon: PokemonSet): AddToTeamResult => {
+      const regId = regulationIdRef.current;
+      const currentTeam = getActiveTeamFromWorkspace(workspaceRef.current, regId);
+      if (currentTeam.pokemon.length >= MAX_TEAM_SIZE) {
+        return { added: false, reason: "full" };
+      }
+      if (currentTeam.pokemon.some((existing) => existing.speciesId === pokemon.speciesId)) {
+        return { added: false, reason: "duplicate" };
+      }
+      const nextPokemon = [...currentTeam.pokemon, pokemon];
+      commitWorkspace((prev) => {
+        const ensured = ensureRegulationHasTeam(prev, regId);
+        const activeId = ensured.activeTeamIdByReg[regId]!;
+        return {
+          ...ensured,
+          teams: ensured.teams.map((t) =>
+            t.id === activeId ? { ...t, pokemon: nextPokemon } : t,
+          ),
+        };
+      });
+      return { added: true, slot: nextPokemon.length };
+    },
+    [commitWorkspace],
+  );
+
+  const removePokemonFromTeam = useCallback(
+    (index: number) => {
+      removeTeamSlot(index);
+    },
+    [removeTeamSlot],
+  );
+
   const clearDraftTeam = useCallback(() => {
-    draftTeamRef.current = [];
-    setDraftTeam([]);
-    writeStoredDraftTeam(regulationIdRef.current, []);
-  }, []);
+    replaceActiveTeamPokemon([]);
+  }, [replaceActiveTeamPokemon]);
 
   const dismissToast = useCallback(() => {
     if (toastTimerRef.current !== null) {
@@ -395,6 +726,18 @@ export function AppStateProvider({
     return listRegulations(regulationId).find((r) => r.id === regulationId)!;
   }, [regulations, regulationId]);
 
+  const teams = useMemo(
+    () => workspace.teams.filter((t) => t.regulationId === regulationId),
+    [workspace.teams, regulationId],
+  );
+
+  const activeTeam = useMemo(
+    () => getActiveTeamFromWorkspace(workspace, regulationId),
+    [workspace, regulationId],
+  );
+
+  const draftTeam = activeTeam.pokemon;
+
   const value = useMemo<AppStateContextValue>(
     () => ({
       regulations,
@@ -406,6 +749,17 @@ export function AppStateProvider({
       setActiveTab,
       activeSnapshot,
       setActiveSnapshot,
+      teams,
+      activeTeam,
+      createTeam,
+      duplicateTeam,
+      renameTeam,
+      deleteTeam,
+      selectTeam,
+      replaceActiveTeamPokemon,
+      importTeamAsNew,
+      updateTeamSlot,
+      removeTeamSlot,
       draftTeam,
       addPokemonToTeam,
       removePokemonFromTeam,
@@ -426,6 +780,17 @@ export function AppStateProvider({
       activeTab,
       activeSnapshot,
       setActiveSnapshot,
+      teams,
+      activeTeam,
+      createTeam,
+      duplicateTeam,
+      renameTeam,
+      deleteTeam,
+      selectTeam,
+      replaceActiveTeamPokemon,
+      importTeamAsNew,
+      updateTeamSlot,
+      removeTeamSlot,
       draftTeam,
       addPokemonToTeam,
       removePokemonFromTeam,
