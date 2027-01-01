@@ -84,18 +84,50 @@ export function toCalcInput(set: PokemonSet): CalcPokemonInput {
   };
 }
 
+export interface AttackEvaluation {
+  bestAttack: DamageCalcResult;
+  maxEffectiveness: number;
+  hasSuperEffective: boolean;
+}
+
 /**
- * Compute the best attacking damage calc from `attacker` into `defender`,
- * preserving both Pokémon's real observed spread, item, and active ability.
+ * Invert directional `CalcFieldOptions` when computing the reverse attack
+ * (`defender` attacking `attacker`).
+ *
+ * - Symmetric global conditions (`gameType`, `weather`, `terrain`, `isGravity`) carry over.
+ * - `attackerBoosts` / `defenderBoosts` and `attackerStatus` / `defenderStatus` swap sides.
+ * - One-way forward modifiers (`isHelpingHand`, defender-side screens/`isFriendGuard`,
+ *   `isCrit`, `isSpread`, `hits`) are omitted so they never leak onto the reverse calc.
  */
-export function findBestAttack(
+export function invertFieldOptions(field: CalcFieldOptions | undefined): CalcFieldOptions {
+  if (!field) return { gameType: "Doubles" };
+  return {
+    gameType: field.gameType ?? "Doubles",
+    weather: field.weather ?? "",
+    terrain: field.terrain ?? "",
+    ...(field.isGravity !== undefined ? { isGravity: field.isGravity } : {}),
+    ...(field.defenderBoosts ? { attackerBoosts: field.defenderBoosts } : {}),
+    ...(field.attackerBoosts ? { defenderBoosts: field.attackerBoosts } : {}),
+    ...(field.defenderStatus !== undefined ? { attackerStatus: field.defenderStatus } : {}),
+    ...(field.attackerStatus !== undefined ? { defenderStatus: field.attackerStatus } : {}),
+  };
+}
+
+/**
+ * Evaluate all damaging moves from `attacker` into `defender`, returning both
+ * the highest-damage calc and the maximum type effectiveness across every move
+ * (so a weaker super-effective move is never masked by a stronger neutral move).
+ */
+export function evaluateAttackOptions(
   attacker: CalcPokemonInput,
   defender: CalcPokemonInput,
   field: CalcFieldOptions | undefined,
   regulationId: RegulationId,
   getMove: DexFacade["getMove"],
-): DamageCalcResult {
+): AttackEvaluation {
   let best: DamageCalcResult | null = null;
+  let maxEffectiveness = 0;
+  let hasSuperEffective = false;
 
   for (const moveName of attacker.moves ?? []) {
     const trimmed = moveName.trim();
@@ -112,6 +144,13 @@ export function findBestAttack(
     }
     if (res.category === "Status") continue;
 
+    if (res.effectiveness > maxEffectiveness) {
+      maxEffectiveness = res.effectiveness;
+    }
+    if (res.effectiveness >= 2) {
+      hasSuperEffective = true;
+    }
+
     if (
       !best ||
       res.maxPercent > best.maxPercent ||
@@ -124,7 +163,25 @@ export function findBestAttack(
     }
   }
 
-  return best ?? emptyDamageResult();
+  return {
+    bestAttack: best ?? emptyDamageResult(),
+    maxEffectiveness,
+    hasSuperEffective,
+  };
+}
+
+/**
+ * Compute the best attacking damage calc from `attacker` into `defender`,
+ * preserving both Pokémon's real observed spread, item, and active ability.
+ */
+export function findBestAttack(
+  attacker: CalcPokemonInput,
+  defender: CalcPokemonInput,
+  field: CalcFieldOptions | undefined,
+  regulationId: RegulationId,
+  getMove: DexFacade["getMove"],
+): DamageCalcResult {
+  return evaluateAttackOptions(attacker, defender, field, regulationId, getMove).bestAttack;
 }
 
 export function deriveSurviveVerdict(threatReturn: DamageCalcResult): SurviveVerdict {
@@ -283,6 +340,7 @@ export async function buildCounterMatrix(
   const topPerThreat = Math.max(1, options?.topPerThreat ?? DEFAULT_TOP_PER_THREAT);
   const generatedAt = options?.generatedAt ?? new Date().toISOString();
   const field: CalcFieldOptions = { gameType: "Doubles", ...(options?.field ?? {}) };
+  const reverseField = invertFieldOptions(field);
 
   const pool =
     options?.pool ??
@@ -307,7 +365,13 @@ export async function buildCounterMatrix(
 
       const candCalcInput = toCalcInput(entry.set);
       const bestAttack = findBestAttack(candCalcInput, threatCalcInput, field, regulationId, getMove);
-      const threatReturn = findBestAttack(threatCalcInput, candCalcInput, field, regulationId, getMove);
+      const threatReturn = findBestAttack(
+        threatCalcInput,
+        candCalcInput,
+        reverseField,
+        regulationId,
+        getMove,
+      );
       const surviveVerdict = deriveSurviveVerdict(threatReturn);
       const survivesTwoHits = deriveSurvivesTwoHits(threatReturn);
       const speeds = computeSpeedRelations(candCalcInput, threatCalcInput, field, regulationId);

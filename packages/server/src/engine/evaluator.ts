@@ -33,7 +33,9 @@ import {
   computeSpeedRelations,
   deriveSurviveVerdict,
   emptyDamageResult,
+  evaluateAttackOptions,
   findBestAttack,
+  invertFieldOptions,
   toCalcInput,
 } from "./counterMatrix.js";
 import { validateTeam } from "./validator.js";
@@ -411,6 +413,7 @@ export function evaluateTeam(input: EvaluateTeamInput): TeamEvaluation {
   const getMove = dexFacade ? dexFacade.getMove : defaultGetMove;
   const generatedAt = input.generatedAt ?? new Date().toISOString();
   const field: CalcFieldOptions = { gameType: "Doubles", ...(input.field ?? {}) };
+  const reverseField = invertFieldOptions(field);
 
   // 1. Authoritative validation runs on the raw unmodified team input.
   const validation = validateTeam(input.team, { regulationId });
@@ -428,21 +431,34 @@ export function evaluateTeam(input: EvaluateTeamInput): TeamEvaluation {
   const teamSpecies = team.pokemon.map((p) => p.species);
   const threatSpecies = input.threatModel.threats.map((t) => t.pokemon.species);
   const cells: MatchupCell[][] = [];
+  const cellMaxEffectiveness: number[][] = [];
+  const cellHasSuperEffective: boolean[][] = [];
 
   for (let slot = 0; slot < team.pokemon.length; slot++) {
     const mon = team.pokemon[slot]!;
     const monCalc = toCalcInput(mon);
     const row: MatchupCell[] = [];
+    const effRow: number[] = [];
+    const seRow: boolean[] = [];
 
     for (let tIdx = 0; tIdx < input.threatModel.threats.length; tIdx++) {
       const threat = input.threatModel.threats[tIdx]!;
       const threatCalc = toCalcInput(threat.pokemon);
-      const bestAttack = findBestAttack(monCalc, threatCalc, field, regulationId, getMove);
-      const threatReturn = findBestAttack(threatCalc, monCalc, field, regulationId, getMove);
+      const attackEval = evaluateAttackOptions(monCalc, threatCalc, field, regulationId, getMove);
+      const bestAttack = attackEval.bestAttack;
+      const threatReturn = findBestAttack(
+        threatCalc,
+        monCalc,
+        reverseField,
+        regulationId,
+        getMove,
+      );
       const surviveVerdict = deriveSurviveVerdict(threatReturn);
       const speeds = computeSpeedRelations(monCalc, threatCalc, field, regulationId);
       const verdict = deriveMatchupVerdict(bestAttack, threatReturn, speeds.speedNormal);
 
+      effRow.push(attackEval.maxEffectiveness);
+      seRow.push(attackEval.hasSuperEffective);
       row.push({
         teamSlot: slot,
         teamSpecies: mon.species,
@@ -460,6 +476,8 @@ export function evaluateTeam(input: EvaluateTeamInput): TeamEvaluation {
     }
 
     cells.push(row);
+    cellMaxEffectiveness.push(effRow);
+    cellHasSuperEffective.push(seRow);
   }
 
   const matchupMatrix: MatchupMatrix = { teamSpecies, threatSpecies, cells };
@@ -481,11 +499,13 @@ export function evaluateTeam(input: EvaluateTeamInput): TeamEvaluation {
       const cell = cells[slot]?.[tIdx];
       if (!cell) continue;
       const calc = cell.bestAttack;
+      const slotMaxEff = cellMaxEffectiveness[slot]?.[tIdx] ?? 0;
+      const slotHasSe = cellHasSuperEffective[slot]?.[tIdx] ?? false;
 
-      if (calc.category !== "Status" && calc.effectiveness > maxEffectiveness) {
-        maxEffectiveness = calc.effectiveness;
+      if (slotMaxEff > maxEffectiveness) {
+        maxEffectiveness = slotMaxEff;
       }
-      if (calc.effectiveness >= 2 && calc.category !== "Status") {
+      if (slotHasSe) {
         hasSuperEffective = true;
       }
       if (calc.koChance.n === 1 && calc.koChance.chance >= 0.5) {
