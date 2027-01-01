@@ -77,7 +77,14 @@ import type {
   ValidationTeamInput,
 } from "@poke-meta-analyzer/shared";
 
-export type ProviderId = "smogon" | "labmaus" | "pikalytics" | "pokepaste";
+export type ProviderId =
+  | "smogon"
+  | "labmaus"
+  | "pikalytics"
+  | "pokepaste"
+  | "munchstats"
+  | "cbd"
+  | "limitless";
 export type AnalyzeProviderId = "auto" | ProviderId;
 
 export interface ProviderMetadata {
@@ -168,10 +175,12 @@ export interface UsageProfile {
   species: string;
   speciesId: string;
   usagePercent: number;
+  usageRank?: number;
   abilities: Record<string, number>;
   items: Record<string, number>;
   moves: Record<string, number>;
   teammates: Record<string, number>;
+  teammateRanks?: string[];
   spreads: UsageSpread[];
   natures?: Record<string, number>;
   leadsPercent?: number;

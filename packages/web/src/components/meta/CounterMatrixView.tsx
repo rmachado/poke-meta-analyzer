@@ -247,8 +247,12 @@ export default function CounterMatrixView({
                       {report.threatSpecies}
                     </h3>
                     <div className="text-xs text-muted-foreground tabular-nums">
-                      {report.usagePercent.toFixed(1)}% usage · {counters.length} of{" "}
-                      {report.counters.length} counters match
+                      {report.usagePercent > 0
+                        ? `${report.usagePercent.toFixed(1)}% usage`
+                        : report.usageRank !== undefined
+                          ? `Rank #${report.usageRank}`
+                          : `${report.usagePercent.toFixed(1)}% usage`}{" "}
+                      · {counters.length} of {report.counters.length} counters match
                     </div>
                   </div>
                 </div>

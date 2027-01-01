@@ -7,6 +7,7 @@ import {
   COUNTER_ROLE_CLASSES,
   COUNTER_ROLE_LABELS,
   formatKoBadge,
+  formatUsageBadge,
   speedRelationMeta,
   surviveMeta,
 } from "./metaUtils";
@@ -40,7 +41,7 @@ export default function CounterRow({
               {counter.pokemon.species}
             </span>
             <span className="font-mono text-xs text-muted-foreground tabular-nums">
-              {counter.usagePercent.toFixed(1)}%
+              {formatUsageBadge(counter.usagePercent, counter.usageRank)}
             </span>
           </div>
           <div className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">

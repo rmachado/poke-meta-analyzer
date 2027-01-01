@@ -144,6 +144,16 @@ export function clampUsageBarWidth(percent: number): number {
   return Math.min(100, percent);
 }
 
+/**
+ * Format a threat/counter usage badge honestly: shows `#rank` when the source
+ * reports rank order without an overall percentage (e.g. MunchStats / CBD).
+ */
+export function formatUsageBadge(usagePercent: number, usageRank?: number): string {
+  if (usagePercent > 0) return `${usagePercent.toFixed(1)}%`;
+  if (usageRank !== undefined && usageRank > 0) return `#${usageRank}`;
+  return `${usagePercent.toFixed(1)}%`;
+}
+
 export function formatKoBadge(koChance: {
   n: number;
   chance: number;

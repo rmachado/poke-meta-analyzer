@@ -16,7 +16,7 @@ import {
 } from "react";
 import { cn } from "../../lib/utils";
 import type { PokemonSet, RegulationId, ValidationField } from "../../types";
-import { TYPE_BADGE_CLASSES } from "../meta/metaUtils";
+import { TYPE_BADGE_CLASSES, formatUsageBadge } from "../meta/metaUtils";
 import ItemSprite from "../ItemSprite";
 import Sprite from "../Sprite";
 import { Alert, AlertDescription, AlertTitle, Badge, Card, Label } from "../ui";
@@ -171,17 +171,21 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
     const speciesOptions = useMemo<ComboboxOption<RosterEntry>[]>(() => {
       if (!roster) return [];
       const mapped = roster.map((entry) => {
-        const usage = metaUsageMap.get(entry.id)?.usagePercent ?? 0;
+        const meta = metaUsageMap.get(entry.id);
+        const usage = meta?.usagePercent ?? 0;
+        const rank = meta?.usageRank ?? Number.MAX_SAFE_INTEGER;
         return {
           key: entry.id,
           label: entry.name,
           searchText: `${entry.name} ${entry.baseSpecies} ${entry.types.join(" ")} ${entry.megaStone ?? ""}`,
           data: entry,
           usage,
+          rank,
         };
       });
       mapped.sort((a, b) => {
         if (b.usage !== a.usage) return b.usage - a.usage;
+        if (a.rank !== b.rank) return a.rank - b.rank;
         return a.label.localeCompare(b.label);
       });
       return mapped;
@@ -546,7 +550,11 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
                       entry.baseStats.spa +
                       entry.baseStats.spd +
                       entry.baseStats.spe;
-                    const usage = metaUsageMap.get(entry.id)?.usagePercent;
+                    const metaUsage = metaUsageMap.get(entry.id);
+                    const hasMetaUsage =
+                      metaUsage !== undefined &&
+                      (metaUsage.usagePercent > 0 ||
+                        (metaUsage.usageRank !== undefined && metaUsage.usageRank > 0));
                     return (
                       <div className="flex items-center gap-2.5">
                         <Sprite
@@ -567,9 +575,9 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
                                 Mega
                               </Badge>
                             )}
-                            {usage !== undefined && usage > 0 && (
+                            {hasMetaUsage && metaUsage && (
                               <span className="font-mono text-xs text-sky-300 tabular-nums">
-                                {usage.toFixed(1)}%
+                                {formatUsageBadge(metaUsage.usagePercent, metaUsage.usageRank)}
                               </span>
                             )}
                           </div>
@@ -638,11 +646,18 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
                     {type}
                   </span>
                 ))}
-                {currentMetaUsage && currentMetaUsage.usagePercent > 0 && (
-                  <Badge variant="default" className="font-mono tabular-nums">
-                    Meta {currentMetaUsage.usagePercent.toFixed(1)}%
-                  </Badge>
-                )}
+                {currentMetaUsage &&
+                  (currentMetaUsage.usagePercent > 0 ||
+                    (currentMetaUsage.usageRank !== undefined &&
+                      currentMetaUsage.usageRank > 0)) && (
+                    <Badge variant="default" className="font-mono tabular-nums">
+                      Meta{" "}
+                      {formatUsageBadge(
+                        currentMetaUsage.usagePercent,
+                        currentMetaUsage.usageRank,
+                      )}
+                    </Badge>
+                  )}
                 {pokemon.isMega && <Badge variant="violet">Mega Evolution</Badge>}
               </div>
             )}

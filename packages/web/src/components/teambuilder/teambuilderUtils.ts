@@ -75,6 +75,7 @@ export interface GenderFormPair {
 
 export interface SpeciesMetaUsage {
   usagePercent: number;
+  usageRank?: number;
   itemDistribution: Record<string, number>;
   abilityDistribution: Record<string, number>;
   natureDistribution: Record<string, number>;
@@ -536,6 +537,7 @@ export function getSpeciesMetaUsageMap(
 
     map.set(threat.pokemon.speciesId, {
       usagePercent: threat.usagePercent,
+      ...(threat.usageRank !== undefined ? { usageRank: threat.usageRank } : {}),
       itemDistribution: threat.itemDistribution,
       abilityDistribution: threat.abilityDistribution,
       natureDistribution,

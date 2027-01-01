@@ -238,6 +238,7 @@ export default function TeamPicker() {
     Boolean(activeProvider?.authRequired) && activeProvider?.configured === false;
   const isPokepaste = activeProvider?.id === "pokepaste";
   const isUsageProvider = Boolean(activeProvider?.supportsUsage);
+  const usesEloCutoff = activeProvider?.id === "smogon";
   const canFetchTeamList =
     Boolean(activeProvider?.supportsTeams) && !isPokepaste && !providerNeedsAuth;
 
@@ -258,7 +259,7 @@ export default function TeamPicker() {
           provider: activeProvider.id,
           regulationId,
           dateRange: dateRange.trim() || undefined,
-          eloCutoff: activeProvider.supportsUsage ? eloCutoff : undefined,
+          eloCutoff: usesEloCutoff ? eloCutoff : undefined,
           limit,
         },
         controller.signal,
@@ -353,7 +354,9 @@ export default function TeamPicker() {
     }
     if (useLiveUsage && activeProvider) {
       req.provider = activeProvider.id;
-      req.eloCutoff = eloCutoff;
+      if (usesEloCutoff) {
+        req.eloCutoff = eloCutoff;
+      }
     } else if (activeTeamInputs.length === 0 && activePasteInputs.length > 0) {
       req.provider = "pokepaste";
     }
@@ -426,7 +429,7 @@ export default function TeamPicker() {
               </>
             )}
 
-            {isUsageProvider && (
+            {usesEloCutoff && (
               <label className="block space-y-1.5">
                 <Label>ELO cutoff</Label>
                 <Input

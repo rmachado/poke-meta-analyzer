@@ -27,6 +27,7 @@ import {
   TYPE_BADGE_CLASSES,
   clampUsageBarWidth,
   formatSpSummaryWithTotal,
+  formatUsageBadge,
   sortDistribution,
 } from "./metaUtils";
 
@@ -50,7 +51,15 @@ export default function ThreatInspectorDrawer({
   const items = sortDistribution(threat.itemDistribution);
   const abilities = sortDistribution(threat.abilityDistribution);
   const moves = sortDistribution(threat.moveDistribution);
+  const natures = threat.natureDistribution ? sortDistribution(threat.natureDistribution) : [];
   const teammates = sortDistribution(threat.teammates);
+  const teammateRanks = threat.teammateRanks ?? [];
+  const usageLabel =
+    threat.usagePercent > 0
+      ? `${threat.usagePercent.toFixed(1)}% usage`
+      : threat.usageRank !== undefined
+        ? `Rank #${threat.usageRank}`
+        : `${threat.usagePercent.toFixed(1)}% usage`;
 
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
@@ -74,7 +83,7 @@ export default function ThreatInspectorDrawer({
               </h2>
               <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                 <Badge variant="success" className="font-mono tabular-nums">
-                  {threat.usagePercent.toFixed(1)}% usage
+                  {usageLabel}
                 </Badge>
                 {threat.teamsUsedOn > 0 && (
                   <span className="font-mono text-muted-foreground tabular-nums">
@@ -120,6 +129,15 @@ export default function ThreatInspectorDrawer({
             barClass="bg-sky-400"
             maxHeightClass="max-h-64"
           />
+
+          {natures.length > 0 && (
+            <DistributionSection
+              title="Natures (marginal)"
+              entries={natures}
+              barClass="bg-emerald-400"
+              maxHeightClass="max-h-56"
+            />
+          )}
 
           {/* Common SP spreads */}
           <section className="space-y-2.5">
@@ -167,7 +185,7 @@ export default function ThreatInspectorDrawer({
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-semibold text-foreground">
-                          {spread.nature || "Neutral"}{" "}
+                          {spread.nature || (spread.isMarginal ? "SP spread" : "Neutral")}{" "}
                           <span className="font-mono font-normal text-sky-300">
                             {formatSpSummaryWithTotal(spread.sps)}
                           </span>
@@ -190,43 +208,70 @@ export default function ThreatInspectorDrawer({
           </section>
 
           {/* Teammates */}
-          {teammates.length > 0 && (
+          {(teammates.length > 0 || teammateRanks.length > 0) && (
             <section className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Common Teammates
                 </h3>
                 <span className="text-xs text-muted-foreground tabular-nums">
-                  {teammates.length}
+                  {teammates.length > 0 ? teammates.length : teammateRanks.length}
                 </span>
               </div>
               <div className="grid max-h-60 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3">
-                {teammates.map(([name, pct]) => {
-                  const dex = getSpecies(name, regulationId);
-                  return (
-                    <div
-                      key={name}
-                      className="surface-inset flex items-center gap-2.5 px-2.5 py-2 text-xs"
-                    >
-                      <Sprite
-                        info={{
-                          species: dex?.name ?? name,
-                          speciesId: dex?.id,
-                          dexNum: dex?.num,
-                        }}
-                        size={30}
-                        title={name}
-                        className="shrink-0 rounded-md bg-muted/80"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate font-medium text-foreground">{name}</div>
-                        <div className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                          {pct.toFixed(1)}%
+                {teammates.length > 0
+                  ? teammates.map(([name, pct]) => {
+                      const dex = getSpecies(name, regulationId);
+                      return (
+                        <div
+                          key={name}
+                          className="surface-inset flex items-center gap-2.5 px-2.5 py-2 text-xs"
+                        >
+                          <Sprite
+                            info={{
+                              species: dex?.name ?? name,
+                              speciesId: dex?.id,
+                              dexNum: dex?.num,
+                            }}
+                            size={30}
+                            title={name}
+                            className="shrink-0 rounded-md bg-muted/80"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate font-medium text-foreground">{name}</div>
+                            <div className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                              {pct.toFixed(1)}%
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    </div>
-                  );
-                })}
+                      );
+                    })
+                  : teammateRanks.map((name, idx) => {
+                      const dex = getSpecies(name, regulationId);
+                      return (
+                        <div
+                          key={name}
+                          className="surface-inset flex items-center gap-2.5 px-2.5 py-2 text-xs"
+                        >
+                          <Sprite
+                            info={{
+                              species: dex?.name ?? name,
+                              speciesId: dex?.id,
+                              dexNum: dex?.num,
+                            }}
+                            size={30}
+                            title={name}
+                            className="shrink-0 rounded-md bg-muted/80"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate font-medium text-foreground">{name}</div>
+                            <div className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                              {formatUsageBadge(0, idx + 1)}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
               </div>
             </section>
           )}

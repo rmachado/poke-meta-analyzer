@@ -3,6 +3,7 @@ import { Eye, Filter } from "lucide-react";
 import type { MetaArchetype, MetaCore, RegulationId, Team } from "../../types";
 import Sprite from "../Sprite";
 import { Badge, Button, Card } from "../ui";
+import { formatUsageBadge } from "./metaUtils";
 
 interface CoresArchetypesViewProps {
   cores: readonly MetaCore[];
@@ -98,9 +99,15 @@ export default function CoresArchetypesView({
                       {archetype.species.join(" / ")}
                     </p>
                   </div>
-                  <Badge variant="success" className="shrink-0 font-mono tabular-nums">
-                    {archetype.usagePercent.toFixed(1)}%
-                  </Badge>
+                  {archetype.usagePercent > 0 || archetype.teamCount > 0 ? (
+                    <Badge variant="success" className="shrink-0 font-mono tabular-nums">
+                      {archetype.usagePercent.toFixed(1)}%
+                    </Badge>
+                  ) : (
+                    <Badge variant="secondary" className="shrink-0 text-[11px]">
+                      Sample
+                    </Badge>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap gap-2">
@@ -188,7 +195,7 @@ function CoreCard({
         </div>
         <div className="text-right">
           <Badge variant="success" className="font-mono tabular-nums">
-            {core.usagePercent.toFixed(1)}%
+            {formatUsageBadge(core.usagePercent, core.rank)}
           </Badge>
           {core.teamCount > 0 && (
             <div className="mt-1 font-mono text-[11px] text-muted-foreground tabular-nums">

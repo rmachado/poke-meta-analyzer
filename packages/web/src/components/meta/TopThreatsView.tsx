@@ -10,6 +10,7 @@ import {
   clampUsageBarWidth,
   filterThreats,
   formatSpSpreadCompact,
+  formatUsageBadge,
   getTopDistributionEntry,
   sortDistribution,
 } from "./metaUtils";
@@ -139,7 +140,7 @@ export default function TopThreatsView({
                       </span>
                       <div className="shrink-0 text-right">
                         <Badge variant="success" className="font-mono tabular-nums">
-                          {threat.usagePercent.toFixed(1)}%
+                          {formatUsageBadge(threat.usagePercent, threat.usageRank)}
                         </Badge>
                         {showTeamCount && threat.teamsUsedOn > 0 && (
                           <div className="mt-1 font-mono text-[11px] text-muted-foreground tabular-nums">

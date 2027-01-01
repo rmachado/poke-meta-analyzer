@@ -113,6 +113,23 @@ export default function MetaDashboard({ snapshot }: { snapshot: AnalyzeResponse 
               {snapshot.counterMatrix.threats.length}
             </span>{" "}
             counter entries
+            {snapshot.threatModel.source?.attribution && (
+              <>
+                {" · "}
+                {snapshot.threatModel.source.attributionUrl ? (
+                  <a
+                    href={snapshot.threatModel.source.attributionUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline decoration-muted-foreground/50 underline-offset-2 hover:text-foreground"
+                  >
+                    {snapshot.threatModel.source.attribution}
+                  </a>
+                ) : (
+                  <span>{snapshot.threatModel.source.attribution}</span>
+                )}
+              </>
+            )}
           </p>
         </div>
 
