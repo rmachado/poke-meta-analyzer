@@ -376,14 +376,24 @@ export function synthesizeMetaSampleTeams(
     eloCutoff?: number;
     limit?: number;
     dexFacade?: DexFacade;
-    sourceProvider?: "smogon" | "pikalytics";
+    sourceProvider?: "smogon" | "pikalytics" | "munchstats" | "cbd";
   },
 ): Team[] {
   const getSpecies = options?.dexFacade ? options.dexFacade.getSpecies : defaultGetSpecies;
   const sourceProvider = options?.sourceProvider ?? "smogon";
-  const providerLabel = sourceProvider === "pikalytics" ? "Pikalytics" : "Smogon";
+  const providerLabel =
+    sourceProvider === "pikalytics"
+      ? "Pikalytics"
+      : sourceProvider === "munchstats"
+        ? "MunchStats"
+        : sourceProvider === "cbd"
+          ? "Champions Battle Data"
+          : "Smogon";
   const sortedProfiles = Object.values(usageTable).sort(
-    (a, b) => b.usagePercent - a.usagePercent || a.species.localeCompare(b.species),
+    (a, b) =>
+      b.usagePercent - a.usagePercent ||
+      (a.usageRank ?? Number.MAX_SAFE_INTEGER) - (b.usageRank ?? Number.MAX_SAFE_INTEGER) ||
+      a.species.localeCompare(b.species),
   );
   if (sortedProfiles.length === 0) return [];
 
@@ -416,7 +426,11 @@ export function synthesizeMetaSampleTeams(
       return true;
     };
 
-    for (const mateName of Object.keys(seed.teammates)) {
+    const mateNames =
+      Object.keys(seed.teammates).length > 0
+        ? Object.keys(seed.teammates)
+        : (seed.teammateRanks ?? []);
+    for (const mateName of mateNames) {
       if (chosen.length >= 6) break;
       const mateKey = normalizeId(mateName);
       const mateProfile = profileById.get(mateKey) ?? profileByNameId.get(mateKey);

@@ -73,7 +73,7 @@ export interface TeamThreatModelOptions {
 
 export interface UsageThreatModelOptions {
   regulationId?: RegulationId;
-  sourceProvider?: "smogon" | "pikalytics";
+  sourceProvider?: "smogon" | "pikalytics" | "munchstats" | "cbd";
   source?: ThreatModelSource;
   topN?: number;
   eloCutoff?: number;
@@ -572,9 +572,22 @@ function incrementCount(map: Map<string, number>, key: string): void {
 function lookupUsageProfile(
   snapshot: Record<string, UsageProfile> | undefined,
   speciesId: string,
+  regulationId: RegulationId,
+  dexFacade?: DexFacade,
 ): UsageProfile | undefined {
   if (!snapshot) return undefined;
-  return snapshot[speciesId];
+  const exact = snapshot[speciesId];
+  if (exact) return exact;
+  // In-game Champions sources (MunchStats / CBD) group Mega forms under their base species ID.
+  const { getSpecies } = resolveDexGetters(dexFacade);
+  const dex = getSpecies(speciesId, regulationId);
+  if (dex?.baseSpecies) {
+    const baseId = normalizeId(dex.baseSpecies);
+    if (baseId && baseId !== speciesId) {
+      return snapshot[baseId];
+    }
+  }
+  return undefined;
 }
 
 function convertUsageSpreadsToCommon(
@@ -754,7 +767,12 @@ export function buildThreatModelFromTeams(
       let snapshotWasMarginal = false;
 
       if (!sps) {
-        const snapshotSpread = lookupUsageProfile(options?.usageSnapshot, resolved.id)?.spreads[0];
+        const snapshotSpread = lookupUsageProfile(
+          options?.usageSnapshot,
+          resolved.id,
+          regulationId,
+          dexFacade,
+        )?.spreads[0];
         if (snapshotSpread) {
           if (snapshotSpread.isMarginal) {
             snapshotWasMarginal = true;
@@ -828,7 +846,7 @@ export function buildThreatModelFromTeams(
         }));
       } else {
         const snapshotCommon = convertUsageSpreadsToCommon(
-          lookupUsageProfile(options?.usageSnapshot, acc.speciesId),
+          lookupUsageProfile(options?.usageSnapshot, acc.speciesId, regulationId, dexFacade),
         );
         const sortedMarginalSpreads = [...acc.marginalSpreads.values()].sort(
           (a, b) =>
@@ -961,11 +979,12 @@ export function buildThreatModelFromTeams(
  */
 export function buildUsageSnapshotFromTeams(
   rawTeams: readonly Team[],
-  options?: Pick<TeamThreatModelOptions, "regulationId" | "dexFacade">,
+  options?: Pick<TeamThreatModelOptions, "regulationId" | "dexFacade" | "usageSnapshot">,
 ): Record<string, UsageProfile> {
   const fullModel = buildThreatModelFromTeams(rawTeams, {
     regulationId: options?.regulationId,
     dexFacade: options?.dexFacade,
+    ...(options?.usageSnapshot ? { usageSnapshot: options.usageSnapshot } : {}),
     topN: undefined,
   });
 
@@ -975,10 +994,12 @@ export function buildUsageSnapshotFromTeams(
       species: threat.pokemon.species,
       speciesId: threat.pokemon.speciesId,
       usagePercent: threat.usagePercent,
+      ...(threat.usageRank !== undefined ? { usageRank: threat.usageRank } : {}),
       abilities: { ...threat.abilityDistribution },
       items: { ...threat.itemDistribution },
       moves: { ...threat.moveDistribution },
       teammates: { ...threat.teammates },
+      ...(threat.teammateRanks ? { teammateRanks: [...threat.teammateRanks] } : {}),
       spreads: threat.commonSpreads.map((s) => ({
         nature: s.nature,
         sps: { ...s.sps },
@@ -1005,8 +1026,136 @@ function normalizePercentRecord(
 }
 
 /**
+ * Derive ranked 2-mon (top 12) and 3-mon (top 8) cores from ranked teammate lists
+ * (e.g. MunchStats / CBD in-game data) when co-occurrence percentages are absent.
+ *
+ * Uses mutual teammate-rank affinity without fabricating percentages (`usagePercent: 0`,
+ * 1-based `rank`).
+ */
+function detectCoresFromRankedTeammates(
+  profileById: ReadonlyMap<string, UsageProfile>,
+  regulationId: RegulationId,
+  dexFacade?: DexFacade,
+): MetaCore[] {
+  const mateRankByPair = new Map<string, number>();
+
+  for (const profile of profileById.values()) {
+    const ranks = profile.teammateRanks ?? [];
+    for (let i = 0; i < ranks.length; i++) {
+      const mateName = ranks[i]!;
+      const mateResolved = resolveCanonicalSpecies(mateName, regulationId, dexFacade);
+      const mateId = mateResolved.id || normalizeId(mateName);
+      if (!profileById.has(mateId) || mateId === profile.speciesId) continue;
+      const key = `${profile.speciesId}->${mateId}`;
+      if (!mateRankByPair.has(key)) {
+        mateRankByPair.set(key, i + 1);
+      }
+    }
+  }
+
+  if (mateRankByPair.size === 0) return [];
+
+  const ids = [...profileById.keys()].sort();
+  const pairScore = new Map<
+    string,
+    { species: [string, string]; score: number; mutual: boolean }
+  >();
+
+  for (let i = 0; i < ids.length; i++) {
+    for (let j = i + 1; j < ids.length; j++) {
+      const idA = ids[i]!;
+      const idB = ids[j]!;
+      const rAB = mateRankByPair.get(`${idA}->${idB}`);
+      const rBA = mateRankByPair.get(`${idB}->${idA}`);
+      if (rAB === undefined && rBA === undefined) continue;
+
+      const pA = profileById.get(idA)!;
+      const pB = profileById.get(idB)!;
+      const rankA = pA.usageRank ?? 50;
+      const rankB = pB.usageRank ?? 50;
+      const ladderBonus = 0.25 / Math.sqrt(Math.max(1, rankA * rankB));
+
+      const mutual = rAB !== undefined && rBA !== undefined;
+      const score = mutual
+        ? 1 / rAB + 1 / rBA + ladderBonus
+        : 0.35 / (rAB ?? rBA!) + ladderBonus * 0.5;
+
+      const speciesPair: [string, string] =
+        pA.species.localeCompare(pB.species) <= 0
+          ? [pA.species, pB.species]
+          : [pB.species, pA.species];
+      pairScore.set(`${idA}|${idB}`, { species: speciesPair, score, mutual });
+    }
+  }
+
+  const allPairs = [...pairScore.values()].sort(
+    (a, b) =>
+      Number(b.mutual) - Number(a.mutual) ||
+      b.score - a.score ||
+      a.species.join("|").localeCompare(b.species.join("|")),
+  );
+
+  const cores2: MetaCore[] = allPairs.slice(0, MAX_CORE_SIZE_2).map((entry, idx) => ({
+    species: [...entry.species],
+    size: 2,
+    teamCount: 0,
+    usagePercent: 0,
+    rank: idx + 1,
+  }));
+
+  const triples: Array<{ species: [string, string, string]; score: number; mutualCount: number }> =
+    [];
+  for (let i = 0; i < ids.length; i++) {
+    for (let j = i + 1; j < ids.length; j++) {
+      const idA = ids[i]!;
+      const idB = ids[j]!;
+      const ab = pairScore.get(`${idA}|${idB}`);
+      if (!ab) continue;
+
+      for (let k = j + 1; k < ids.length; k++) {
+        const idC = ids[k]!;
+        const ac = pairScore.get(`${idA}|${idC}`);
+        const bc = pairScore.get(`${idB}|${idC}`);
+        if (!ac || !bc) continue;
+
+        const pA = profileById.get(idA)!;
+        const pB = profileById.get(idB)!;
+        const pC = profileById.get(idC)!;
+        const sortedNames = [pA.species, pB.species, pC.species].sort((a, b) =>
+          a.localeCompare(b),
+        ) as [string, string, string];
+        const mutualCount = Number(ab.mutual) + Number(ac.mutual) + Number(bc.mutual);
+        triples.push({
+          species: sortedNames,
+          score: ab.score + ac.score + bc.score,
+          mutualCount,
+        });
+      }
+    }
+  }
+
+  triples.sort(
+    (a, b) =>
+      b.mutualCount - a.mutualCount ||
+      b.score - a.score ||
+      a.species.join("|").localeCompare(b.species.join("|")),
+  );
+
+  const cores3: MetaCore[] = triples.slice(0, MAX_CORE_SIZE_3).map((entry, idx) => ({
+    species: [...entry.species],
+    size: 3,
+    teamCount: 0,
+    usagePercent: 0,
+    rank: idx + 1,
+  }));
+
+  return [...cores2, ...cores3];
+}
+
+/**
  * Derive estimated 2-mon (top 12) and 3-mon (top 8) cores from teammate
- * co-occurrence conditional percentages in usage statistics.
+ * co-occurrence conditional percentages in usage statistics (or ranked teammate
+ * affinity when only ranks are available, e.g. MunchStats / CBD).
  */
 function detectCoresFromUsage(
   profiles: readonly UsageProfile[],
@@ -1033,6 +1182,10 @@ function detectCoresFromUsage(
       if (!profileById.has(mateId) || mateId === profile.speciesId) continue;
       matePctByPair.set(`${profile.speciesId}->${mateId}`, Math.min(100, pct));
     }
+  }
+
+  if (matePctByPair.size === 0) {
+    return detectCoresFromRankedTeammates(profileById, regulationId, dexFacade);
   }
 
   const pairUsage = new Map<string, { ids: [string, string]; species: [string, string]; usage: number }>();
@@ -1158,21 +1311,38 @@ export function buildThreatModelFromUsage(
   const generatedAt = options?.generatedAt ?? new Date().toISOString();
   const totalTeams = options?.totalTeams ?? 0;
   const topN = Math.max(1, options?.topN ?? DEFAULT_USAGE_TOP_N);
-  const sourceProvider: "smogon" | "pikalytics" =
+  const sourceProvider: "smogon" | "pikalytics" | "munchstats" | "cbd" =
     options?.sourceProvider ??
-    (options?.source?.provider === "pikalytics" ? "pikalytics" : "smogon");
+    (options?.source?.provider === "pikalytics"
+      ? "pikalytics"
+      : options?.source?.provider === "munchstats"
+        ? "munchstats"
+        : options?.source?.provider === "cbd"
+          ? "cbd"
+          : "smogon");
 
   const eloSuffix =
     sourceProvider === "smogon" && options?.eloCutoff !== undefined
       ? `, ${options.eloCutoff}+`
       : "";
   const providerDisplayName =
-    sourceProvider === "pikalytics" ? "Pikalytics Usage Stats" : "Smogon Usage Stats";
+    sourceProvider === "pikalytics"
+      ? "Pikalytics Usage Stats"
+      : sourceProvider === "munchstats"
+        ? "MunchStats (In-Game Champions)"
+        : sourceProvider === "cbd"
+          ? "Champions Battle Data"
+          : "Smogon Usage Stats";
   const sourceSummary =
     options?.sourceSummary ?? `${providerDisplayName} (${reg.name}${eloSuffix})`;
 
   const sortedProfiles = Object.values(usageTable)
-    .sort((a, b) => b.usagePercent - a.usagePercent || a.species.localeCompare(b.species))
+    .sort(
+      (a, b) =>
+        b.usagePercent - a.usagePercent ||
+        (a.usageRank ?? Number.MAX_SAFE_INTEGER) - (b.usageRank ?? Number.MAX_SAFE_INTEGER) ||
+        a.species.localeCompare(b.species),
+    )
     .slice(0, topN);
 
   if (sortedProfiles.length === 0) {
@@ -1194,6 +1364,9 @@ export function buildThreatModelFromUsage(
     const itemDistribution = normalizePercentRecord(profile.items);
     const abilityDistribution = normalizePercentRecord(profile.abilities);
     const moveDistribution = normalizePercentRecord(profile.moves);
+    const natureDistribution = profile.natures
+      ? normalizePercentRecord(profile.natures)
+      : undefined;
     const teammates = normalizePercentRecord(profile.teammates, MAX_TEAMMATES);
 
     const repItem = Object.keys(itemDistribution)[0] ?? "";
@@ -1207,6 +1380,22 @@ export function buildThreatModelFromUsage(
     if (commonSpreads.length > 0) {
       repNature = commonSpreads[0]!.nature;
       repSps = { ...commonSpreads[0]!.sps };
+      // If spreads lacked a nature (marginal data), fall back to top marginal nature.
+      if (!repNature && natureDistribution) {
+        const topNatureEntry = Object.entries(natureDistribution)[0];
+        if (topNatureEntry) {
+          const parsedNature = canonicalizeNature(topNatureEntry[0]);
+          if (parsedNature) {
+            repNature = parsedNature;
+            commonSpreads[0] = {
+              ...commonSpreads[0]!,
+              nature: parsedNature,
+              naturePercent: topNatureEntry[1],
+              isMarginal: true,
+            };
+          }
+        }
+      }
     } else {
       const benchmark = buildBenchmarkSpread(resolved.name, regulationId, dexFacade);
       repNature = benchmark.nature;
@@ -1242,9 +1431,16 @@ export function buildThreatModelFromUsage(
       pokemon,
       teamsUsedOn: totalTeams > 0 ? Math.round((usagePercent / 100) * totalTeams) : 0,
       usagePercent,
+      ...(profile.usageRank !== undefined ? { usageRank: profile.usageRank } : {}),
+      ...(profile.teammateRanks && profile.teammateRanks.length > 0
+        ? { teammateRanks: [...profile.teammateRanks] }
+        : {}),
       itemDistribution,
       abilityDistribution,
       moveDistribution,
+      ...(natureDistribution && Object.keys(natureDistribution).length > 0
+        ? { natureDistribution }
+        : {}),
       teammates,
       commonSpreads,
     };

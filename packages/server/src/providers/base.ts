@@ -16,7 +16,15 @@ import {
 import type { CacheStore } from "./cache.js";
 import type { FetchLike } from "./http.js";
 
-export const PROVIDER_IDS = ["smogon", "labmaus", "pikalytics", "pokepaste"] as const;
+export const PROVIDER_IDS = [
+  "smogon",
+  "labmaus",
+  "pikalytics",
+  "pokepaste",
+  "munchstats",
+  "cbd",
+  "limitless",
+] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 
 export interface UsageSpread {
@@ -33,10 +41,14 @@ export interface UsageProfile {
   species: string;
   speciesId: string;
   usagePercent: number;
+  /** Official 1-based ladder rank when source omits overall usage %. */
+  usageRank?: number;
   abilities: Record<string, number>; // ability -> % (0..100)
   items: Record<string, number>; // item -> % (0..100)
   moves: Record<string, number>; // move -> % (0..100)
   teammates: Record<string, number>; // species -> % (0..100)
+  /** Ordered teammate species names (1..N) when source omits co-occurrence %. */
+  teammateRanks?: string[];
   spreads: UsageSpread[];
   /** Independent marginal nature usage % (0..100), when reported separately from spreads. */
   natures?: Record<string, number>;

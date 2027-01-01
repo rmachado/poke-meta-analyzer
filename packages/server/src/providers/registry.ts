@@ -1,6 +1,9 @@
 import { createDefaultCacheStore } from "./cache.js";
 import type { MetaProvider, ProviderDeps, ProviderId, ProviderMetadata } from "./base.js";
+import { ChampionsBattleDataProvider } from "./cbd.js";
 import { LABMAUS_API_TOKEN_ENV_VAR, LabMausProvider } from "./labmaus.js";
+import { LimitlessProvider } from "./limitless.js";
+import { MunchStatsProvider } from "./munchstats.js";
 import { PikalyticsProvider } from "./pikalytics.js";
 import { PokepasteProvider } from "./pokepaste.js";
 import { SmogonProvider } from "./smogon.js";
@@ -10,6 +13,9 @@ export interface ProviderRegistry {
   labmaus: LabMausProvider;
   pikalytics: PikalyticsProvider;
   pokepaste: PokepasteProvider;
+  munchstats: MunchStatsProvider;
+  cbd: ChampionsBattleDataProvider;
+  limitless: LimitlessProvider;
 }
 
 export function createProviders(deps?: ProviderDeps): ProviderRegistry {
@@ -23,6 +29,9 @@ export function createProviders(deps?: ProviderDeps): ProviderRegistry {
     labmaus: new LabMausProvider(sharedDeps),
     pikalytics: new PikalyticsProvider(sharedDeps),
     pokepaste: new PokepasteProvider(sharedDeps),
+    munchstats: new MunchStatsProvider(sharedDeps),
+    cbd: new ChampionsBattleDataProvider(sharedDeps),
+    limitless: new LimitlessProvider(sharedDeps),
   };
 }
 
@@ -34,8 +43,15 @@ export function listProviderMetadata(
   registry: ProviderRegistry,
   options?: { labmausApiToken?: string },
 ): ProviderMetadata[] {
-  return [registry.smogon, registry.labmaus, registry.pikalytics, registry.pokepaste].map(
-    (provider) => {
+  return [
+    registry.munchstats,
+    registry.cbd,
+    registry.limitless,
+    registry.smogon,
+    registry.labmaus,
+    registry.pikalytics,
+    registry.pokepaste,
+  ].map((provider) => {
       if (provider.id === "labmaus") {
         const configured = registry.labmaus.isConfigured(options?.labmausApiToken);
         return {

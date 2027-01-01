@@ -25,6 +25,7 @@ export interface RosterPoolCandidate {
   set: PokemonSet;
   baseStats: StatLine;
   usagePercent: number;
+  usageRank?: number;
   isFromUsage: boolean;
 }
 
@@ -328,6 +329,7 @@ export async function buildRosterPool(
           set: usageSet,
           baseStats: { ...entry.baseStats },
           usagePercent: profile.usagePercent,
+          ...(profile.usageRank !== undefined ? { usageRank: profile.usageRank } : {}),
           isFromUsage: true,
         });
         continue;
@@ -340,6 +342,7 @@ export async function buildRosterPool(
       set: benchmarkSet,
       baseStats: { ...entry.baseStats },
       usagePercent: profile?.usagePercent ?? 0,
+      ...(profile?.usageRank !== undefined ? { usageRank: profile.usageRank } : {}),
       isFromUsage: false,
     });
   }

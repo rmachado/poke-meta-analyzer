@@ -33,7 +33,7 @@ const ListTeamsRequestSchema = z.object({
 
 const UsageQuerySchema = z.object({
   regulationId: RegulationIdSchema.optional(),
-  provider: z.enum(["smogon", "pikalytics"]).default("smogon"),
+  provider: z.enum(["smogon", "pikalytics", "munchstats", "cbd"]).default("smogon"),
   elo: z
     .string()
     .optional()

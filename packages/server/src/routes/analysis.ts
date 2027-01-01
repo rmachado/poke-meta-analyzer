@@ -29,9 +29,12 @@ import {
   DEFAULT_SMOGON_ELO,
   PROVIDER_IDS,
   UpstreamDataUnavailableError,
+  UpstreamError,
   combineTeamSources,
   getProvider,
   validatePasteUrl,
+  type CbdUsageMeta,
+  type MunchStatsUsageMeta,
   type ProviderRegistry,
   type SmogonUsageMeta,
   type UsageProfile,
@@ -103,6 +106,78 @@ function buildSmogonSource(
   };
 }
 
+function buildMunchStatsSource(
+  regulationId: RegulationId,
+  requestedProvider: ThreatModelRequestedProvider,
+  meta: MunchStatsUsageMeta,
+  fallbackReason?: string,
+): ThreatModelSource {
+  return {
+    provider: "munchstats",
+    dataKind: "ladder-usage",
+    requestedProvider,
+    requestedRegulationId: regulationId,
+    actualRegulationId: regulationId,
+    formatId: meta.formatId,
+    ...(meta.updatedAt ? { updatedAt: meta.updatedAt } : {}),
+    attribution: meta.attribution,
+    attributionUrl: meta.attributionUrl,
+    isFallback: Boolean(fallbackReason),
+    ...(fallbackReason ? { fallbackReason } : {}),
+  };
+}
+
+function buildCbdSource(
+  regulationId: RegulationId,
+  requestedProvider: ThreatModelRequestedProvider,
+  meta: CbdUsageMeta,
+  fallbackReason?: string,
+): ThreatModelSource {
+  return {
+    provider: "cbd",
+    dataKind: "ladder-usage",
+    requestedProvider,
+    requestedRegulationId: regulationId,
+    actualRegulationId: regulationId,
+    formatId: meta.formatId,
+    ...(meta.updatedAt ? { updatedAt: meta.updatedAt } : {}),
+    attribution: meta.attribution,
+    attributionUrl: meta.attributionUrl,
+    isFallback: Boolean(fallbackReason),
+    ...(fallbackReason ? { fallbackReason } : {}),
+  };
+}
+
+function formatInGameSourceSummary(
+  providerLabel: string,
+  regName: string,
+  updatedAt?: string,
+  fallbackLabel?: string,
+): string {
+  const details = [regName, updatedAt].filter(Boolean).join(", ");
+  const suffix = fallbackLabel ? ` — fallback: ${fallbackLabel}` : "";
+  return `${providerLabel} (${details})${suffix}`;
+}
+
+async function tryLoadSpreadEnrichment(
+  providers: ProviderRegistry,
+  regulationId: RegulationId,
+): Promise<Record<string, UsageProfile> | undefined> {
+  try {
+    const profiles = await providers.munchstats.getUsage({ regulationId });
+    if (Object.keys(profiles).length > 0) return profiles;
+  } catch {
+    // Fall through to CBD.
+  }
+  try {
+    const profiles = await providers.cbd.getUsage({ regulationId, limit: 25 });
+    if (Object.keys(profiles).length > 0) return profiles;
+  } catch {
+    // Leave enrichment undefined so buildThreatModelFromTeams falls back cleanly.
+  }
+  return undefined;
+}
+
 function buildTeamSourceMetadata(params: {
   regulationId: RegulationId;
   regName: string;
@@ -127,9 +202,14 @@ function buildTeamSourceMetadata(params: {
     sources.length === 1 ? sources[0]! : sources.length > 1 ? "mixed" : "inline";
 
   let dataKind: ThreatModelDataKind;
-  if (provider === "labmaus") {
+  if (provider === "labmaus" || provider === "limitless") {
     dataKind = "tournament-teams";
-  } else if (provider === "smogon" || provider === "pikalytics") {
+  } else if (
+    provider === "smogon" ||
+    provider === "pikalytics" ||
+    provider === "munchstats" ||
+    provider === "cbd"
+  ) {
     dataKind = "ladder-usage";
   } else if (provider === "mixed") {
     dataKind = "mixed";
@@ -212,6 +292,8 @@ export function registerAnalysisRoutes(
         !hasInlineSources && (input.provider === undefined || input.provider === "auto");
       const isExplicitSmogonUsage = !hasInlineSources && input.provider === "smogon";
       const isExplicitPikalyticsUsage = !hasInlineSources && input.provider === "pikalytics";
+      const isExplicitMunchStatsUsage = !hasInlineSources && input.provider === "munchstats";
+      const isExplicitCbdUsage = !hasInlineSources && input.provider === "cbd";
 
       if (isAutoUsageMode) {
         try {
@@ -233,29 +315,86 @@ export function registerAnalysisRoutes(
           if (!(err instanceof UpstreamDataUnavailableError)) {
             throw err;
           }
-          usageSnapshot = await providers.pikalytics.getUsage({
-            regulationId,
-            limit: pikalyticsSpeciesLimit,
-          });
           const fallbackReason = err.message;
-          const source: ThreatModelSource = {
-            provider: "pikalytics",
-            dataKind: "ladder-usage",
-            requestedProvider: "auto",
-            requestedRegulationId: regulationId,
-            actualRegulationId: regulationId,
-            formatId: reg.pikalyticsFormatId,
-            requestedEloCutoff,
-            isFallback: true,
-            fallbackReason,
-          };
-          threatModel = buildThreatModelFromUsage(usageSnapshot, {
-            regulationId,
-            sourceProvider: "pikalytics",
-            source,
-            sourceSummary: `Pikalytics Usage Stats (${reg.name}) — fallback: Smogon chaos stats unavailable`,
-            topN: topThreats,
-          });
+          try {
+            const msResult = await providers.munchstats.getUsageWithMeta({
+              regulationId,
+            });
+            usageSnapshot = msResult.profiles;
+            const source = buildMunchStatsSource(
+              regulationId,
+              "auto",
+              msResult.meta,
+              fallbackReason,
+            );
+            threatModel = buildThreatModelFromUsage(usageSnapshot, {
+              regulationId,
+              sourceProvider: "munchstats",
+              source,
+              sourceSummary: formatInGameSourceSummary(
+                "MunchStats (In-Game Champions)",
+                reg.name,
+                msResult.meta.updatedAt,
+                "Smogon chaos stats unavailable",
+              ),
+              topN: topThreats,
+            });
+          } catch (msErr) {
+            if (!(msErr instanceof UpstreamError)) {
+              throw msErr;
+            }
+            try {
+              const cbdResult = await providers.cbd.getUsageWithMeta({
+                regulationId,
+                limit: pikalyticsSpeciesLimit,
+              });
+              usageSnapshot = cbdResult.profiles;
+              const source = buildCbdSource(
+                regulationId,
+                "auto",
+                cbdResult.meta,
+                fallbackReason,
+              );
+              threatModel = buildThreatModelFromUsage(usageSnapshot, {
+                regulationId,
+                sourceProvider: "cbd",
+                source,
+                sourceSummary: formatInGameSourceSummary(
+                  "Champions Battle Data",
+                  reg.name,
+                  cbdResult.meta.updatedAt,
+                  "Smogon & MunchStats unavailable",
+                ),
+                topN: topThreats,
+              });
+            } catch (cbdErr) {
+              if (!(cbdErr instanceof UpstreamError)) {
+                throw cbdErr;
+              }
+              usageSnapshot = await providers.pikalytics.getUsage({
+                regulationId,
+                limit: pikalyticsSpeciesLimit,
+              });
+              const source: ThreatModelSource = {
+                provider: "pikalytics",
+                dataKind: "ladder-usage",
+                requestedProvider: "auto",
+                requestedRegulationId: regulationId,
+                actualRegulationId: regulationId,
+                formatId: reg.pikalyticsFormatId,
+                requestedEloCutoff,
+                isFallback: true,
+                fallbackReason,
+              };
+              threatModel = buildThreatModelFromUsage(usageSnapshot, {
+                regulationId,
+                sourceProvider: "pikalytics",
+                source,
+                sourceSummary: `Pikalytics Usage Stats (${reg.name}) — fallback: Smogon chaos stats unavailable`,
+                topN: topThreats,
+              });
+            }
+          }
         }
       } else if (isExplicitSmogonUsage) {
         const result = await providers.smogon.getUsageWithMeta({
@@ -271,6 +410,39 @@ export function registerAnalysisRoutes(
           sourceSummary: formatSmogonSourceSummary(reg.name, result.meta),
           topN: topThreats,
           eloCutoff: result.meta.actualEloCutoff,
+        });
+      } else if (isExplicitMunchStatsUsage) {
+        const result = await providers.munchstats.getUsageWithMeta({ regulationId });
+        usageSnapshot = result.profiles;
+        const source = buildMunchStatsSource(regulationId, "munchstats", result.meta);
+        threatModel = buildThreatModelFromUsage(usageSnapshot, {
+          regulationId,
+          sourceProvider: "munchstats",
+          source,
+          sourceSummary: formatInGameSourceSummary(
+            "MunchStats (In-Game Champions)",
+            reg.name,
+            result.meta.updatedAt,
+          ),
+          topN: topThreats,
+        });
+      } else if (isExplicitCbdUsage) {
+        const result = await providers.cbd.getUsageWithMeta({
+          regulationId,
+          limit: pikalyticsSpeciesLimit,
+        });
+        usageSnapshot = result.profiles;
+        const source = buildCbdSource(regulationId, "cbd", result.meta);
+        threatModel = buildThreatModelFromUsage(usageSnapshot, {
+          regulationId,
+          sourceProvider: "cbd",
+          source,
+          sourceSummary: formatInGameSourceSummary(
+            "Champions Battle Data",
+            reg.name,
+            result.meta.updatedAt,
+          ),
+          topN: topThreats,
         });
       } else if (isExplicitPikalyticsUsage) {
         usageSnapshot = await providers.pikalytics.getUsage({
@@ -335,15 +507,24 @@ export function registerAnalysisRoutes(
           hasPasteSources,
         });
 
+        // Limitless publishes Open Team Sheets without SP spreads. Best-effort enrich
+        // missing SPs from MunchStats (or CBD) so damage calcs & speed ladder reflect real spreads.
+        const needsSpreadEnrichment = fetchedProvider === "limitless";
+        const spreadEnrichment = needsSpreadEnrichment
+          ? await tryLoadSpreadEnrichment(providers, regulationId)
+          : undefined;
+
         threatModel = buildThreatModelFromTeams(combined.teams, {
           regulationId,
           topN: topThreats,
           sourceSummary,
           source,
+          ...(spreadEnrichment ? { usageSnapshot: spreadEnrichment } : {}),
         });
 
         usageSnapshot = buildUsageSnapshotFromTeams(combined.teams, {
           regulationId,
+          ...(spreadEnrichment ? { usageSnapshot: spreadEnrichment } : {}),
         });
       }
 

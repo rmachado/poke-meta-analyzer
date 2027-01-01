@@ -423,6 +423,7 @@ export async function buildCounterMatrix(
         surviveTier: tiers.surviveTier,
         speedTier: tiers.speedTier,
         usagePercent: entry.usagePercent,
+        ...(entry.usageRank !== undefined ? { usageRank: entry.usageRank } : {}),
         score: tiers.score,
         isFromUsage: entry.isFromUsage,
       });
@@ -434,6 +435,7 @@ export async function buildCounterMatrix(
         b.surviveTier - a.surviveTier ||
         b.speedTier - a.speedTier ||
         b.usagePercent - a.usagePercent ||
+        (a.usageRank ?? Number.MAX_SAFE_INTEGER) - (b.usageRank ?? Number.MAX_SAFE_INTEGER) ||
         b.bestAttack.maxPercent - a.bestAttack.maxPercent ||
         a.threatReturn.maxPercent - b.threatReturn.maxPercent ||
         a.pokemon.species.localeCompare(b.pokemon.species),
@@ -443,6 +445,7 @@ export async function buildCounterMatrix(
       threatSpecies: threat.pokemon.species,
       threatSpeciesId: threat.pokemon.speciesId,
       usagePercent: threat.usagePercent,
+      ...(threat.usageRank !== undefined ? { usageRank: threat.usageRank } : {}),
       threatPokemon: threat.pokemon,
       counters: selectCounterCandidates(
         candidates,

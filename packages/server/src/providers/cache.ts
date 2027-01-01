@@ -22,6 +22,11 @@ export const LABMAUS_USAGE_TTL_SECONDS = 60 * 60; // 1 hour
 export const LABMAUS_REGULATIONS_TTL_SECONDS = 6 * 60 * 60; // 6 hours
 export const PIKALYTICS_TTL_SECONDS = 60 * 60; // 1 hour
 export const PASTE_TTL_SECONDS = 60 * 60; // 1 hour
+export const MUNCHSTATS_PACK_TTL_SECONDS = 60 * 60; // 1 hour
+export const CBD_RANKINGS_TTL_SECONDS = 60 * 60; // 1 hour
+export const CBD_SPECIES_TTL_SECONDS = 60 * 60; // 1 hour
+export const LIMITLESS_TOURNAMENTS_TTL_SECONDS = 15 * 60; // 15 minutes
+export const LIMITLESS_STANDINGS_TTL_SECONDS = 60 * 60; // 1 hour
 
 const WORKER_CACHE_ORIGIN = "https://cache.poke-meta-analyzer.internal";
 const DEFAULT_MAX_MEMORY_ENTRIES = 500;

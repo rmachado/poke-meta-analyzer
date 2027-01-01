@@ -98,6 +98,9 @@ describe("provider API routes", () => {
     };
     expect(body.defaultRegulation).toBe("m-d");
     expect(body.providers.map((p) => p.id)).toEqual([
+      "munchstats",
+      "cbd",
+      "limitless",
       "smogon",
       "labmaus",
       "pikalytics",

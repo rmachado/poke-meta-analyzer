@@ -376,6 +376,142 @@ export async function fetchJson<T>(
   );
 }
 
+const DEFAULT_MAX_GZIP_RAW_BYTES = 2 * 1024 * 1024; // 2 MB compressed
+const DEFAULT_MAX_GZIP_DECOMPRESSED_BYTES = 8 * 1024 * 1024; // 8 MB uncompressed
+
+async function readBoundedBytes(
+  stream: ReadableStream<Uint8Array>,
+  url: string,
+  status: number,
+  maxBytes: number,
+  signal: AbortSignal,
+): Promise<Uint8Array> {
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  const abortWait = createAbortPromise(signal);
+
+  try {
+    while (true) {
+      const { done, value } = await Promise.race([reader.read(), abortWait.promise]);
+      if (done) break;
+      if (!value) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new UpstreamError(`Response from ${url} exceeds ${maxBytes} bytes limit.`, {
+          url,
+          status,
+        });
+      }
+      chunks.push(value);
+    }
+  } catch (err) {
+    if (signal.aborted) {
+      await reader.cancel().catch(() => {});
+    }
+    throw err;
+  } finally {
+    abortWait.cleanup();
+    try {
+      reader.releaseLock();
+    } catch {
+      // Ignore if already cancelled/errored.
+    }
+  }
+
+  const out = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
+/**
+ * Fetch a potentially gzip-compressed JSON file (e.g. `.json.gz` served as
+ * `application/octet-stream`) using Web-Standards `DecompressionStream("gzip")`.
+ * Falls back to decoding raw UTF-8 JSON if the payload does not start with the
+ * gzip magic header (`0x1f 0x8b`).
+ */
+export async function fetchGzipJson<T>(
+  url: string,
+  options?: HttpOptions & { maxCompressedBytes?: number; maxDecompressedBytes?: number },
+): Promise<{ ok: true; status: number; data: T } | { ok: false; status: number }> {
+  const maxCompressed = options?.maxCompressedBytes ?? DEFAULT_MAX_GZIP_RAW_BYTES;
+  const maxDecompressed = options?.maxDecompressedBytes ?? DEFAULT_MAX_GZIP_DECOMPRESSED_BYTES;
+
+  return withFetchTimeout(
+    url,
+    {
+      method: "GET",
+      headers: {
+        Accept: "application/gzip, application/octet-stream, application/json",
+        ...options?.headers,
+      },
+    },
+    options,
+    async (response, signal) => {
+      if (!response.ok) {
+        await cancelBodySafely(response.body);
+        return { ok: false as const, status: response.status };
+      }
+
+      if (!response.body) {
+        throw new UpstreamError(`Empty response body from ${url}.`, {
+          url,
+          status: response.status,
+        });
+      }
+
+      const rawBytes = await readBoundedBytes(
+        response.body,
+        url,
+        response.status,
+        maxCompressed,
+        signal,
+      );
+
+      let textBytes: Uint8Array;
+      const isGzip = rawBytes.byteLength >= 2 && rawBytes[0] === 0x1f && rawBytes[1] === 0x8b;
+      if (isGzip) {
+        if (typeof DecompressionStream === "undefined") {
+          throw new UpstreamError(
+            `Runtime does not support DecompressionStream("gzip") for ${url}.`,
+            { url, status: response.status },
+          );
+        }
+        const byteCopy = new Uint8Array(rawBytes);
+        const decompressedStream = new Blob([byteCopy])
+          .stream()
+          .pipeThrough(new DecompressionStream("gzip")) as ReadableStream<Uint8Array>;
+        textBytes = await readBoundedBytes(
+          decompressedStream,
+          url,
+          response.status,
+          maxDecompressed,
+          signal,
+        );
+      } else {
+        textBytes = rawBytes;
+      }
+
+      try {
+        const text = new TextDecoder("utf-8").decode(textBytes);
+        const data = JSON.parse(text) as T;
+        return { ok: true as const, status: response.status, data };
+      } catch (err) {
+        if (err instanceof UpstreamError) throw err;
+        throw new UpstreamError(`Invalid JSON returned by ${url}.`, {
+          url,
+          status: response.status,
+        });
+      }
+    },
+  );
+}
+
 function isRedirectStatus(status: number): boolean {
   return status === 301 || status === 302 || status === 303 || status === 307 || status === 308;
 }
