@@ -46,19 +46,28 @@ export type {
   ThreatModelRequestedProvider,
   ThreatModelSource,
   ThreatModelSourceProvider,
+  ValidateRequest,
+  ValidationCode,
+  ValidationField,
   ValidationIssue,
+  ValidationPokemonInput,
   ValidationResult,
+  ValidationSeverity,
+  ValidationTeamInput,
 } from "@poke-meta-analyzer/shared";
 
 import type {
   CounterMatrix,
+  NatureName,
   ParsePasteResponse,
   Regulation,
   RegulationId,
   SpreadMode,
+  StatLine,
   Team,
   TeamEvaluation,
   ThreatModel,
+  ValidationTeamInput,
 } from "@poke-meta-analyzer/shared";
 
 export type ProviderId = "smogon" | "labmaus" | "pikalytics" | "pokepaste";
@@ -126,8 +135,38 @@ export interface AnalyzeResponse {
   counterMatrix: CounterMatrix;
 }
 
+export interface EvaluateRequest {
+  regulationId?: RegulationId;
+  team: ValidationTeamInput;
+  threatModel: ThreatModel;
+  suggestedLeads?: string[][];
+  pilotNotes?: string;
+  keyInteractions?: string[];
+}
+
 export interface EvaluateResponse extends TeamEvaluation {
   markdown: string;
+}
+
+export interface UsageSpread {
+  nature: NatureName | "";
+  sps: StatLine;
+  percent: number;
+  naturePercent?: number;
+  isMarginal?: boolean;
+}
+
+export interface UsageProfile {
+  species: string;
+  speciesId: string;
+  usagePercent: number;
+  abilities: Record<string, number>;
+  items: Record<string, number>;
+  moves: Record<string, number>;
+  teammates: Record<string, number>;
+  spreads: UsageSpread[];
+  natures?: Record<string, number>;
+  leadsPercent?: number;
 }
 
 export type AppTab = "meta" | "teambuilder" | "evaluator";

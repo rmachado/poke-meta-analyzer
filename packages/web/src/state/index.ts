@@ -4,6 +4,7 @@ export {
   MAX_TEAM_SIZE,
   REGULATION_STORAGE_KEY,
   SNAPSHOT_STORAGE_KEY,
+  TEAMBUILDER_STORAGE_KEY,
   useAppState,
   type AddToTeamResult,
   type AppStateContextValue,

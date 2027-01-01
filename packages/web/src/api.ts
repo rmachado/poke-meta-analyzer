@@ -2,6 +2,8 @@ import type {
   AnalyzeRequest,
   AnalyzeResponse,
   ApiErrorResponse,
+  EvaluateRequest,
+  EvaluateResponse,
   FetchPasteResponse,
   ParsePasteResponse,
   ProviderTeamsRequest,
@@ -10,6 +12,9 @@ import type {
   Regulation,
   RegulationId,
   SpreadMode,
+  UsageProfile,
+  ValidateRequest,
+  ValidationResult,
 } from "./types";
 
 const BASE = "/api";
@@ -104,4 +109,32 @@ export async function analyzeMeta(
   signal?: AbortSignal,
 ): Promise<AnalyzeResponse> {
   return jsonPost<AnalyzeResponse>("/analyze", req, signal);
+}
+
+export async function validateTeamApi(
+  req: ValidateRequest,
+  signal?: AbortSignal,
+): Promise<ValidationResult> {
+  return jsonPost<ValidationResult>("/validate", req, signal);
+}
+
+export async function evaluateTeamApi(
+  req: EvaluateRequest,
+  signal?: AbortSignal,
+): Promise<EvaluateResponse> {
+  return jsonPost<EvaluateResponse>("/evaluate", req, signal);
+}
+
+export async function fetchSpeciesUsage(
+  species: string,
+  regulationId: RegulationId,
+  provider: "smogon" | "pikalytics" = "smogon",
+  signal?: AbortSignal,
+): Promise<UsageProfile> {
+  const params = new URLSearchParams({
+    regulationId,
+    provider,
+    species,
+  });
+  return jsonGet<UsageProfile>(`/providers/usage?${params.toString()}`, signal);
 }

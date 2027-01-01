@@ -1,0 +1,571 @@
+// @vitest-environment jsdom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import {
+  listRegulations,
+  parsePokepasteWithMeta,
+  renderPokepaste,
+} from "@poke-meta-analyzer/shared";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import App from "../../App";
+import { SNAPSHOT_STORAGE_KEY, TEAMBUILDER_STORAGE_KEY } from "../../state";
+import type { AnalyzeResponse, Team, ValidationResult } from "../../types";
+
+const MOCK_PROVIDERS = [
+  { id: "smogon", name: "Smogon Usage Stats", supportsTeams: false, supportsUsage: true, authRequired: false, configured: true },
+  { id: "labmaus", name: "LabMaus", supportsTeams: true, supportsUsage: false, authRequired: false, configured: true },
+  { id: "pikalytics", name: "Pikalytics", supportsTeams: false, supportsUsage: true, authRequired: false, configured: true },
+  { id: "pokepaste", name: "Pokepaste", supportsTeams: true, supportsUsage: false, authRequired: false, configured: true },
+];
+
+function mockStartup(url: string): Response | null {
+  if (url === "/api/regulations") {
+    return new Response(JSON.stringify(listRegulations("m-d")), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+  if (url === "/api/providers") {
+    return new Response(
+      JSON.stringify({
+        providers: MOCK_PROVIDERS,
+        defaultRegulation: "m-d",
+        regulations: listRegulations("m-d"),
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  }
+  return null;
+}
+
+function makeSnapshotWithIncinUsage(): AnalyzeResponse {
+  return {
+    regulationId: "m-d",
+    threatModel: {
+      regulationId: "m-d",
+      sourceSummary: "Smogon Usage Stats (Reg M-D)",
+      totalTeams: 50,
+      generatedAt: "2027-01-01T00:00:00.000Z",
+      threats: [
+        {
+          pokemon: {
+            species: "Incineroar",
+            speciesId: "incineroar",
+            dexNum: 727,
+            item: "Sitrus Berry",
+            ability: "Intimidate",
+            level: 50,
+            nature: "Careful",
+            sps: { hp: 32, atk: 0, def: 16, spa: 0, spd: 18, spe: 0 },
+            moves: ["Fake Out", "Protect", "Parting Shot", "Flare Blitz"],
+            isMega: false,
+            types: ["Fire", "Dark"],
+          },
+          teamsUsedOn: 24,
+          usagePercent: 48.0,
+          itemDistribution: { "Sitrus Berry": 64.0 },
+          abilityDistribution: { Intimidate: 99.0 },
+          moveDistribution: {
+            "Fake Out": 96.4,
+            Protect: 85.0,
+            "Parting Shot": 72.1,
+            "Flare Blitz": 68.0,
+          },
+          teammates: { Rillaboom: 54.0 },
+          commonSpreads: [
+            {
+              nature: "Careful",
+              sps: { hp: 32, atk: 0, def: 16, spa: 0, spd: 18, spe: 0 },
+              percent: 42.3,
+            },
+          ],
+        },
+      ],
+      cores: [],
+      archetypes: [],
+      speedLadder: [],
+    },
+    counterMatrix: {
+      regulationId: "m-d",
+      poolSize: 10,
+      generatedAt: "2027-01-01T00:00:00.000Z",
+      threats: [],
+    },
+  };
+}
+
+function makeItemClauseValidation(pokemon: Team["pokemon"]): ValidationResult {
+  const focusSlots: number[] = [];
+  pokemon.forEach((mon, idx) => {
+    if (mon.item.toLowerCase() === "focus sash") focusSlots.push(idx);
+  });
+
+  if (focusSlots.length > 1) {
+    return {
+      valid: false,
+      regulationId: "m-d",
+      formatId: "gen9championsvgc2026regmd",
+      teamIssues: [
+        {
+          code: "ITEM_CLAUSE",
+          severity: "error",
+          slot: focusSlots[1],
+          field: "item",
+          message: "Item Clause: multiple Pokémon hold Focus Sash.",
+        },
+      ],
+      pokemonIssues: {
+        [focusSlots[1]!]: [
+          {
+            code: "ITEM_CLAUSE",
+            severity: "error",
+            slot: focusSlots[1],
+            pokemon: pokemon[focusSlots[1]!]?.species,
+            field: "item",
+            message: "Focus Sash is already held by another slot.",
+          },
+        ],
+      },
+      rawProblems: ["Item Clause: multiple Pokémon hold Focus Sash."],
+    };
+  }
+
+  return {
+    valid: true,
+    regulationId: "m-d",
+    formatId: "gen9championsvgc2026regmd",
+    teamIssues: [],
+    pokemonIssues: {},
+    rawProblems: [],
+  };
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("Interactive Champions Teambuilder", () => {
+  it("builds a Pokémon with legal pickers, Mega auto-fill, gender toggle, usage-ranked moves, and duplicate prevention", async () => {
+    sessionStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(makeSnapshotWithIncinUsage()));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const cfg = mockStartup(url);
+        if (cfg) return cfg;
+        if (url === "/api/validate") {
+          const body = JSON.parse(String(init?.body ?? "{}")) as { team?: Team };
+          return new Response(
+            JSON.stringify(makeItemClauseValidation(body.team?.pokemon ?? [])),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(JSON.stringify({ error: "unexpected " + url }), { status: 404 });
+      }),
+    );
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Teambuilder" }));
+
+    // 1. Pick Incineroar via searchable Species picker
+    const speciesInput = screen.getByTestId("species-picker");
+    fireEvent.focus(speciesInput);
+    fireEvent.change(speciesInput, { target: { value: "Incineroar" } });
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /Incineroar/ }));
+
+    // 2. Verify ranked moves (Fake Out 96.4% first) & duplicate prevention
+    const move0 = screen.getByTestId("move-picker-0");
+    fireEvent.focus(move0);
+    await waitFor(() => {
+      const listbox = screen.getByRole("listbox", { name: "Move 1 options" });
+      const options = within(listbox).getAllByRole("option");
+      expect(options[0]?.textContent).toContain("Fake Out");
+      expect(options[0]?.textContent).toContain("96.4%");
+    });
+    const move0Listbox = screen.getByRole("listbox", { name: "Move 1 options" });
+    fireEvent.mouseDown(within(move0Listbox).getByRole("option", { name: /Fake Out/ }));
+
+    const move1 = screen.getByTestId("move-picker-1");
+    fireEvent.focus(move1);
+    const move1Listbox = await screen.findByRole("listbox", { name: "Move 2 options" });
+    const fakeOutInSlot2 = within(move1Listbox).getByRole("option", { name: /Fake Out/ });
+    expect(fakeOutInSlot2.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.mouseDown(within(move1Listbox).getByRole("option", { name: /Protect/ }));
+
+    // 3. Pick a Mega in Slot 2 -> auto-fills Mega Stone and annotates pre-Mega + post-Mega abilities
+    fireEvent.click(screen.getByTestId("team-slot-1"));
+    const slot2Species = screen.getByTestId("species-picker");
+    fireEvent.focus(slot2Species);
+    fireEvent.change(slot2Species, { target: { value: "Charizard-Mega-X" } });
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /Charizard-Mega-X/ }));
+
+    expect((screen.getByTestId("item-picker") as HTMLInputElement).value).toBe("Charizardite X");
+    const abilitySelect = screen.getByLabelText("Ability") as HTMLSelectElement;
+    const abilityLabels = Array.from(abilitySelect.options).map((o) => o.textContent);
+    expect(abilityLabels.some((t) => t?.includes("Blaze") && t.includes("Pre-Mega"))).toBe(true);
+    expect(abilityLabels.some((t) => t?.includes("Tough Claws") && t.includes("Mega"))).toBe(true);
+
+    // 4. Pick Basculegion in Slot 3 -> exposes ♂ / ♀ toggle
+    fireEvent.click(screen.getByTestId("team-slot-2"));
+    const slot3Species = screen.getByTestId("species-picker");
+    fireEvent.focus(slot3Species);
+    fireEvent.change(slot3Species, { target: { value: "Basculegion" } });
+    const bascListbox = await screen.findByRole("listbox", { name: "Species options" });
+    const bascOpt = within(bascListbox)
+      .getAllByRole("option")
+      .find((el) => within(el).queryByText("Basculegion") !== null)!;
+    fireEvent.mouseDown(bascOpt);
+
+    const femaleToggle = screen.getByRole("button", { name: "Female form" });
+    fireEvent.click(femaleToggle);
+    expect((screen.getByTestId("species-picker") as HTMLInputElement).value).toBe("Basculegion-F");
+  });
+
+  it("enforces SP bounds, updates Level-50 stats instantaneously, applies presets, and supports collapsible IVs", async () => {
+    sessionStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(makeSnapshotWithIncinUsage()));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        const cfg = mockStartup(url);
+        if (cfg) return cfg;
+        if (url === "/api/validate") {
+          return new Response(JSON.stringify(makeItemClauseValidation([])), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify({ error: "unexpected " + url }), { status: 404 });
+      }),
+    );
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Teambuilder" }));
+
+    // Add Incineroar (Base: 95 HP / 115 Atk / 90 Def / 80 SpA / 90 SpD / 60 Spe)
+    const speciesInput = screen.getByTestId("species-picker");
+    fireEvent.focus(speciesInput);
+    fireEvent.change(speciesInput, { target: { value: "Incineroar" } });
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /Incineroar/ }));
+
+    // Initially 0 / 66 SP (under)
+    expect(screen.getByTestId("sp-budget-bar").getAttribute("data-state")).toBe("under");
+    expect(screen.getByTestId("final-stat-hp").textContent).toBe("170"); // 95 + 0 + 75
+
+    // Slider & numeric input clamp to 32 and update Lv.50 stat instantaneously
+    fireEvent.change(screen.getByLabelText("HP SP"), { target: { value: "40" } });
+    expect((screen.getByLabelText("HP SP") as HTMLInputElement).value).toBe("32");
+    expect(screen.getByTestId("final-stat-hp").textContent).toBe("202"); // 95 + 32 + 75
+
+    // Over-budget triggers red bar
+    fireEvent.change(screen.getByLabelText("Atk SP"), { target: { value: "32" } });
+    fireEvent.change(screen.getByLabelText("Spe SP"), { target: { value: "10" } });
+    expect(screen.getByTestId("sp-budget-bar").getAttribute("data-state")).toBe("over");
+    expect(screen.getByTestId("sp-budget-bar").textContent).toContain("74 / 66 SP");
+
+    // Nature change immediately updates Atk final stat (Adamant: floor((115+32+20)*1.1) = 183)
+    fireEvent.change(screen.getByLabelText("Nature"), { target: { value: "Adamant" } });
+    expect(screen.getByTestId("final-stat-atk").textContent).toBe("183");
+
+    // Preset: Max Offense + Speed -> 32 Atk / 32 Spe / 2 HP (full 66/66)
+    fireEvent.click(screen.getByRole("button", { name: "Max Offense + Speed" }));
+    expect(screen.getByTestId("sp-budget-bar").getAttribute("data-state")).toBe("full");
+    expect((screen.getByLabelText("HP SP") as HTMLInputElement).value).toBe("2");
+    expect((screen.getByLabelText("Atk SP") as HTMLInputElement).value).toBe("32");
+    expect((screen.getByLabelText("Spe SP") as HTMLInputElement).value).toBe("32");
+
+    // Preset: Import Top Meta Spread (Careful 32 HP / 16 Def / 18 SpD from activeSnapshot)
+    fireEvent.click(screen.getByRole("button", { name: "Import Top Meta Spread" }));
+    expect((screen.getByLabelText("Nature") as HTMLSelectElement).value).toBe("Careful");
+    expect((screen.getByLabelText("Def SP") as HTMLInputElement).value).toBe("16");
+    expect((screen.getByLabelText("SpD SP") as HTMLInputElement).value).toBe("18");
+
+    // Collapsible IVs section (hidden by default)
+    expect(screen.queryByLabelText("Spe IV")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: /IVs \(Optional — Champions fixes IVs at 31\)/ }),
+    );
+    const speBefore = Number(screen.getByTestId("final-stat-spe").textContent);
+    fireEvent.click(screen.getByRole("button", { name: "0 Spe" }));
+    const speAfter = Number(screen.getByTestId("final-stat-spe").textContent);
+    expect(speAfter).toBeLessThan(speBefore);
+
+    // Reset preset zeroes all SPs
+    fireEvent.click(screen.getByRole("button", { name: "Reset (0 SP)" }));
+    expect(screen.getByTestId("sp-budget-bar").textContent).toContain("0 / 66 SP");
+  });
+
+  it("flags Item Clause violation when two slots pick Focus Sash, jumps on click, and clears when changed", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const cfg = mockStartup(url);
+        if (cfg) return cfg;
+        if (url === "/api/validate") {
+          const body = JSON.parse(String(init?.body ?? "{}")) as { team?: Team };
+          return new Response(
+            JSON.stringify(makeItemClauseValidation(body.team?.pokemon ?? [])),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(JSON.stringify({ error: "unexpected " + url }), { status: 404 });
+      }),
+    );
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Teambuilder" }));
+
+    // Slot 1: Incineroar @ Focus Sash
+    const sp0 = screen.getByTestId("species-picker");
+    fireEvent.focus(sp0);
+    fireEvent.change(sp0, { target: { value: "Incineroar" } });
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /Incineroar/ }));
+
+    const item0 = screen.getByTestId("item-picker");
+    fireEvent.focus(item0);
+    fireEvent.change(item0, { target: { value: "Focus Sash" } });
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /Focus Sash/ }));
+
+    // Slot 2: Garchomp @ Focus Sash
+    fireEvent.click(screen.getByTestId("team-slot-1"));
+    const sp1 = screen.getByTestId("species-picker");
+    fireEvent.focus(sp1);
+    fireEvent.change(sp1, { target: { value: "Garchomp" } });
+    const garchompListbox = await screen.findByRole("listbox", { name: "Species options" });
+    const garchompOpt = within(garchompListbox)
+      .getAllByRole("option")
+      .find((el) => within(el).queryByText("Garchomp") !== null)!;
+    fireEvent.mouseDown(garchompOpt);
+
+    const item1 = screen.getByTestId("item-picker");
+    fireEvent.focus(item1);
+    fireEvent.change(item1, { target: { value: "Focus Sash" } });
+    // Option warns it's already held by Slot 1
+    const sashOption = await screen.findByRole("option", { name: /Focus Sash/ });
+    expect(sashOption.textContent).toContain("Slot 1");
+    fireEvent.mouseDown(sashOption);
+
+    // Wait for debounced POST /api/validate to flag Item Clause
+    await waitFor(() => {
+      const banner = screen.getByTestId("legality-banner");
+      expect(banner.textContent).toContain("Item Clause");
+    });
+    expect(screen.getByTestId("slot-error-badge-1")).toBeTruthy();
+
+    // Switch back to Slot 1, then click the Slot 2 issue to jump straight back
+    fireEvent.click(screen.getByTestId("team-slot-0"));
+    fireEvent.click(within(screen.getByTestId("legality-banner")).getByText(/multiple Pokémon hold Focus Sash/i));
+    expect((screen.getByTestId("species-picker") as HTMLInputElement).value).toBe("Garchomp");
+
+    // Change Slot 2 item to Life Orb -> clears Item Clause violation
+    const item1Fix = screen.getByTestId("item-picker");
+    fireEvent.focus(item1Fix);
+    fireEvent.change(item1Fix, { target: { value: "Life Orb" } });
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /Life Orb/ }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("legality-banner").textContent).toContain(
+        "Legal for Regulation M-D",
+      );
+    });
+    expect(screen.queryByTestId("slot-error-badge-1")).toBeNull();
+  });
+
+  it("imports legacy EV paste with conversion notice, exports lossless paste via clipboard, and persists multi-team workspace independently of Meta Explorer", async () => {
+    const legacyEvPaste = [
+      "Pelipper @ Damp Rock",
+      "Ability: Drizzle",
+      "Level: 50",
+      "EVs: 252 HP / 4 Def / 252 SpD",
+      "Calm Nature",
+      "- Hurricane",
+      "- Weather Ball",
+      "- Tailwind",
+      "- Protect",
+    ].join("\n");
+
+    const parsedEvResult = parsePokepasteWithMeta(legacyEvPaste, {
+      regulationId: "m-d",
+      spreadMode: "auto",
+    });
+
+    const clipboardWrite = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: clipboardWrite },
+      configurable: true,
+    });
+
+    // Seed Meta Explorer keys to assert Teambuilder never interferes with them
+    localStorage.setItem("pma.selected_teams.v2", JSON.stringify([{ id: "meta-1" }]));
+    localStorage.setItem("pma.pastes.v2", JSON.stringify(["saved meta paste"]));
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const cfg = mockStartup(url);
+        if (cfg) return cfg;
+        if (url === "/api/paste/parse") {
+          return new Response(JSON.stringify(parsedEvResult), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (url === "/api/validate") {
+          const body = JSON.parse(String(init?.body ?? "{}")) as { team?: Team };
+          return new Response(
+            JSON.stringify(makeItemClauseValidation(body.team?.pokemon ?? [])),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(JSON.stringify({ error: "unexpected " + url }), { status: 404 });
+      }),
+    );
+
+    const view = render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Teambuilder" }));
+
+    // Import EV paste via modal
+    fireEvent.click(screen.getByRole("button", { name: "Import Paste" }));
+    fireEvent.change(screen.getByLabelText("Pokepaste text"), {
+      target: { value: legacyEvPaste },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Parse Paste" }));
+
+    // Shows clear conversion notice
+    await waitFor(() => {
+      expect(screen.getByTestId("ev-conversion-notice")).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText("Imported team name"), {
+      target: { value: "Rain Squad" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Import Into Team" }));
+
+    // Deterministic playstyle badges detect Rain + Tailwind
+    expect(screen.getByLabelText("Detected playstyles").textContent).toContain("Rain");
+    expect(screen.getByLabelText("Detected playstyles").textContent).toContain("Tailwind");
+
+    // Copy Showdown Paste produces exact lossless SP output (no Tera Type: None)
+    fireEvent.click(screen.getByRole("button", { name: "Copy Showdown Paste" }));
+    await waitFor(() => {
+      expect(clipboardWrite).toHaveBeenCalledTimes(1);
+    });
+    const exportedText = String(clipboardWrite.mock.calls[0]?.[0] ?? "");
+    expect(exportedText).not.toContain("Tera Type:");
+    const reimported = parsePokepasteWithMeta(exportedText, {
+      regulationId: "m-d",
+      spreadMode: "auto",
+    });
+    expect(reimported.convertedFromEvs).toBe(false);
+    expect(reimported.team.pokemon[0]?.sps).toEqual(parsedEvResult.team.pokemon[0]?.sps);
+
+    // Multi-team workspace: duplicate, rename, create new
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate team" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rename team" }));
+    fireEvent.change(screen.getByLabelText("Rename team input"), {
+      target: { value: "Rain V2" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm rename" }));
+
+    // Persist across remount in localStorage
+    expect(localStorage.getItem(TEAMBUILDER_STORAGE_KEY)).toBeTruthy();
+    view.unmount();
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Teambuilder" }));
+    const teamSelect = screen.getByLabelText("Active team") as HTMLSelectElement;
+    const optionTexts = Array.from(teamSelect.options).map((o) => o.textContent);
+    expect(optionTexts.some((t) => t?.includes("Rain Squad"))).toBe(true);
+    expect(optionTexts.some((t) => t?.includes("Rain V2"))).toBe(true);
+
+    // Never interferes with Meta Explorer keys
+    expect(localStorage.getItem("pma.selected_teams.v2")).toBe(
+      JSON.stringify([{ id: "meta-1" }]),
+    );
+    expect(localStorage.getItem("pma.pastes.v2")).toBe(
+      JSON.stringify(["saved meta paste"]),
+    );
+
+    // Verify exported text matches renderPokepaste directly
+    expect(exportedText).toBe(
+      renderPokepaste({
+        id: "check",
+        name: "Rain Squad",
+        regulationId: "m-d",
+        pokemon: parsedEvResult.team.pokemon,
+      }),
+    );
+  });
+
+  it("downloads an always-fresh Markdown report from POST /api/evaluate when a Meta Snapshot is active", async () => {
+    const evaluateCalls: Array<{ team?: Team }> = [];
+    sessionStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(makeSnapshotWithIncinUsage()));
+
+    const createObjectURL = vi.fn().mockReturnValue("blob:mock-report");
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", { value: createObjectURL, configurable: true });
+    Object.defineProperty(URL, "revokeObjectURL", { value: revokeObjectURL, configurable: true });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const cfg = mockStartup(url);
+        if (cfg) return cfg;
+        if (url === "/api/validate") {
+          return new Response(JSON.stringify(makeItemClauseValidation([])), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (url === "/api/evaluate") {
+          evaluateCalls.push(JSON.parse(String(init?.body ?? "{}")) as { team?: Team });
+          return new Response(JSON.stringify({ markdown: "# Fresh Evaluation Report\n" }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify({ error: "unexpected " + url }), { status: 404 });
+      }),
+    );
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Teambuilder" }));
+
+    const sp0 = screen.getByTestId("species-picker");
+    fireEvent.focus(sp0);
+    fireEvent.change(sp0, { target: { value: "Incineroar" } });
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /Incineroar/ }));
+
+    // Tweak SP before downloading report
+    fireEvent.change(screen.getByLabelText("HP SP"), { target: { value: "32" } });
+
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+
+    fireEvent.click(screen.getByRole("button", { name: "Download Markdown Report" }));
+
+    await waitFor(() => {
+      expect(evaluateCalls.length).toBe(1);
+    });
+    expect(evaluateCalls[0]?.team?.pokemon[0]?.sps.hp).toBe(32);
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:mock-report");
+    clickSpy.mockRestore();
+  });
+});
