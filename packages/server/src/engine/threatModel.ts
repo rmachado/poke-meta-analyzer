@@ -292,7 +292,7 @@ export function detectCores(
   dexFacade?: DexFacade,
 ): MetaCore[] {
   const totalTeams = teams.length;
-  if (totalTeams < 2) return [];
+  if (totalTeams === 0) return [];
 
   const pairCounts = new Map<string, { species: [string, string]; count: number }>();
   const tripleCounts = new Map<string, { species: [string, string, string]; count: number }>();

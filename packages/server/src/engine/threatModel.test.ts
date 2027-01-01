@@ -359,7 +359,7 @@ describe("threatModel engine", () => {
     expect(model.archetypes.every((a) => a.teamCount === 1 && a.usagePercent === 20)).toBe(true);
   });
 
-  it("includes 2-mon cores at exact 10% boundary (1/10 teams) and excludes below 10% (1/11 teams)", () => {
+  it("includes 2-mon cores at 1/1 (100%) and exact 10% boundary (1/10), and excludes below 10% (1/11)", () => {
     const fillerSpecies = [
       "Dragonite",
       "Rillaboom",
@@ -373,6 +373,16 @@ describe("threatModel engine", () => {
       "Gyarados",
     ];
     const targetPair = [makeSet("Pelipper"), makeSet("Basculegion")];
+
+    expect(detectCores([makeTeam("only-1", targetPair)], DEFAULT_REG)).toEqual([
+      {
+        species: ["Basculegion", "Pelipper"],
+        size: 2,
+        teamCount: 1,
+        usagePercent: 100,
+      },
+    ]);
+
     const tenTeams: Team[] = [
       makeTeam("p1", targetPair),
       ...fillerSpecies.slice(0, 9).map((sp, i) => makeTeam(`f${i + 1}`, [makeSet(sp)])),
