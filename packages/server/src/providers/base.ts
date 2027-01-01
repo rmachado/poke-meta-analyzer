@@ -56,6 +56,7 @@ export interface GetUsageOptions {
   regulationId: RegulationId;
   eloCutoff?: number;
   species?: string; // omit to fetch full meta usage table
+  limit?: number; // optional cap on species profile fetches (e.g. Pikalytics fallback)
   /** Optional per-request credential override (e.g. Cloudflare Workers binding). */
   authToken?: string;
 }

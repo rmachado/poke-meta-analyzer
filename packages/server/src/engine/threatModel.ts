@@ -28,6 +28,7 @@ import {
   type StatLine,
   type Team,
   type ThreatModel,
+  type ThreatModelSource,
 } from "@poke-meta-analyzer/shared";
 import {
   canonicalizeNature,
@@ -64,6 +65,7 @@ export interface TeamThreatModelOptions {
   regulationId?: RegulationId;
   usageSnapshot?: Record<string, UsageProfile>;
   sourceSummary?: string;
+  source?: ThreatModelSource;
   topN?: number;
   generatedAt?: string;
   dexFacade?: DexFacade;
@@ -71,6 +73,8 @@ export interface TeamThreatModelOptions {
 
 export interface UsageThreatModelOptions {
   regulationId?: RegulationId;
+  sourceProvider?: "smogon" | "pikalytics";
+  source?: ThreatModelSource;
   topN?: number;
   eloCutoff?: number;
   totalTeams?: number;
@@ -619,6 +623,7 @@ export function buildThreatModelFromTeams(
     return {
       regulationId,
       sourceSummary,
+      ...(options?.source ? { source: options.source } : {}),
       totalTeams: 0,
       threats: [],
       cores: [],
@@ -936,6 +941,7 @@ export function buildThreatModelFromTeams(
   return {
     regulationId,
     sourceSummary,
+    ...(options?.source ? { source: options.source } : {}),
     totalTeams,
     threats,
     cores,
@@ -1099,7 +1105,7 @@ function detectCoresFromUsage(
 }
 
 /**
- * Build a complete ThreatModel directly from Smogon (or compatible) usage stats
+ * Build a complete ThreatModel directly from Smogon or Pikalytics usage stats
  * without requiring team URLs.
  */
 export function buildThreatModelFromUsage(
@@ -1112,10 +1118,18 @@ export function buildThreatModelFromUsage(
   const generatedAt = options?.generatedAt ?? new Date().toISOString();
   const totalTeams = options?.totalTeams ?? 0;
   const topN = Math.max(1, options?.topN ?? DEFAULT_USAGE_TOP_N);
+  const sourceProvider: "smogon" | "pikalytics" =
+    options?.sourceProvider ??
+    (options?.source?.provider === "pikalytics" ? "pikalytics" : "smogon");
 
-  const eloSuffix = options?.eloCutoff !== undefined ? `, ${options.eloCutoff}+` : "";
+  const eloSuffix =
+    sourceProvider === "smogon" && options?.eloCutoff !== undefined
+      ? `, ${options.eloCutoff}+`
+      : "";
+  const providerDisplayName =
+    sourceProvider === "pikalytics" ? "Pikalytics Usage Stats" : "Smogon Usage Stats";
   const sourceSummary =
-    options?.sourceSummary ?? `Smogon Usage Stats (${reg.name}${eloSuffix})`;
+    options?.sourceSummary ?? `${providerDisplayName} (${reg.name}${eloSuffix})`;
 
   const sortedProfiles = Object.values(usageTable)
     .sort((a, b) => b.usagePercent - a.usagePercent || a.species.localeCompare(b.species))
@@ -1125,6 +1139,7 @@ export function buildThreatModelFromUsage(
     return {
       regulationId,
       sourceSummary,
+      ...(options?.source ? { source: options.source } : {}),
       totalTeams,
       threats: [],
       cores: [],
@@ -1201,9 +1216,12 @@ export function buildThreatModelFromUsage(
     sortedProfiles.map((p) => [p.speciesId, p]),
   );
   const sampleTeams = synthesizeMetaSampleTeams(topUsageTable, regulationId, {
-    eloCutoff: options?.eloCutoff,
+    ...(sourceProvider === "smogon" && options?.eloCutoff !== undefined
+      ? { eloCutoff: options.eloCutoff }
+      : {}),
     limit: Math.min(MAX_USAGE_ARCHETYPES, sortedProfiles.length),
     dexFacade,
+    sourceProvider,
   });
   const archetypes: MetaArchetype[] = sampleTeams.map((sampleTeam) => {
     const species = getUniqueTeamSpecies(sampleTeam, regulationId, dexFacade);
@@ -1221,6 +1239,7 @@ export function buildThreatModelFromUsage(
   return {
     regulationId,
     sourceSummary,
+    ...(options?.source ? { source: options.source } : {}),
     totalTeams,
     threats,
     cores,

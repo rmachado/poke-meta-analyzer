@@ -50,6 +50,49 @@ const SPARSE_HIGH_ELO_MIN_BATTLES = 50;
 const MAX_MONTH_LOOKBACK = 3;
 const MAX_SPREADS = 10;
 const MAX_TEAMMATES = 12;
+const SMOGON_CHAOS_NOT_FOUND_SENTINEL = "__SMOGON_CHAOS_404__";
+
+export interface SmogonUsageMeta {
+  month: string;
+  formatId: string;
+  requestedEloCutoff: number;
+  actualEloCutoff: number;
+  battles?: number;
+  notes: string[];
+}
+
+export interface SmogonUsageResult {
+  profiles: Record<string, UsageProfile>;
+  meta: SmogonUsageMeta;
+}
+
+interface CachedSmogonUsage {
+  profiles: Record<string, UsageProfile>;
+  meta: SmogonUsageMeta;
+}
+
+interface ResolvedChaosCandidate {
+  chaos: SmogonChaosFile;
+  month: string;
+  cutoff: number;
+}
+
+function isValidCachedSmogonUsage(value: unknown): value is CachedSmogonUsage {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<CachedSmogonUsage>;
+  if (!candidate.profiles || typeof candidate.profiles !== "object") return false;
+  if (Object.keys(candidate.profiles).length === 0) return false;
+  if (!candidate.meta || typeof candidate.meta !== "object") return false;
+  return (
+    typeof candidate.meta.month === "string" &&
+    candidate.meta.month.length > 0 &&
+    typeof candidate.meta.formatId === "string" &&
+    candidate.meta.formatId.length > 0 &&
+    typeof candidate.meta.requestedEloCutoff === "number" &&
+    typeof candidate.meta.actualEloCutoff === "number" &&
+    Array.isArray(candidate.meta.notes)
+  );
+}
 
 export interface SmogonChaosEntry {
   "Raw count"?: number;
@@ -323,15 +366,22 @@ function buildSetFromProfile(
 }
 
 /**
- * Synthesize representative meta sample teams from a Smogon usage table using
+ * Synthesize representative meta sample teams from a usage table using
  * top-usage seeds and greedy teammate synergy (respecting Species Clause & Item Clause).
  */
 export function synthesizeMetaSampleTeams(
   usageTable: Record<string, UsageProfile>,
   regulationId: RegulationId,
-  options?: { eloCutoff?: number; limit?: number; dexFacade?: DexFacade },
+  options?: {
+    eloCutoff?: number;
+    limit?: number;
+    dexFacade?: DexFacade;
+    sourceProvider?: "smogon" | "pikalytics";
+  },
 ): Team[] {
   const getSpecies = options?.dexFacade ? options.dexFacade.getSpecies : defaultGetSpecies;
+  const sourceProvider = options?.sourceProvider ?? "smogon";
+  const providerLabel = sourceProvider === "pikalytics" ? "Pikalytics" : "Smogon";
   const sortedProfiles = Object.values(usageTable).sort(
     (a, b) => b.usagePercent - a.usagePercent || a.species.localeCompare(b.species),
   );
@@ -340,7 +390,10 @@ export function synthesizeMetaSampleTeams(
   const profileById = new Map(sortedProfiles.map((p) => [p.speciesId, p]));
   const profileByNameId = new Map(sortedProfiles.map((p) => [normalizeId(p.species), p]));
   const limit = Math.max(1, Math.min(options?.limit ?? 10, sortedProfiles.length));
-  const eloLabel = options?.eloCutoff ?? DEFAULT_SMOGON_ELO;
+  const idScope =
+    sourceProvider === "smogon"
+      ? `${sourceProvider}:${regulationId}:${options?.eloCutoff ?? DEFAULT_SMOGON_ELO}`
+      : `${sourceProvider}:${regulationId}:usage`;
 
   const teams: Team[] = [];
   const seenCompositions = new Set<string>();
@@ -388,11 +441,11 @@ export function synthesizeMetaSampleTeams(
       buildSetFromProfile(profile, regulationId, usedItemIds, options?.dexFacade),
     );
     teams.push({
-      id: stableTeamId(`smogon:${regulationId}:${eloLabel}`, compositionKey),
-      name: `Smogon Meta #${teams.length + 1} (${seed.species})`,
+      id: stableTeamId(idScope, compositionKey),
+      name: `${providerLabel} Meta #${teams.length + 1} (${seed.species})`,
       regulationId,
       pokemon,
-      sourceProvider: "smogon",
+      sourceProvider,
     });
   }
 
@@ -460,6 +513,9 @@ export class SmogonProvider implements MetaProvider {
     const cacheKey = `smogon:chaos:${month}:${formatId}:${cutoff}`;
     const cached = await this.cache.get(cacheKey);
     if (cached !== null) {
+      if (cached === SMOGON_CHAOS_NOT_FOUND_SENTINEL) {
+        return null;
+      }
       try {
         return JSON.parse(cached) as SmogonChaosFile;
       } catch {
@@ -473,6 +529,12 @@ export class SmogonProvider implements MetaProvider {
     });
     if (!res.ok) {
       if (res.status === 404) {
+        // Negative-cache 404 chaos probes so unpublished regulations don't trigger repeated probe storms.
+        await this.cache.set(
+          cacheKey,
+          SMOGON_CHAOS_NOT_FOUND_SENTINEL,
+          SMOGON_STATS_INDEX_TTL_SECONDS,
+        );
         return null;
       }
       throw new UpstreamError(
@@ -497,7 +559,7 @@ export class SmogonProvider implements MetaProvider {
     return false;
   }
 
-  async getUsage(opts: GetUsageOptions): Promise<Record<string, UsageProfile>> {
+  async getUsageWithMeta(opts: GetUsageOptions): Promise<SmogonUsageResult> {
     const reg = getRegulation(opts.regulationId);
     const requestedElo = opts.eloCutoff ?? DEFAULT_SMOGON_ELO;
     const cutoffs = buildCutoffFallbackChain(requestedElo);
@@ -506,22 +568,22 @@ export class SmogonProvider implements MetaProvider {
     const latestMonth = monthsToCheck[0]!;
 
     const tableCacheKey = `smogon:parsed:${latestMonth}:${reg.id}:${requestedElo}`;
-    let table: Record<string, UsageProfile> | null = null;
+    let resolvedResult: CachedSmogonUsage | null = null;
     const cached = await this.cache.get(tableCacheKey);
     if (cached !== null) {
       try {
-        const parsed = JSON.parse(cached) as Record<string, UsageProfile>;
-        if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
-          table = parsed;
+        const parsed = JSON.parse(cached) as unknown;
+        if (isValidCachedSmogonUsage(parsed)) {
+          resolvedResult = parsed;
         }
       } catch {
         // Reload corrupted cache entry.
       }
     }
 
-    if (!table) {
-      let bestSparse: SmogonChaosFile | null = null;
-      let resolvedChaos: SmogonChaosFile | null = null;
+    if (!resolvedResult) {
+      let bestSparse: ResolvedChaosCandidate | null = null;
+      let resolvedChaos: ResolvedChaosCandidate | null = null;
 
       for (const month of monthsToCheck) {
         for (let i = 0; i < cutoffs.length; i++) {
@@ -532,10 +594,10 @@ export class SmogonProvider implements MetaProvider {
           const hasData = Boolean(chaos.data && Object.keys(chaos.data).length > 0);
           if (!hasData) continue;
           if (!isLastCutoff && this.isSparseChaos(chaos, cutoff)) {
-            bestSparse ??= chaos;
+            bestSparse ??= { chaos, month, cutoff };
             continue;
           }
-          resolvedChaos = chaos;
+          resolvedChaos = { chaos, month, cutoff };
           break;
         }
         if (resolvedChaos) break;
@@ -549,7 +611,7 @@ export class SmogonProvider implements MetaProvider {
         );
       }
 
-      const parsedTable = parseSmogonChaos(chosen, opts.regulationId, this.dexFacade);
+      const parsedTable = parseSmogonChaos(chosen.chaos, opts.regulationId, this.dexFacade);
       if (Object.keys(parsedTable).length === 0) {
         throw new UpstreamDataUnavailableError(
           `Smogon chaos stats for ${reg.name} (${reg.smogonStatsFormatId}) contained no valid species entries in ${monthsToCheck.join(", ")}.`,
@@ -557,19 +619,75 @@ export class SmogonProvider implements MetaProvider {
         );
       }
 
-      table = parsedTable;
-      await this.cache.set(tableCacheKey, JSON.stringify(table), SMOGON_CHAOS_TTL_SECONDS);
+      const infoCutoff = chosen.chaos.info?.cutoff;
+      const actualEloCutoff =
+        typeof infoCutoff === "number" && Number.isFinite(infoCutoff) && infoCutoff >= 0
+          ? Math.floor(infoCutoff)
+          : chosen.cutoff;
+      const infoBattles = chosen.chaos.info?.["number of battles"];
+      const battles =
+        typeof infoBattles === "number" && Number.isFinite(infoBattles) && infoBattles >= 0
+          ? Math.floor(infoBattles)
+          : undefined;
+      const formatId = chosen.chaos.info?.metagame?.trim() || reg.smogonStatsFormatId;
+
+      const notes: string[] = [];
+      if (chosen.month !== latestMonth) {
+        notes.push(
+          `Latest Smogon stats month (${latestMonth}) had no published ${reg.name} chaos data; using ${chosen.month}.`,
+        );
+      }
+      if (actualEloCutoff !== requestedElo) {
+        notes.push(
+          `Requested Elo cutoff ${requestedElo}+ was unavailable or sparse; using ${actualEloCutoff}+.`,
+        );
+      }
+      if (!resolvedChaos && bestSparse) {
+        notes.push(
+          battles !== undefined
+            ? `Only sparse chaos data was available (${battles} battles).`
+            : "Only sparse chaos data was available.",
+        );
+      }
+
+      resolvedResult = {
+        profiles: parsedTable,
+        meta: {
+          month: chosen.month,
+          formatId,
+          requestedEloCutoff: requestedElo,
+          actualEloCutoff,
+          ...(battles !== undefined ? { battles } : {}),
+          notes,
+        },
+      };
+      await this.cache.set(
+        tableCacheKey,
+        JSON.stringify(resolvedResult),
+        SMOGON_CHAOS_TTL_SECONDS,
+      );
     }
 
     if (!opts.species) {
-      return table;
+      return {
+        profiles: resolvedResult.profiles,
+        meta: { ...resolvedResult.meta, notes: [...resolvedResult.meta.notes] },
+      };
     }
 
     const getSpecies = this.dexFacade ? this.dexFacade.getSpecies : defaultGetSpecies;
     const resolved = getSpecies(opts.species, opts.regulationId);
     const speciesId = resolved ? resolved.id : normalizeId(opts.species);
-    const profile = table[speciesId];
-    return profile ? { [speciesId]: profile } : {};
+    const profile = resolvedResult.profiles[speciesId];
+    return {
+      profiles: profile ? { [speciesId]: profile } : {},
+      meta: { ...resolvedResult.meta, notes: [...resolvedResult.meta.notes] },
+    };
+  }
+
+  async getUsage(opts: GetUsageOptions): Promise<Record<string, UsageProfile>> {
+    const result = await this.getUsageWithMeta(opts);
+    return result.profiles;
   }
 
   async listTopTeams(opts: ListTopTeamsOptions): Promise<Team[]> {

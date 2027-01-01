@@ -17,7 +17,6 @@ import {
 } from "@poke-meta-analyzer/shared";
 import {
   PIKALYTICS_TTL_SECONDS,
-  cachedText,
   createDefaultCacheStore,
   type CacheStore,
 } from "./cache.js";
@@ -528,6 +527,34 @@ function buildPokemonSetFromUsage(
   };
 }
 
+class PikalyticsChallengeError extends UpstreamError {
+  constructor(message: string, options: { url: string; status?: number }) {
+    super(message, options);
+    this.name = "PikalyticsChallengeError";
+  }
+}
+
+function hasCloudflareChallengeMarker(body: string, headers?: Headers): boolean {
+  const cfMitigated = headers?.get("cf-mitigated")?.toLowerCase() ?? "";
+  if (cfMitigated === "challenge") return true;
+  return (
+    /_cf_chl_opt/i.test(body) ||
+    /<title[^>]*>\s*just a moment\b/i.test(body) ||
+    /enable javascript and cookies to continue/i.test(body)
+  );
+}
+
+function looksLikeHtmlDocument(body: string, headers?: Headers): boolean {
+  const contentType = headers?.get("content-type")?.toLowerCase() ?? "";
+  if (contentType.includes("text/html")) return true;
+  const trimmed = body.trimStart();
+  return /^(?:<!doctype\s+html\b|<html\b)/i.test(trimmed);
+}
+
+export function isCloudflareChallengePage(body: string, headers?: Headers): boolean {
+  return hasCloudflareChallengeMarker(body, headers) || looksLikeHtmlDocument(body, headers);
+}
+
 export class PikalyticsProvider implements MetaProvider {
   readonly id = "pikalytics" as const;
   readonly name = "Pikalytics (usage stats + featured teams)";
@@ -558,9 +585,28 @@ export class PikalyticsProvider implements MetaProvider {
       headers: { Accept: "text/markdown, text/plain;q=0.9, */*;q=0.1" },
     });
     if (!res.ok) {
+      if (hasCloudflareChallengeMarker(res.text, res.headers)) {
+        throw new PikalyticsChallengeError(
+          `Pikalytics returned a Cloudflare challenge page for ${path} (HTTP ${res.status}). Retry later or use another provider.`,
+          { url, status: res.status },
+        );
+      }
       if (allow404 && res.status === 404) return null;
       throw new UpstreamError(
         `Failed to fetch Pikalytics page ${path} (HTTP ${res.status}).`,
+        { url, status: res.status },
+      );
+    }
+
+    if (hasCloudflareChallengeMarker(res.text, res.headers)) {
+      throw new PikalyticsChallengeError(
+        `Pikalytics returned a Cloudflare challenge page for ${path}. Retry later or use another provider.`,
+        { url, status: res.status },
+      );
+    }
+    if (looksLikeHtmlDocument(res.text, res.headers)) {
+      throw new PikalyticsChallengeError(
+        `Pikalytics returned HTML instead of markdown for ${path} (likely a bot challenge or changed endpoint).`,
         { url, status: res.status },
       );
     }
@@ -580,7 +626,10 @@ export class PikalyticsProvider implements MetaProvider {
       const doc = await this.fetchMarkdown(`/ai/pokedex/${formatId}/${slug}`, true);
       if (!doc) return null;
       return parsePikalyticsPokemonDoc(doc, speciesName, regulationId, this.dexFacade);
-    } catch {
+    } catch (err) {
+      if (err instanceof PikalyticsChallengeError) {
+        throw err;
+      }
       return null;
     }
   }
@@ -598,25 +647,21 @@ export class PikalyticsProvider implements MetaProvider {
       return profile ? { [profile.speciesId]: profile } : {};
     }
 
-    const indexDoc = await cachedText(
-      this.cache,
-      `pikalytics:md:/ai/pokedex/${formatId}`,
-      PIKALYTICS_TTL_SECONDS,
-      async () => {
-        const text = await this.fetchMarkdown(`/ai/pokedex/${formatId}`);
-        if (text === null) {
-          throw new UpstreamError(`Missing Pikalytics index for ${formatId}.`, {
-            url: `${PIKALYTICS_AI_POKEDEX}/${formatId}`,
-            status: 404,
-          });
-        }
-        return text;
-      },
-    );
+    const indexDoc = await this.fetchMarkdown(`/ai/pokedex/${formatId}`);
+    if (indexDoc === null) {
+      throw new UpstreamError(`Missing Pikalytics index for ${formatId}.`, {
+        url: `${PIKALYTICS_AI_POKEDEX}/${formatId}`,
+        status: 404,
+      });
+    }
 
     const topRows = parsePikalyticsTopPokemon(indexDoc);
+    const selectedRows =
+      opts.limit !== undefined && Number.isFinite(opts.limit) && opts.limit > 0
+        ? topRows.slice(0, Math.floor(opts.limit))
+        : topRows;
     const profiles = await mapWithConcurrency(
-      topRows,
+      selectedRows,
       DEFAULT_MAX_CONCURRENCY,
       async (row) => this.fetchSpeciesProfile(row.name, opts.regulationId, formatId),
     );
