@@ -17,12 +17,33 @@ import { fetchProviders, fetchRegulations } from "../api";
 import type {
   AnalyzeResponse,
   AppTab,
+  PokemonSet,
   ProviderMetadata,
   Regulation,
   RegulationId,
 } from "../types";
 
 export const REGULATION_STORAGE_KEY = "pma.regulation_id.v1";
+export const SNAPSHOT_STORAGE_KEY = "pma.meta_snapshot.v1";
+export const DRAFT_TEAM_STORAGE_KEY = "pma.draft_team.v1";
+export const MAX_TEAM_SIZE = 6;
+
+export type ToastTone = "success" | "info" | "warning" | "error";
+
+export interface ToastMessage {
+  id: number;
+  message: string;
+  tone: ToastTone;
+}
+
+export type AddToTeamResult =
+  | { added: true; slot: number }
+  | { added: false; reason: "full" | "duplicate" };
+
+interface StoredDraftTeam {
+  regulationId: RegulationId;
+  pokemon: PokemonSet[];
+}
 
 function readStoredRegulationId(): RegulationId | null {
   try {
@@ -43,6 +64,68 @@ function writeStoredRegulationId(regulationId: RegulationId): void {
   }
 }
 
+function readStoredSnapshot(expectedRegulationId: RegulationId): AnalyzeResponse | null {
+  try {
+    const raw = sessionStorage.getItem(SNAPSHOT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AnalyzeResponse>;
+    if (
+      !parsed ||
+      parsed.regulationId !== expectedRegulationId ||
+      !parsed.threatModel ||
+      !parsed.counterMatrix
+    ) {
+      return null;
+    }
+    return parsed as AnalyzeResponse;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredSnapshot(snapshot: AnalyzeResponse | null): void {
+  try {
+    if (!snapshot) {
+      sessionStorage.removeItem(SNAPSHOT_STORAGE_KEY);
+      return;
+    }
+    sessionStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(snapshot));
+  } catch {
+    // ignore storage quota/privacy mode failures
+  }
+}
+
+function readStoredDraftTeam(expectedRegulationId: RegulationId): PokemonSet[] {
+  try {
+    const raw = sessionStorage.getItem(DRAFT_TEAM_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Partial<StoredDraftTeam>;
+    if (
+      !parsed ||
+      parsed.regulationId !== expectedRegulationId ||
+      !Array.isArray(parsed.pokemon)
+    ) {
+      return [];
+    }
+    return parsed.pokemon.slice(0, MAX_TEAM_SIZE);
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredDraftTeam(regulationId: RegulationId, pokemon: PokemonSet[]): void {
+  try {
+    if (pokemon.length === 0) {
+      sessionStorage.removeItem(DRAFT_TEAM_STORAGE_KEY);
+      return;
+    }
+    const payload: StoredDraftTeam = { regulationId, pokemon };
+    sessionStorage.setItem(DRAFT_TEAM_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore storage quota/privacy mode failures
+  }
+}
+
 export interface AppStateContextValue {
   regulations: Regulation[];
   regulationId: RegulationId;
@@ -53,6 +136,13 @@ export interface AppStateContextValue {
   setActiveTab: (tab: AppTab) => void;
   activeSnapshot: AnalyzeResponse | null;
   setActiveSnapshot: (snapshot: AnalyzeResponse | null) => void;
+  draftTeam: PokemonSet[];
+  addPokemonToTeam: (pokemon: PokemonSet) => AddToTeamResult;
+  removePokemonFromTeam: (index: number) => void;
+  clearDraftTeam: () => void;
+  toast: ToastMessage | null;
+  showToast: (message: string, tone?: ToastTone) => void;
+  dismissToast: () => void;
   configLoading: boolean;
   configError: string;
   reloadConfig: () => void;
@@ -64,12 +154,14 @@ export interface AppStateProviderProps {
   children: ReactNode;
   initialTab?: AppTab;
   initialRegulationId?: RegulationId;
+  initialSnapshot?: AnalyzeResponse | null;
 }
 
 export function AppStateProvider({
   children,
   initialTab = "meta",
   initialRegulationId,
+  initialSnapshot,
 }: AppStateProviderProps) {
   const [regulations, setRegulations] = useState<Regulation[]>(() =>
     listRegulations(DEFAULT_REGULATION),
@@ -80,13 +172,38 @@ export function AppStateProvider({
   });
   const [providers, setProviders] = useState<ProviderMetadata[]>([]);
   const [activeTab, setActiveTab] = useState<AppTab>(initialTab);
-  const [activeSnapshot, setActiveSnapshotState] = useState<AnalyzeResponse | null>(null);
+  const [activeSnapshot, setActiveSnapshotState] = useState<AnalyzeResponse | null>(() => {
+    const startReg = initialRegulationId ?? readStoredRegulationId() ?? DEFAULT_REGULATION;
+    if (initialSnapshot !== undefined) {
+      return initialSnapshot && initialSnapshot.regulationId === startReg
+        ? initialSnapshot
+        : null;
+    }
+    return readStoredSnapshot(startReg);
+  });
+  const [draftTeam, setDraftTeam] = useState<PokemonSet[]>(() => {
+    const startReg = initialRegulationId ?? readStoredRegulationId() ?? DEFAULT_REGULATION;
+    return readStoredDraftTeam(startReg);
+  });
+  const [toast, setToast] = useState<ToastMessage | null>(null);
   const [configLoading, setConfigLoading] = useState<boolean>(true);
   const [configError, setConfigError] = useState<string>("");
   const [reloadToken, setReloadToken] = useState<number>(0);
 
   const regulationIdRef = useRef<RegulationId>(regulationId);
   regulationIdRef.current = regulationId;
+  const draftTeamRef = useRef<PokemonSet[]>(draftTeam);
+  draftTeamRef.current = draftTeam;
+  const toastIdRef = useRef<number>(0);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -135,6 +252,7 @@ export function AppStateProvider({
           setActiveSnapshotState((prev) =>
             prev && prev.regulationId === serverDefault ? prev : null,
           );
+          setDraftTeam(readStoredDraftTeam(serverDefault));
         }
 
         if (errors.length > 0) {
@@ -160,13 +278,71 @@ export function AppStateProvider({
       return;
     }
     setActiveSnapshotState(snapshot);
+    writeStoredSnapshot(snapshot);
   }, []);
 
   const setRegulationId = useCallback((nextId: RegulationId) => {
     regulationIdRef.current = nextId;
     setRegulationIdState(nextId);
     writeStoredRegulationId(nextId);
-    setActiveSnapshotState((prev) => (prev && prev.regulationId === nextId ? prev : null));
+    setActiveSnapshotState((prev) => {
+      const next = prev && prev.regulationId === nextId ? prev : null;
+      if (next !== prev) {
+        writeStoredSnapshot(next);
+      }
+      return next;
+    });
+    setDraftTeam(readStoredDraftTeam(nextId));
+  }, []);
+
+  const addPokemonToTeam = useCallback((pokemon: PokemonSet): AddToTeamResult => {
+    const current = draftTeamRef.current;
+    if (current.length >= MAX_TEAM_SIZE) {
+      return { added: false, reason: "full" };
+    }
+    if (current.some((existing) => existing.speciesId === pokemon.speciesId)) {
+      return { added: false, reason: "duplicate" };
+    }
+    const next = [...current, pokemon];
+    draftTeamRef.current = next;
+    setDraftTeam(next);
+    writeStoredDraftTeam(regulationIdRef.current, next);
+    return { added: true, slot: next.length };
+  }, []);
+
+  const removePokemonFromTeam = useCallback((index: number) => {
+    setDraftTeam((prev) => {
+      const next = prev.filter((_, i) => i !== index);
+      draftTeamRef.current = next;
+      writeStoredDraftTeam(regulationIdRef.current, next);
+      return next;
+    });
+  }, []);
+
+  const clearDraftTeam = useCallback(() => {
+    draftTeamRef.current = [];
+    setDraftTeam([]);
+    writeStoredDraftTeam(regulationIdRef.current, []);
+  }, []);
+
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current !== null) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToast(null);
+  }, []);
+
+  const showToast = useCallback((message: string, tone: ToastTone = "success") => {
+    if (toastTimerRef.current !== null) {
+      clearTimeout(toastTimerRef.current);
+    }
+    const id = ++toastIdRef.current;
+    setToast({ id, message, tone });
+    toastTimerRef.current = setTimeout(() => {
+      setToast((prev) => (prev && prev.id === id ? null : prev));
+      toastTimerRef.current = null;
+    }, 3500);
   }, []);
 
   const reloadConfig = useCallback(() => {
@@ -192,6 +368,13 @@ export function AppStateProvider({
       setActiveTab,
       activeSnapshot,
       setActiveSnapshot,
+      draftTeam,
+      addPokemonToTeam,
+      removePokemonFromTeam,
+      clearDraftTeam,
+      toast,
+      showToast,
+      dismissToast,
       configLoading,
       configError,
       reloadConfig,
@@ -205,6 +388,13 @@ export function AppStateProvider({
       activeTab,
       activeSnapshot,
       setActiveSnapshot,
+      draftTeam,
+      addPokemonToTeam,
+      removePokemonFromTeam,
+      clearDraftTeam,
+      toast,
+      showToast,
+      dismissToast,
       configLoading,
       configError,
       reloadConfig,

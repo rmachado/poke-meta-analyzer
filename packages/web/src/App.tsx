@@ -1,8 +1,10 @@
-import { AlertCircle, BarChart3, Grid3X3, RefreshCw, Wrench } from "lucide-react";
+import { AlertCircle, BarChart3, Grid3X3, RefreshCw, Wrench, X } from "lucide-react";
 import type { ComponentType } from "react";
+import MetaDashboard from "./components/meta/MetaDashboard";
 import Sprite from "./components/Sprite";
 import TeamPicker from "./components/TeamPicker";
-import { AppStateProvider, useAppState } from "./state";
+import Toast from "./components/Toast";
+import { AppStateProvider, MAX_TEAM_SIZE, useAppState } from "./state";
 import type { AppTab, RegulationId } from "./types";
 
 interface NavTab {
@@ -43,6 +45,11 @@ export function AppShell() {
     activeTab,
     setActiveTab,
     activeSnapshot,
+    draftTeam,
+    removePokemonFromTeam,
+    clearDraftTeam,
+    toast,
+    dismissToast,
     configLoading,
     configError,
     reloadConfig,
@@ -136,54 +143,9 @@ export function AppShell() {
               </p>
             </div>
 
-            {activeSnapshot && (
-              <section
-                aria-label="Active Meta Snapshot"
-                className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-4 space-y-3"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-semibold text-emerald-200">
-                      Active Meta Snapshot · {activeSnapshot.regulationId.toUpperCase()}
-                    </h3>
-                    <p className="text-xs text-slate-400">
-                      {activeSnapshot.threatModel.sourceSummary} ·{" "}
-                      {activeSnapshot.threatModel.threats.length} threats ·{" "}
-                      {activeSnapshot.threatModel.cores.length} cores ·{" "}
-                      {activeSnapshot.counterMatrix.threats.length} counter entries
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("evaluator")}
-                    className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-500/20"
-                  >
-                    Open Team Evaluator
-                  </button>
-                </div>
-
-                {activeSnapshot.threatModel.threats.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {activeSnapshot.threatModel.threats.slice(0, 12).map((threat) => (
-                      <div
-                        key={threat.pokemon.speciesId}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/90 px-2 py-1 text-xs"
-                      >
-                        <Sprite
-                          info={threat.pokemon}
-                          size={24}
-                          title={threat.pokemon.species}
-                        />
-                        <span className="font-medium text-slate-200">{threat.pokemon.species}</span>
-                        <span className="text-slate-500">{threat.usagePercent.toFixed(1)}%</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            )}
-
             <TeamPicker />
+
+            {activeSnapshot && <MetaDashboard snapshot={activeSnapshot} />}
           </div>
         )}
 
@@ -207,6 +169,65 @@ export function AppShell() {
                 label="Mechanics"
                 value={`Lv. ${activeRegulation.rules.level} · Megas ${activeRegulation.rules.megaEvolution ? "ON" : "OFF"} · Tera ${activeRegulation.rules.terastallization ? "ON" : "OFF"}`}
               />
+            </div>
+
+            <div className="space-y-2 border-t border-slate-800 pt-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                  Draft Team Slots ({draftTeam.length}/{MAX_TEAM_SIZE})
+                </h3>
+                {draftTeam.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearDraftTeam}
+                    className="text-xs text-slate-400 hover:text-rose-300"
+                  >
+                    Clear draft team
+                  </button>
+                )}
+              </div>
+
+              {draftTeam.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  No Pokémon added yet. Use{" "}
+                  <strong className="text-slate-300">+ Add to Team</strong> in Meta Explorer&apos;s Counter Matrix to populate slots.
+                </p>
+              ) : (
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {draftTeam.map((mon, idx) => (
+                    <div
+                      key={`${mon.speciesId}-${idx}`}
+                      className="flex items-center gap-2.5 rounded-lg border border-slate-800 bg-slate-950/80 p-2.5 text-xs"
+                    >
+                      <Sprite
+                        info={mon}
+                        size={40}
+                        title={mon.species}
+                        className="shrink-0 rounded-lg bg-slate-800"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-semibold text-slate-100">{mon.species}</div>
+                        <div className="truncate text-[11px] text-slate-400">
+                          {[mon.item || "No item", mon.ability].filter(Boolean).join(" · ")}
+                        </div>
+                        {mon.moves.length > 0 && (
+                          <div className="truncate text-[10px] text-slate-500">
+                            {mon.moves.join(" / ")}
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removePokemonFromTeam(idx)}
+                        aria-label={`Remove ${mon.species} from team`}
+                        className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-rose-300"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </section>
         )}
@@ -245,6 +266,7 @@ export function AppShell() {
           </section>
         )}
       </main>
+      <Toast toast={toast} onDismiss={dismissToast} />
     </div>
   );
 }
