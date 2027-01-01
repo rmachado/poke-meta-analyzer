@@ -47,10 +47,54 @@ export class UpstreamError extends Error {
   }
 }
 
+export type UpstreamAuthFailureReason = "missing_credentials" | "rejected_credentials";
+
+export class UpstreamAuthError extends UpstreamError {
+  readonly provider: string;
+  readonly reason: UpstreamAuthFailureReason;
+  readonly envVar?: string;
+
+  constructor(
+    message: string,
+    options: {
+      provider: string;
+      reason: UpstreamAuthFailureReason;
+      url: string;
+      status?: number;
+      envVar?: string;
+    },
+  ) {
+    super(message, { url: options.url, status: options.status });
+    this.name = "UpstreamAuthError";
+    this.provider = options.provider;
+    this.reason = options.reason;
+    this.envVar = options.envVar;
+  }
+}
+
+export class UpstreamContractError extends UpstreamError {
+  readonly provider: string;
+
+  constructor(
+    message: string,
+    options: { provider: string; url: string; status?: number },
+  ) {
+    super(message, { url: options.url, status: options.status });
+    this.name = "UpstreamContractError";
+    this.provider = options.provider;
+  }
+}
+
 export class UpstreamDataUnavailableError extends UpstreamError {
-  constructor(message: string, options: { url: string }) {
+  readonly details?: Record<string, unknown>;
+
+  constructor(
+    message: string,
+    options: { url: string; details?: Record<string, unknown> },
+  ) {
     super(message, { url: options.url, status: 404 });
     this.name = "UpstreamDataUnavailableError";
+    this.details = options.details;
   }
 }
 

@@ -58,6 +58,8 @@ function defaultCodeForStatus(status: number): string | undefined {
       return "VALIDATION_ERROR";
     case 502:
       return "BAD_GATEWAY";
+    case 503:
+      return "SERVICE_UNAVAILABLE";
     case 500:
       return "INTERNAL_ERROR";
     default:

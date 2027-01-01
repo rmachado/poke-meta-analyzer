@@ -63,6 +63,7 @@ Optional environment variables (configured on Node via env vars or on Cloudflare
 | `PORT` | `8145` | HTTP port for `packages/server/src/node.ts` |
 | `DEFAULT_REGULATION` | `m-d` | Active default Champions regulation (`m-a`–`m-d`) |
 | `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated allowed CORS origins |
+| `LABMAUS_API_TOKEN` | *(unset)* | Optional Bearer token for LabMaus API calls (configure as a Cloudflare Worker secret via `wrangler secret put LABMAUS_API_TOKEN`, never commit). See [docs/labmaus-contract.md](docs/labmaus-contract.md). |
 
 ### Legacy frontend (incompatible until #11)
 
@@ -112,7 +113,7 @@ See [docs/workers-compatibility.md](docs/workers-compatibility.md) for measured 
 
 ## API Reference
 
-POST endpoints accept JSON request bodies, GET endpoints use query parameters, and all endpoints return JSON. Validation failures return `422` (`VALIDATION_ERROR`), invalid JSON returns `400` (`BAD_REQUEST`), disallowed remote paste URLs return `400` (`INVALID_PASTE_URL`), and upstream provider errors return `404` (`DATA_UNAVAILABLE`) or `502` (`UPSTREAM_ERROR`).
+POST endpoints accept JSON request bodies, GET endpoints use query parameters, and all endpoints return JSON. Validation failures return `422` (`VALIDATION_ERROR`), invalid JSON returns `400` (`BAD_REQUEST`), disallowed remote paste URLs return `400` (`INVALID_PASTE_URL`), missing provider credentials return `503` (`PROVIDER_AUTH_REQUIRED`), and upstream provider errors return `404` (`DATA_UNAVAILABLE`) or `502` (`PROVIDER_AUTH_FAILED`, `UPSTREAM_CONTRACT_ERROR`, `UPSTREAM_ERROR`).
 
 | Method & Path | Purpose |
 |---------------|---------|

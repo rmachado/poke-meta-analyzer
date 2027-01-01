@@ -66,9 +66,15 @@ const SMOGON_CHAOS = {
   },
 };
 
-function makeTestApp(fetchImpl: FetchLike) {
+const TEST_LABMAUS_TOKEN = "test-labmaus-token-placeholder";
+
+function makeTestApp(fetchImpl: FetchLike, labmausApiToken?: string) {
   return createApp(
-    { DEFAULT_REGULATION: "m-d", RUNTIME: "node" },
+    {
+      DEFAULT_REGULATION: "m-d",
+      RUNTIME: "node",
+      ...(labmausApiToken ? { LABMAUS_API_TOKEN: labmausApiToken } : {}),
+    },
     { providerDeps: { fetchImpl, cache: new MemoryCacheStore() } },
   );
 }
@@ -79,7 +85,14 @@ describe("provider API routes", () => {
     const res = await app.request("/api/providers");
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      providers: Array<{ id: string; supportsTeams: boolean; supportsUsage: boolean }>;
+      providers: Array<{
+        id: string;
+        supportsTeams: boolean;
+        supportsUsage: boolean;
+        authRequired?: boolean;
+        configured?: boolean;
+        statusMessage?: string;
+      }>;
       defaultRegulation: string;
       regulations: Array<{ id: string; active: boolean }>;
     };
@@ -90,7 +103,22 @@ describe("provider API routes", () => {
       "pikalytics",
       "pokepaste",
     ]);
+    const labmausMeta = body.providers.find((p) => p.id === "labmaus");
+    expect(labmausMeta).toMatchObject({
+      authRequired: true,
+      configured: false,
+      statusMessage: "LABMAUS_API_TOKEN is not configured.",
+    });
     expect(body.regulations.map((r) => r.id)).toEqual(["m-a", "m-b", "m-c", "m-d"]);
+
+    const configuredRes = await app.request("/api/providers", undefined, {
+      LABMAUS_API_TOKEN: TEST_LABMAUS_TOKEN,
+    });
+    const configuredBody = (await configuredRes.json()) as {
+      providers: Array<{ id: string; configured?: boolean }>;
+    };
+    expect(configuredBody.providers.find((p) => p.id === "labmaus")?.configured).toBe(true);
+    expect(JSON.stringify(configuredBody)).not.toContain(TEST_LABMAUS_TOKEN);
   });
 
   it("POST /api/providers/fetch-paste rejects non-allowlisted URLs with HTTP 400", async () => {
@@ -224,9 +252,14 @@ describe("provider API routes", () => {
   });
 
   it("POST /api/providers/teams combines provider teams, teamUrls, and pastes cleanly", async () => {
-    const app = makeTestApp(async (input) => {
+    const app = makeTestApp(async (input, init) => {
       const url = String(input);
       if (url.startsWith("https://labmaus.net/api/top_teams")) {
+        const parsedUrl = new URL(url);
+        expect(parsedUrl.searchParams.get("regulation")).toBe("Regulation Set M-D");
+        expect(new Headers(init?.headers).get("authorization")).toBe(
+          `Bearer ${TEST_LABMAUS_TOKEN}`,
+        );
         return new Response(
           JSON.stringify([
             {
@@ -251,7 +284,7 @@ describe("provider API routes", () => {
         );
       }
       return new Response(PASTE_FIXTURE, { status: 200 });
-    });
+    }, TEST_LABMAUS_TOKEN);
 
     const res = await app.request("/api/providers/teams", {
       method: "POST",
@@ -274,6 +307,80 @@ describe("provider API routes", () => {
     expect(body.teams[0]?.name).toBe("LabMaus Team");
     expect(body.teams[1]?.sourceUrl).toBe("https://pokepast.es/custom-url-1");
     expect(body.teams[2]?.sourceProvider).toBe("pokepaste");
+  });
+
+  it("POST /api/providers/teams returns typed errors for missing auth, rejected auth, contract drift, and unsupported regulation", async () => {
+    const missingAuthApp = makeTestApp(async () => new Response("never"));
+    const missingRes = await missingAuthApp.request("/api/providers/teams", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: "labmaus", regulationId: "m-d" }),
+    });
+    expect(missingRes.status).toBe(503);
+    expect((await missingRes.json()) as { code?: string }).toMatchObject({
+      code: "PROVIDER_AUTH_REQUIRED",
+    });
+
+    // Inline pastes still succeed without LabMaus credentials.
+    const inlineRes = await missingAuthApp.request("/api/providers/teams", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ regulationId: "m-d", pastes: [PASTE_FIXTURE] }),
+    });
+    expect(inlineRes.status).toBe(200);
+
+    const rejectedAuthApp = makeTestApp(
+      async () => new Response(JSON.stringify({ error: "Forbidden" }), { status: 403 }),
+      TEST_LABMAUS_TOKEN,
+    );
+    const rejectedRes = await rejectedAuthApp.request("/api/providers/teams", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: "labmaus", regulationId: "m-d" }),
+    });
+    expect(rejectedRes.status).toBe(502);
+    const rejectedBody = (await rejectedRes.json()) as { code?: string; error?: string };
+    expect(rejectedBody.code).toBe("PROVIDER_AUTH_FAILED");
+    expect(JSON.stringify(rejectedBody)).not.toContain(TEST_LABMAUS_TOKEN);
+
+    const contractDriftApp = makeTestApp(
+      async () =>
+        new Response(JSON.stringify({ data: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      TEST_LABMAUS_TOKEN,
+    );
+    const driftRes = await contractDriftApp.request("/api/providers/teams", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: "labmaus", regulationId: "m-d" }),
+    });
+    expect(driftRes.status).toBe(502);
+    expect((await driftRes.json()) as { code?: string }).toMatchObject({
+      code: "UPSTREAM_CONTRACT_ERROR",
+    });
+
+    const unsupportedApp = makeTestApp(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/api/top_teams") {
+        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      return new Response(JSON.stringify(["Regulation Set M-A", "Regulation Set M-B"]), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }, TEST_LABMAUS_TOKEN);
+    const unsupportedRes = await unsupportedApp.request("/api/providers/teams", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: "labmaus", regulationId: "m-d" }),
+    });
+    expect(unsupportedRes.status).toBe(404);
+    expect((await unsupportedRes.json()) as { code?: string; details?: { reason?: string } }).toMatchObject({
+      code: "DATA_UNAVAILABLE",
+      details: { reason: "unsupported_regulation" },
+    });
   });
 
   it("POST /api/providers/teams rejects disallowed teamUrls before calling upstream provider", async () => {

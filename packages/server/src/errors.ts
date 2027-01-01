@@ -1,4 +1,4 @@
-export type AppErrorStatus = 400 | 404 | 422 | 502 | 500;
+export type AppErrorStatus = 400 | 404 | 422 | 502 | 503 | 500;
 
 export class AppError extends Error {
   readonly status: AppErrorStatus;

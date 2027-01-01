@@ -1,6 +1,6 @@
 import { createDefaultCacheStore } from "./cache.js";
 import type { MetaProvider, ProviderDeps, ProviderId, ProviderMetadata } from "./base.js";
-import { LabMausProvider } from "./labmaus.js";
+import { LABMAUS_API_TOKEN_ENV_VAR, LabMausProvider } from "./labmaus.js";
 import { PikalyticsProvider } from "./pikalytics.js";
 import { PokepasteProvider } from "./pokepaste.js";
 import { SmogonProvider } from "./smogon.js";
@@ -30,13 +30,34 @@ export function getProvider(registry: ProviderRegistry, id: ProviderId): MetaPro
   return registry[id];
 }
 
-export function listProviderMetadata(registry: ProviderRegistry): ProviderMetadata[] {
+export function listProviderMetadata(
+  registry: ProviderRegistry,
+  options?: { labmausApiToken?: string },
+): ProviderMetadata[] {
   return [registry.smogon, registry.labmaus, registry.pikalytics, registry.pokepaste].map(
-    (provider) => ({
-      id: provider.id,
-      name: provider.name,
-      supportsTeams: provider.supportsTeams,
-      supportsUsage: provider.supportsUsage,
-    }),
+    (provider) => {
+      if (provider.id === "labmaus") {
+        const configured = registry.labmaus.isConfigured(options?.labmausApiToken);
+        return {
+          id: provider.id,
+          name: provider.name,
+          supportsTeams: provider.supportsTeams,
+          supportsUsage: provider.supportsUsage,
+          authRequired: true,
+          configured,
+          ...(!configured
+            ? { statusMessage: `${LABMAUS_API_TOKEN_ENV_VAR} is not configured.` }
+            : {}),
+        };
+      }
+      return {
+        id: provider.id,
+        name: provider.name,
+        supportsTeams: provider.supportsTeams,
+        supportsUsage: provider.supportsUsage,
+        authRequired: false,
+        configured: true,
+      };
+    },
   );
 }

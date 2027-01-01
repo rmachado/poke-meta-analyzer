@@ -22,6 +22,7 @@ export {
   type UsageSpread,
 } from "./base.js";
 export {
+  LABMAUS_REGULATIONS_TTL_SECONDS,
   LABMAUS_TEAMS_TTL_SECONDS,
   LABMAUS_USAGE_TTL_SECONDS,
   MemoryCacheStore,
@@ -41,6 +42,8 @@ export {
   DEFAULT_REQUEST_TIMEOUT_MS,
   MAX_PASTE_BYTES,
   PasteUrlError,
+  UpstreamAuthError,
+  UpstreamContractError,
   UpstreamDataUnavailableError,
   UpstreamError,
   fetchJson,
@@ -50,6 +53,7 @@ export {
   validatePasteUrl,
   type FetchLike,
   type HttpOptions,
+  type UpstreamAuthFailureReason,
 } from "./http.js";
 export {
   DEFAULT_SMOGON_ELO,
@@ -66,8 +70,18 @@ export {
 } from "./smogon.js";
 export {
   LABMAUS_API_BASE,
+  LABMAUS_API_TOKEN_ENV_VAR,
   LabMausProvider,
+  parseLabMausPokemonDetails,
+  parseLabMausRegulationCatalog,
+  parseLabMausTopTeams,
   toLabMausRegulationParam,
+  type LabMausComposition,
+  type LabMausGraphNode,
+  type LabMausGroup,
+  type LabMausPokemonDetails,
+  type LabMausProviderDeps,
+  type LabMausVariant,
 } from "./labmaus.js";
 export {
   PIKALYTICS_BASE,

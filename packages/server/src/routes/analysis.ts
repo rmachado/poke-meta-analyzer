@@ -22,15 +22,13 @@ import { AppError } from "../errors.js";
 import {
   DEFAULT_SMOGON_ELO,
   PROVIDER_IDS,
-  PasteUrlError,
-  UpstreamDataUnavailableError,
-  UpstreamError,
   combineTeamSources,
   getProvider,
   validatePasteUrl,
   type ProviderRegistry,
   type UsageProfile,
 } from "../providers/index.js";
+import { mapProviderError } from "./errors.js";
 
 const AnalyzeRequestSchema = z.object({
   provider: z.enum(PROVIDER_IDS).optional(),
@@ -60,20 +58,9 @@ function rethrowAnalysisError(err: unknown): never {
   if (err instanceof UnsupportedRegulationError) {
     throw new AppError(422, err.message, { code: "UNSUPPORTED_REGULATION" });
   }
-  if (err instanceof PasteUrlError) {
-    throw new AppError(400, err.message, { code: "INVALID_PASTE_URL" });
-  }
-  if (err instanceof UpstreamDataUnavailableError) {
-    throw new AppError(404, err.message, {
-      code: "DATA_UNAVAILABLE",
-      details: { status: err.status ?? 404, url: err.url },
-    });
-  }
-  if (err instanceof UpstreamError) {
-    throw new AppError(502, err.message, {
-      code: "UPSTREAM_ERROR",
-      ...(err.status !== undefined ? { details: { status: err.status, url: err.url } } : {}),
-    });
+  const mapped = mapProviderError(err);
+  if (mapped) {
+    throw mapped;
   }
   throw err;
 }
@@ -142,11 +129,14 @@ export function registerAnalysisRoutes(
         if (shouldFetchProvider) {
           const providerId = input.provider ?? "labmaus";
           const provider = getProvider(providers, providerId);
+          const rawLabMausToken = (c.env?.LABMAUS_API_TOKEN ?? defaults?.LABMAUS_API_TOKEN)?.trim();
+          const authToken = providerId === "labmaus" && rawLabMausToken ? rawLabMausToken : undefined;
           providerTeams = await provider.listTopTeams({
             regulationId,
             ...(input.dateRange ? { dateRange: input.dateRange } : {}),
             ...(input.eloCutoff !== undefined ? { eloCutoff: input.eloCutoff } : {}),
             ...(input.limit !== undefined ? { limit: input.limit } : {}),
+            ...(authToken ? { authToken } : {}),
           });
         }
 
