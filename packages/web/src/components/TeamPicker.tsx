@@ -1,7 +1,7 @@
-import { parsePokepasteWithMeta } from "@poke-meta-analyzer/shared";
+import { parsePokepasteWithMeta, renderPokepaste } from "@poke-meta-analyzer/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, CheckSquare, Eye, Loader2, Sparkles, Square, Trophy, X } from "lucide-react";
-import { analyzeMeta, fetchProviderTeams } from "../api";
+import { AlertCircle, CheckSquare, Eye, Link2, Loader2, Sparkles, Square, Trophy, X, Zap } from "lucide-react";
+import { analyzeMeta, fetchPasteDetails, fetchProviderTeams } from "../api";
 import { useAppState } from "../state";
 import type { AnalyzeRequest, ProviderId, Team } from "../types";
 import { computeDefaultDateRange } from "../utils/dateRange";
@@ -10,6 +10,21 @@ import TeamDetailsModal from "./TeamDetailsModal";
 
 const SEL_KEY = "pma.selected_teams.v2";
 const PASTE_KEY = "pma.pastes.v2";
+
+const SMOGON_ELO_PRESETS: readonly { label: string; value: number }[] = [
+  { label: "1760+", value: 1760 },
+  { label: "1630+", value: 1630 },
+  { label: "1500+", value: 1500 },
+  { label: "All", value: 0 },
+];
+
+const MIN_TOP_THREATS = 10;
+const MAX_TOP_THREATS = 30;
+
+function clampTopThreats(value: number): number {
+  if (!Number.isFinite(value)) return 20;
+  return Math.max(MIN_TOP_THREATS, Math.min(MAX_TOP_THREATS, Math.round(value)));
+}
 
 function readStoredJson<T>(key: string, fallback: T): T {
   try {
@@ -80,6 +95,7 @@ export default function TeamPicker() {
 
   const [loadingTeams, setLoadingTeams] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
+  const [quickAnalyzingElo, setQuickAnalyzingElo] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
   const [detailTeam, setDetailTeam] = useState<Team | null>(null);
@@ -124,6 +140,7 @@ export default function TeamPicker() {
     analyzeAbortRef.current?.abort();
     analyzeAbortRef.current = null;
     setAnalyzing(false);
+    setQuickAnalyzingElo(null);
   }, [regulationId]);
 
   // Cancel any outstanding requests on unmount.
@@ -275,20 +292,63 @@ export default function TeamPicker() {
   const hasValidAnalysisSource =
     activeTeamInputs.length > 0 || activePasteInputs.length > 0 || useLiveUsage;
 
-  async function handleAnalyze() {
-    if (!hasValidAnalysisSource) return;
+  const smogonProvider = useMemo(
+    () => providers.find((p) => p.id === "smogon") ?? null,
+    [providers],
+  );
+  const canQuickAnalyzeSmogon =
+    Boolean(smogonProvider) &&
+    !(smogonProvider?.authRequired && smogonProvider?.configured === false);
 
+  async function runAnalyzeRequest(req: AnalyzeRequest, quickElo: number | null = null) {
     analyzeAbortRef.current?.abort();
     const controller = new AbortController();
     analyzeAbortRef.current = controller;
     const requestGen = ++analyzeGenRef.current;
 
     setAnalyzing(true);
+    setQuickAnalyzingElo(quickElo);
     setError("");
+
+    try {
+      const snapshot = await analyzeMeta(req, controller.signal);
+      if (requestGen !== analyzeGenRef.current || controller.signal.aborted) return;
+      setActiveSnapshot(snapshot);
+    } catch (err: unknown) {
+      if (requestGen !== analyzeGenRef.current || controller.signal.aborted || isAbortError(err)) {
+        return;
+      }
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (requestGen === analyzeGenRef.current && !controller.signal.aborted) {
+        setAnalyzing(false);
+        setQuickAnalyzingElo(null);
+      }
+    }
+  }
+
+  async function handleQuickSmogonAnalyze(presetElo: number) {
+    if (!canQuickAnalyzeSmogon) return;
+    setEloCutoff(presetElo);
+    setSelectedProviderId("smogon");
+    setIncludeUsageProvider(true);
+    await runAnalyzeRequest(
+      {
+        provider: "smogon",
+        regulationId,
+        eloCutoff: presetElo,
+        topThreats: clampTopThreats(topThreats),
+      },
+      presetElo,
+    );
+  }
+
+  async function handleAnalyze() {
+    if (!hasValidAnalysisSource) return;
 
     const req: AnalyzeRequest = {
       regulationId,
-      topThreats,
+      topThreats: clampTopThreats(topThreats),
       ...(dateRange.trim() ? { dateRange: dateRange.trim() } : {}),
     };
 
@@ -305,24 +365,46 @@ export default function TeamPicker() {
       req.provider = "pokepaste";
     }
 
-    try {
-      const snapshot = await analyzeMeta(req, controller.signal);
-      if (requestGen !== analyzeGenRef.current || controller.signal.aborted) return;
-      setActiveSnapshot(snapshot);
-    } catch (err: unknown) {
-      if (requestGen !== analyzeGenRef.current || controller.signal.aborted || isAbortError(err)) {
-        return;
-      }
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      if (requestGen === analyzeGenRef.current && !controller.signal.aborted) {
-        setAnalyzing(false);
-      }
-    }
+    await runAnalyzeRequest(req, null);
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
+      {/* One-click Smogon Ladder quick-start presets */}
+      {canQuickAnalyzeSmogon && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-500/25 bg-sky-950/20 px-4 py-3">
+          <div className="flex items-center gap-2 text-xs">
+            <Zap className="h-4 w-4 shrink-0 text-sky-400" />
+            <span className="font-semibold text-sky-100">Smogon Ladder (1-Click):</span>
+            <span className="hidden text-slate-400 sm:inline">
+              Analyze {activeRegulation.name} instantly via chaos usage stats
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {SMOGON_ELO_PRESETS.map((preset) => {
+              const isBusy = analyzing && quickAnalyzingElo === preset.value;
+              const isActive = eloCutoff === preset.value && selectedProviderId === "smogon";
+              return (
+                <button
+                  key={preset.value}
+                  type="button"
+                  disabled={analyzing}
+                  onClick={() => void handleQuickSmogonAnalyze(preset.value)}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                    isActive
+                      ? "border-sky-400 bg-sky-500/25 text-sky-100"
+                      : "border-slate-700 bg-slate-900 text-slate-200 hover:border-sky-500/60 hover:bg-sky-500/15 hover:text-sky-100"
+                  }`}
+                >
+                  {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Provider & query controls */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-4">
         <div className="flex flex-wrap items-end gap-3">
@@ -394,15 +476,21 @@ export default function TeamPicker() {
           )}
 
           <label className="block">
-            <span className="text-xs text-slate-400">Top threats</span>
-            <input
-              type="number"
-              min={1}
-              max={50}
-              className="mt-1 block w-20 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
-              value={topThreats}
-              onChange={(e) => setTopThreats(Math.max(1, Math.min(50, Number(e.target.value) || 1)))}
-            />
+            <span className="text-xs text-slate-400">
+              Top threats <span className="font-mono text-slate-200">({topThreats})</span>
+            </span>
+            <div className="mt-1 flex items-center gap-2">
+              <input
+                aria-label="Top threats"
+                type="range"
+                min={MIN_TOP_THREATS}
+                max={MAX_TOP_THREATS}
+                step={1}
+                className="h-9 w-28 accent-sky-500"
+                value={topThreats}
+                onChange={(e) => setTopThreats(clampTopThreats(Number(e.target.value)))}
+              />
+            </div>
           </label>
 
           {activeProvider?.supportsTeams && !isPokepaste && (
@@ -506,6 +594,7 @@ export default function TeamPicker() {
         <div className="space-y-4">
           <PasteArea
             pasted={customPastes}
+            regulationId={regulationId}
             onChange={(nextPastes) => {
               setCustomPastes(nextPastes);
               if (nextPastes.length > 0) {
@@ -807,14 +896,19 @@ function SourcePill({
 
 function PasteArea({
   pasted,
+  regulationId,
   onChange,
   onClear,
 }: {
   pasted: string[];
+  regulationId: Team["regulationId"];
   onChange: (next: string[]) => void;
   onClear: () => void;
 }) {
   const [text, setText] = useState(() => (pasted.length > 0 ? pasted.join("\n\n---\n\n") : ""));
+  const [pasteUrl, setPasteUrl] = useState("");
+  const [fetchingUrl, setFetchingUrl] = useState(false);
+  const [urlError, setUrlError] = useState("");
 
   const blockCount = text
     .split(/^\s*---+\s*$/m)
@@ -829,8 +923,65 @@ function PasteArea({
     onChange(blocks);
   }
 
+  async function handleFetchUrl() {
+    const trimmed = pasteUrl.trim();
+    if (!trimmed) return;
+
+    setFetchingUrl(true);
+    setUrlError("");
+    try {
+      const res = await fetchPasteDetails(trimmed, regulationId);
+      const rendered = renderPokepaste(res.team, { label: "SPs" }).trim();
+      if (!rendered) {
+        setUrlError("Fetched paste contained no Pokémon sets.");
+        return;
+      }
+      const nextPastes = [...pasted, rendered];
+      setText(nextPastes.join("\n\n---\n\n"));
+      onChange(nextPastes);
+      setPasteUrl("");
+    } catch (err: unknown) {
+      setUrlError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setFetchingUrl(false);
+    }
+  }
+
   return (
     <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="min-w-[240px] flex-1">
+          <span className="flex items-center gap-1 text-xs text-slate-400">
+            <Link2 className="h-3.5 w-3.5" />
+            Fetch from URL (pokepast.es, pokepaste.es, gist, pastebin)
+          </span>
+          <input
+            aria-label="Pokepaste URL"
+            type="url"
+            className="mt-1 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
+            value={pasteUrl}
+            onChange={(e) => setPasteUrl(e.target.value)}
+            placeholder="https://pokepast.es/..."
+          />
+        </label>
+        <button
+          type="button"
+          disabled={fetchingUrl || !pasteUrl.trim()}
+          onClick={() => void handleFetchUrl()}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-500/25 disabled:opacity-40"
+        >
+          {fetchingUrl && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          Fetch URL
+        </button>
+      </div>
+
+      {urlError && (
+        <p className="flex items-center gap-1.5 rounded-lg border border-red-900 bg-red-950/50 px-3 py-1.5 text-xs text-red-300">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+          {urlError}
+        </p>
+      )}
+
       <p className="text-sm text-slate-400">
         Paste one or more Champions pokepastes below (separate each team with a line of{" "}
         <code className="text-slate-200">---</code>).
@@ -859,6 +1010,7 @@ function PasteArea({
               type="button"
               onClick={() => {
                 setText("");
+                setUrlError("");
                 onClear();
               }}
               className="text-xs text-slate-400 hover:text-red-400"
