@@ -14,8 +14,6 @@ import {
   slugifyFilename,
 } from "./teambuilderUtils";
 
-const VALIDATE_DEBOUNCE_MS = 250;
-
 async function copyTextToClipboard(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
@@ -74,6 +72,7 @@ export default function Teambuilder() {
 
   const editorRef = useRef<PokemonEditorHandle | null>(null);
   const validateSeqRef = useRef(0);
+  const validateAbortRef = useRef<AbortController | null>(null);
   const pendingJumpFieldRef = useRef<ValidationField | null>(null);
   const latestValidationKeyRef = useRef("");
 
@@ -110,23 +109,39 @@ export default function Teambuilder() {
       ? validationState.result
       : null;
 
-  useEffect(() => {
-    if (activeTeam.pokemon.length === 0) {
-      validateSeqRef.current += 1;
-      setValidationState(null);
-      setValidating(false);
-      setValidationError("");
-      return;
-    }
+  const hasStaleValidation =
+    validationState !== null && validationState.key !== validationPayloadKey;
 
+  // Cancel any in-flight manual validation request when team or regulation changes.
+  useEffect(() => {
+    validateSeqRef.current += 1;
+    validateAbortRef.current?.abort();
+    validateAbortRef.current = null;
+    setValidating(false);
+    setValidationError("");
+  }, [validationPayloadKey, regulationId]);
+
+  useEffect(() => {
+    return () => {
+      validateSeqRef.current += 1;
+      validateAbortRef.current?.abort();
+    };
+  }, []);
+
+  async function handleValidateTeam() {
+    if (activeTeam.pokemon.length === 0) return;
+
+    validateAbortRef.current?.abort();
+    const controller = new AbortController();
+    validateAbortRef.current = controller;
     const seq = ++validateSeqRef.current;
     const keyForRequest = validationPayloadKey;
-    const controller = new AbortController();
+
     setValidating(true);
     setValidationError("");
 
-    const timer = setTimeout(() => {
-      validateTeamApi(
+    try {
+      const result = await validateTeamApi(
         {
           regulationId,
           team: {
@@ -138,28 +153,20 @@ export default function Teambuilder() {
           allowIncomplete: activeTeam.pokemon.length < 6,
         },
         controller.signal,
-      )
-        .then((result) => {
-          if (seq !== validateSeqRef.current || controller.signal.aborted) return;
-          setValidationState({ key: keyForRequest, result });
-        })
-        .catch((err: unknown) => {
-          if (seq !== validateSeqRef.current || controller.signal.aborted) return;
-          setValidationState(null);
-          setValidationError(err instanceof Error ? err.message : String(err));
-        })
-        .finally(() => {
-          if (seq === validateSeqRef.current && !controller.signal.aborted) {
-            setValidating(false);
-          }
-        });
-    }, VALIDATE_DEBOUNCE_MS);
-
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [validationPayloadKey, regulationId, activeTeam.id, activeTeam.name, activeTeam.pokemon]);
+      );
+      if (seq !== validateSeqRef.current || controller.signal.aborted) return;
+      setValidationState({ key: keyForRequest, result });
+    } catch (err: unknown) {
+      if (seq !== validateSeqRef.current || controller.signal.aborted) return;
+      setValidationState(null);
+      setValidationError(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (seq === validateSeqRef.current && !controller.signal.aborted) {
+        setValidating(false);
+        validateAbortRef.current = null;
+      }
+    }
+  }
 
   const playstyle = useMemo(() => {
     if (activeTeam.pokemon.length === 0) return null;
@@ -352,8 +359,10 @@ export default function Teambuilder() {
         }}
         validation={currentValidation}
         validating={validating}
+        hasStaleValidation={hasStaleValidation}
         validationError={validationError}
         playstyle={playstyle}
+        onValidate={() => void handleValidateTeam()}
         onJumpToIssue={handleJumpToIssue}
       />
 

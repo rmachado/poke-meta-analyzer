@@ -350,7 +350,11 @@ describe("Interactive Champions Teambuilder", () => {
     expect(sashOption.textContent).toContain("Slot 1");
     fireEvent.mouseDown(sashOption);
 
-    // Wait for debounced POST /api/validate to flag Item Clause on BOTH offending slots
+    // Explicit Validate button runs POST /api/validate (no auto-validation while building)
+    expect(screen.queryByTestId("slot-error-badge-0")).toBeNull();
+    expect(screen.queryByTestId("slot-error-badge-1")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Validate" }));
+
     await waitFor(() => {
       const banner = screen.getByTestId("legality-banner");
       expect(banner.textContent).toContain('Duplicate item "Focus Sash" (slots 1, 2)');
@@ -365,11 +369,12 @@ describe("Interactive Champions Teambuilder", () => {
     );
     expect((screen.getByTestId("species-picker") as HTMLInputElement).value).toBe("Garchomp");
 
-    // Change Slot 2 item to Life Orb -> clears Item Clause violation on both slots
+    // Change Slot 2 item to Life Orb -> click Validate to clear Item Clause violation on both slots
     const item1Fix = screen.getByTestId("item-picker");
     fireEvent.focus(item1Fix);
     fireEvent.change(item1Fix, { target: { value: "Life Orb" } });
     fireEvent.mouseDown(await screen.findByRole("option", { name: /Life Orb/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Validate" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("legality-banner").textContent).toContain(
@@ -743,7 +748,8 @@ describe("Interactive Champions Teambuilder", () => {
       render(<App />);
       fireEvent.click(screen.getByRole("button", { name: "Teambuilder" }));
 
-      // Wait for Team A to validate as Legal
+      // Explicitly validate Team A as Legal
+      fireEvent.click(screen.getByRole("button", { name: "Validate" }));
       await waitFor(() => {
         expect(screen.getByTestId("legality-banner").textContent).toContain(
           "Legal for Regulation M-D",
