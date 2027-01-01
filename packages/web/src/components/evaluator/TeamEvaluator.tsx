@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { evaluateTeamApi } from "../../api";
 import { useAppState } from "../../state";
 import type { CalcFieldOptions, EvaluateResponse, StatLine } from "../../types";
+import { Alert, AlertDescription, Badge, Button, Card } from "../ui";
 import DefensiveCoveragePanel from "./DefensiveCoveragePanel";
 import {
   HEATMAP_FIELD_DEFAULTS,
@@ -53,10 +54,7 @@ export default function TeamEvaluator() {
 
   const threats = activeSnapshot?.threatModel.threats ?? [];
   const apiFieldKey = useMemo(() => getApiFieldKey(heatmapField), [heatmapField]);
-  const apiField = useMemo(
-    () => JSON.parse(apiFieldKey) as CalcFieldOptions,
-    [apiFieldKey],
-  );
+  const apiField = useMemo(() => JSON.parse(apiFieldKey) as CalcFieldOptions, [apiFieldKey]);
 
   const basePayloadKey = useMemo(() => {
     if (!activeSnapshot || activeTeam.pokemon.length === 0) return "";
@@ -80,8 +78,6 @@ export default function TeamEvaluator() {
 
   const fullPayloadKey = basePayloadKey ? `${basePayloadKey}|${apiFieldKey}` : "";
 
-  // Auto-evaluate whenever the active team, active meta snapshot, regulation,
-  // or damage-affecting heatmap field toggles change.
   useEffect(() => {
     if (!activeSnapshot || activeTeam.pokemon.length === 0) {
       evalSeqRef.current += 1;
@@ -143,8 +139,6 @@ export default function TeamEvaluator() {
     retryToken,
   ]);
 
-  // Keep showing the previous evaluation for the same team+snapshot while a field toggle updates;
-  // avoid showing stale data from a different team or snapshot.
   const displayedEvaluation =
     evalState && evalState.baseKey === basePayloadKey ? evalState.result : null;
 
@@ -163,79 +157,80 @@ export default function TeamEvaluator() {
     showToast(`Applied SP spread to ${mon.species} (slot ${slotIndex + 1}).`, "success");
   }
 
-  // Empty states
   if (!activeSnapshot || activeTeam.pokemon.length === 0) {
     return (
-      <section aria-label="Team Evaluator" className="space-y-4">
-        <div>
-          <h2 className="flex items-center gap-2 text-base font-semibold">
-            <Grid3X3 className="h-4 w-4 text-emerald-400" />
+      <section aria-label="Team Evaluator" className="space-y-5">
+        <div className="space-y-1">
+          <h2 className="flex items-center gap-2.5 text-xl font-bold tracking-tight">
+            <Grid3X3 className="h-5 w-5 text-emerald-400" />
             Team Evaluator
           </h2>
-          <p className="text-xs text-slate-400">
+          <p className="text-sm text-muted-foreground">
             Live {activeRegulation.name} matchup heatmap, defensive weakness profile, offensive
             coverage gaps, inline calc drawer, and interleaved speed ladder.
           </p>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 space-y-3">
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
+          <Card className="space-y-3 p-6">
+            <div className="flex items-center gap-2.5 text-base font-semibold text-foreground">
               <BarChart3
-                className={`h-4 w-4 ${activeSnapshot ? "text-emerald-400" : "text-amber-400"}`}
+                className={`h-5 w-5 ${activeSnapshot ? "text-emerald-400" : "text-amber-400"}`}
               />
               Meta Snapshot
             </div>
             {activeSnapshot ? (
-              <p className="text-xs text-emerald-300">
+              <p className="text-sm text-emerald-300">
                 Loaded: {activeSnapshot.threatModel.sourceSummary} (
                 {activeSnapshot.threatModel.threats.length} threats).
               </p>
             ) : (
               <>
-                <p className="text-xs text-slate-400">
+                <p className="text-sm text-muted-foreground">
                   No Meta Snapshot loaded for{" "}
-                  <strong className="text-slate-200">{activeRegulation.name}</strong> yet. Run an
+                  <strong className="text-foreground">{activeRegulation.name}</strong> yet. Run an
                   analysis in Meta Explorer to populate threats and counters.
                 </p>
-                <button
+                <Button
                   type="button"
+                  variant="primary-soft"
+                  size="sm"
                   onClick={() => setActiveTab("meta")}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/20"
                 >
                   Open Meta Explorer
-                </button>
+                </Button>
               </>
             )}
-          </div>
+          </Card>
 
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 space-y-3">
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
+          <Card className="space-y-3 p-6">
+            <div className="flex items-center gap-2.5 text-base font-semibold text-foreground">
               <Wrench
-                className={`h-4 w-4 ${activeTeam.pokemon.length > 0 ? "text-emerald-400" : "text-amber-400"}`}
+                className={`h-5 w-5 ${activeTeam.pokemon.length > 0 ? "text-emerald-400" : "text-amber-400"}`}
               />
               Active Team
             </div>
             {activeTeam.pokemon.length > 0 ? (
-              <p className="text-xs text-emerald-300">
+              <p className="text-sm text-emerald-300">
                 {activeTeam.name} ({activeTeam.pokemon.length}/6 Pokémon ready).
               </p>
             ) : (
               <>
-                <p className="text-xs text-slate-400">
-                  Your active team <strong className="text-slate-200">{activeTeam.name}</strong> has
-                  no Pokémon yet. Add or import a team in the Teambuilder to evaluate it live.
+                <p className="text-sm text-muted-foreground">
+                  Your active team <strong className="text-foreground">{activeTeam.name}</strong>{" "}
+                  has no Pokémon yet. Add or import a team in the Teambuilder to evaluate it live.
                 </p>
-                <button
+                <Button
                   type="button"
+                  variant="primary-soft"
+                  size="sm"
                   onClick={() => setActiveTab("teambuilder")}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/20"
                 >
                   Open Teambuilder
-                </button>
+                </Button>
               </>
             )}
-          </div>
+          </Card>
         </div>
       </section>
     );
@@ -244,20 +239,20 @@ export default function TeamEvaluator() {
   return (
     <section aria-label="Team Evaluator" className="space-y-6">
       {/* Header & Summary Strip */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="flex items-center gap-2 text-base font-semibold">
-            <Grid3X3 className="h-4 w-4 text-emerald-400" />
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1">
+          <h2 className="flex items-center gap-2.5 text-xl font-bold tracking-tight">
+            <Grid3X3 className="h-5 w-5 text-emerald-400" />
             Team Evaluator · {activeTeam.name}
           </h2>
-          <p className="text-xs text-slate-400">
+          <p className="text-sm text-muted-foreground">
             {activeRegulation.name} · {activeTeam.pokemon.length}/6 Pokémon vs{" "}
             {activeSnapshot.threatModel.threats.length} threats (
             {activeSnapshot.threatModel.sourceSummary})
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
           {displayedEvaluation &&
             (() => {
               const issueCount =
@@ -268,12 +263,9 @@ export default function TeamEvaluator() {
                 );
               return (
                 <>
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-medium ${
-                      displayedEvaluation.validation.valid
-                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
-                        : "border-amber-500/40 bg-amber-500/15 text-amber-200"
-                    }`}
+                  <Badge
+                    variant={displayedEvaluation.validation.valid ? "success" : "warning"}
+                    className="py-1 px-3 text-xs"
                   >
                     {displayedEvaluation.validation.valid ? (
                       <CheckCircle2 className="h-3.5 w-3.5" />
@@ -283,53 +275,51 @@ export default function TeamEvaluator() {
                     {displayedEvaluation.validation.valid
                       ? "Legal"
                       : `${issueCount} legality issue${issueCount === 1 ? "" : "s"}`}
-                  </span>
-                  <span className="rounded-full border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 font-medium capitalize text-sky-200">
+                  </Badge>
+                  <Badge variant="default" className="py-1 px-3 text-xs capitalize">
                     {displayedEvaluation.playstyle.primary.replace("-", " ")}
-                  </span>
+                  </Badge>
                 </>
               );
             })()}
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={() => setRetryToken((n) => n + 1)}
             disabled={loading}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-slate-300 hover:border-slate-500 disabled:opacity-50"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
             {loading ? "Evaluating…" : "Re-evaluate"}
-          </button>
+          </Button>
         </div>
       </div>
 
       {error && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-xs text-rose-200"
-        >
-          <span className="flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
-            Evaluation failed: {error}
-          </span>
-          <button
+        <Alert variant="destructive" className="items-center justify-between flex-wrap gap-3">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <AlertDescription>Evaluation failed: {error}</AlertDescription>
+          </div>
+          <Button
             type="button"
+            variant="destructive-soft"
+            size="sm"
             onClick={() => setRetryToken((n) => n + 1)}
-            className="rounded-lg border border-rose-500/50 px-2.5 py-1 hover:bg-rose-900/40"
           >
             Retry
-          </button>
-        </div>
+          </Button>
+        </Alert>
       )}
 
       {!displayedEvaluation && loading && (
-        <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-6 text-center text-xs text-slate-400">
+        <Card className="p-8 text-center text-sm text-muted-foreground">
           Evaluating {activeTeam.name} against {threats.length} meta threats…
-        </div>
+        </Card>
       )}
 
       {displayedEvaluation && (
         <>
-          {/* 1. Defensive Weakness & Offensive Coverage Gaps */}
           <DefensiveCoveragePanel
             defensiveProfile={displayedEvaluation.defensiveProfile}
             offensiveCoverage={displayedEvaluation.offensiveCoverage}
@@ -338,7 +328,6 @@ export default function TeamEvaluator() {
             onViewThreatCounters={focusThreatCounters}
           />
 
-          {/* 2. 6 × N Matchup Heatmap */}
           <MatchupHeatmap
             teamPokemon={activeTeam.pokemon}
             threats={threats}
@@ -355,14 +344,12 @@ export default function TeamEvaluator() {
         </>
       )}
 
-      {/* 4. Interleaved Team vs. Meta Speed Ladder (always live client-side) */}
       <InterleavedSpeedLadder
         teamPokemon={activeTeam.pokemon}
         threatModel={activeSnapshot.threatModel}
         regulationId={regulationId}
       />
 
-      {/* 3. Inline Breakpoint & SP-Tuning Calc Drawer */}
       {selectedCell && selectedTeamMon && selectedThreat && (
         <InlineCalcDrawer
           teamSlot={selectedCell.teamSlot}

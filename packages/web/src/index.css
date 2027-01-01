@@ -2,6 +2,142 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  @apply antialiased;
+@layer base {
+  :root {
+    --background: 224 42% 6%;
+    --foreground: 213 31% 94%;
+    --card: 222 33% 10%;
+    --card-foreground: 213 31% 94%;
+    --popover: 222 34% 11%;
+    --popover-foreground: 213 31% 94%;
+    --primary: 199 92% 56%;
+    --primary-foreground: 224 55% 7%;
+    --secondary: 219 28% 15%;
+    --secondary-foreground: 213 28% 92%;
+    --muted: 220 26% 14%;
+    --muted-foreground: 215 18% 66%;
+    --accent: 217 30% 18%;
+    --accent-foreground: 210 40% 96%;
+    --destructive: 349 82% 58%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 217 24% 19%;
+    --input: 217 24% 22%;
+    --ring: 199 92% 56%;
+    --radius: 0.75rem;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 10% -10%, rgba(14, 165, 233, 0.14), transparent 60%),
+      radial-gradient(ellipse 65% 45% at 92% 0%, rgba(16, 185, 129, 0.09), transparent 58%),
+      radial-gradient(ellipse 60% 45% at 50% 100%, rgba(99, 102, 241, 0.07), transparent 65%);
+    background-attachment: fixed;
+  }
+
+  /* Accessible focus ring defaults */
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring/80 ring-offset-2 ring-offset-background;
+  }
+
+  /* Refined custom scrollbars across all scrollable containers & drawers */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(217 24% 28%) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: hsl(217 24% 28% / 0.85);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: hsl(199 70% 48% / 0.85);
+  }
+
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+}
+
+@layer components {
+  .surface-panel {
+    @apply rounded-2xl border border-border/80 bg-card/85 shadow-panel backdrop-blur-md;
+  }
+
+  .surface-inset {
+    @apply rounded-xl border border-border/70 bg-background/65;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Accessible styled range slider thumb */
+input[type="range"].pma-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].pma-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: hsl(var(--muted) / 1);
+  border: 1px solid hsl(var(--border) / 0.9);
+}
+
+input[type="range"].pma-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  margin-top: -6px;
+  height: 16px;
+  width: 16px;
+  border-radius: 9999px;
+  background: hsl(var(--primary));
+  border: 2px solid hsl(var(--background));
+  box-shadow: 0 0 0 1px hsl(var(--primary) / 0.5), 0 2px 6px rgba(0, 0, 0, 0.5);
+  transition: transform 0.12s ease, background-color 0.12s ease;
+}
+
+input[type="range"].pma-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+
+input[type="range"].pma-slider::-moz-range-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: hsl(var(--muted) / 1);
+  border: 1px solid hsl(var(--border) / 0.9);
+}
+
+input[type="range"].pma-slider::-moz-range-thumb {
+  height: 16px;
+  width: 16px;
+  border-radius: 9999px;
+  background: hsl(var(--primary));
+  border: 2px solid hsl(var(--background));
+  box-shadow: 0 0 0 1px hsl(var(--primary) / 0.5), 0 2px 6px rgba(0, 0, 0, 0.5);
+  transition: transform 0.12s ease, background-color 0.12s ease;
 }

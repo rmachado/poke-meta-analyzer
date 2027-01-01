@@ -3,6 +3,18 @@ import { useMemo, useState } from "react";
 import type { CalcWeather, PokemonSet, RegulationId, ThreatModel } from "../../types";
 import Sprite from "../Sprite";
 import {
+  Badge,
+  Button,
+  Card,
+  NativeSelect,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "../ui";
+import {
   INTERLEAVED_LADDER_DEFAULTS,
   computeInterleavedSpeedRows,
   type InterleavedLadderOptions,
@@ -20,9 +32,21 @@ const WEATHER_OPTIONS: readonly {
   activeClass: string;
 }[] = [
   { value: "Rain", label: "Rain", activeClass: "border-sky-500/60 bg-sky-500/20 text-sky-100" },
-  { value: "Sun", label: "Sun", activeClass: "border-orange-500/60 bg-orange-500/20 text-orange-100" },
-  { value: "Sand", label: "Sand", activeClass: "border-amber-500/60 bg-amber-500/20 text-amber-100" },
-  { value: "Snow", label: "Snow", activeClass: "border-cyan-500/60 bg-cyan-500/20 text-cyan-100" },
+  {
+    value: "Sun",
+    label: "Sun",
+    activeClass: "border-orange-500/60 bg-orange-500/20 text-orange-100",
+  },
+  {
+    value: "Sand",
+    label: "Sand",
+    activeClass: "border-amber-500/60 bg-amber-500/20 text-amber-100",
+  },
+  {
+    value: "Snow",
+    label: "Snow",
+    activeClass: "border-cyan-500/60 bg-cyan-500/20 text-cyan-100",
+  },
 ];
 
 const STAGE_RANGE = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6] as const;
@@ -54,88 +78,79 @@ export default function InterleavedSpeedLadder({
   }
 
   return (
-    <section
+    <Card
       aria-label="Interleaved Team vs Meta Speed Ladder"
-      className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-4"
+      className="space-y-4 p-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
-            <Gauge className="h-4 w-4 text-sky-400" />
+        <div className="space-y-0.5">
+          <h3 className="flex items-center gap-2 text-base font-bold text-foreground">
+            <Gauge className="h-4 w-4 text-primary" />
             Interleaved Team vs. Meta Speed Ladder
           </h3>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-xs text-muted-foreground">
             Your team is highlighted in sky blue alongside the active meta speed tiers to spot +1
             speed creeps immediately.
           </p>
         </div>
 
         {options.trickRoom && (
-          <span className="rounded-full border border-fuchsia-500/40 bg-fuchsia-500/15 px-2.5 py-0.5 text-[11px] font-medium text-fuchsia-200">
-            Trick Room · slowest moves first
-          </span>
+          <Badge variant="violet">Trick Room · slowest moves first</Badge>
         )}
       </div>
 
       {/* Toggles */}
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/70 p-3 text-xs">
-        <button
+      <div className="surface-inset flex flex-wrap items-center gap-2 p-3">
+        <Button
           type="button"
+          size="sm"
+          variant={isNormal ? "primary-soft" : "outline"}
           aria-pressed={isNormal}
           onClick={() => setOptions(INTERLEAVED_LADDER_DEFAULTS)}
-          className={`rounded-lg border px-2.5 py-1.5 font-semibold transition ${
-            isNormal
-              ? "border-sky-500/60 bg-sky-500/20 text-sky-100"
-              : "border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500"
-          }`}
         >
           Normal
-        </button>
+        </Button>
 
-        <button
+        <Button
           type="button"
+          size="sm"
+          variant={options.tailwindOurs ? "success-soft" : "outline"}
           aria-pressed={options.tailwindOurs}
           onClick={() => setOptions((prev) => ({ ...prev, tailwindOurs: !prev.tailwindOurs }))}
-          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 font-semibold transition ${
-            options.tailwindOurs
-              ? "border-emerald-500/60 bg-emerald-500/20 text-emerald-100"
-              : "border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500"
-          }`}
         >
-          <Wind className="h-3.5 w-3.5" />
+          <Wind className="h-4 w-4" />
           Tailwind (ours)
-        </button>
+        </Button>
 
-        <button
+        <Button
           type="button"
+          size="sm"
+          variant={options.tailwindTheirs ? "destructive-soft" : "outline"}
           aria-pressed={options.tailwindTheirs}
           onClick={() =>
             setOptions((prev) => ({ ...prev, tailwindTheirs: !prev.tailwindTheirs }))
           }
-          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 font-semibold transition ${
-            options.tailwindTheirs
-              ? "border-rose-500/60 bg-rose-500/20 text-rose-100"
-              : "border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500"
-          }`}
         >
-          <Wind className="h-3.5 w-3.5" />
+          <Wind className="h-4 w-4" />
           Tailwind (theirs)
-        </button>
+        </Button>
 
-        <button
+        <Button
           type="button"
+          size="sm"
+          variant="outline"
           aria-pressed={options.trickRoom}
           onClick={() => setOptions((prev) => ({ ...prev, trickRoom: !prev.trickRoom }))}
-          className={`rounded-lg border px-2.5 py-1.5 font-semibold transition ${
+          className={
             options.trickRoom
-              ? "border-fuchsia-500/60 bg-fuchsia-500/20 text-fuchsia-100"
-              : "border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500"
-          }`}
+              ? "border-fuchsia-500/60 bg-fuchsia-500/20 text-fuchsia-100 hover:bg-fuchsia-500/25"
+              : undefined
+          }
         >
           Trick Room
-        </button>
+        </Button>
 
-        <span className="mx-0.5 hidden h-5 w-px bg-slate-800 sm:inline-block" />
+        <span className="mx-0.5 hidden h-6 w-px bg-border sm:inline-block" />
 
         {WEATHER_OPTIONS.map((opt) => {
           const active = options.weather === opt.value;
@@ -148,203 +163,201 @@ export default function InterleavedSpeedLadder({
                   ? CloudSnow
                   : Wind;
           return (
-            <button
+            <Button
               key={opt.value}
               type="button"
+              size="sm"
+              variant="outline"
               aria-pressed={active}
               onClick={() => toggleWeather(opt.value)}
-              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 font-semibold transition ${
-                active
-                  ? opt.activeClass
-                  : "border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500"
-              }`}
+              className={active ? opt.activeClass : undefined}
             >
-              <Icon className="h-3.5 w-3.5" />
+              <Icon className="h-4 w-4" />
               {opt.label}
-            </button>
+            </Button>
           );
         })}
 
-        <button
+        <Button
           type="button"
+          size="sm"
+          variant={options.teamScarfPreview ? "warning" : "outline"}
           aria-pressed={options.teamScarfPreview}
           onClick={() =>
             setOptions((prev) => ({ ...prev, teamScarfPreview: !prev.teamScarfPreview }))
           }
           title="Preview 1.5× Choice Scarf speed on team Pokémon not already holding Choice Scarf"
-          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 font-semibold transition ${
-            options.teamScarfPreview
-              ? "border-amber-500/60 bg-amber-500/20 text-amber-100"
-              : "border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500"
-          }`}
         >
-          <Zap className="h-3.5 w-3.5" />
+          <Zap className="h-4 w-4" />
           Team Scarf (1.5×)
-        </button>
+        </Button>
 
-        <label className="flex items-center gap-1.5 text-slate-400">
+        <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
           Team Stage
-          <select
+          <NativeSelect
             aria-label="Team speed stage"
             value={options.teamStage}
             onChange={(e) =>
               setOptions((prev) => ({ ...prev, teamStage: Number(e.target.value) }))
             }
-            className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 font-mono text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
+            className="h-9 font-mono text-xs"
+            wrapperClassName="w-20"
           >
             {STAGE_RANGE.map((s) => (
               <option key={s} value={s}>
                 {s > 0 ? `+${s}` : s}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
 
-        <label className="flex items-center gap-1.5 text-slate-400">
+        <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
           Meta Stage
-          <select
+          <NativeSelect
             aria-label="Meta speed stage"
             value={options.metaStage}
             onChange={(e) =>
               setOptions((prev) => ({ ...prev, metaStage: Number(e.target.value) }))
             }
-            className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 font-mono text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
+            className="h-9 font-mono text-xs"
+            wrapperClassName="w-20"
           >
             {STAGE_RANGE.map((s) => (
               <option key={s} value={s}>
                 {s > 0 ? `+${s}` : s}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       </div>
 
-      {/* Table */}
-      <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/70">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-slate-800 bg-slate-900/80 text-[11px] uppercase tracking-wide text-slate-400">
-            <tr>
-              <th className="w-12 px-3 py-2.5">#</th>
-              <th className="px-3 py-2.5">Pokémon</th>
-              <th className="px-3 py-2.5 text-right">Base</th>
-              <th className="px-3 py-2.5">SP / Nature</th>
-              <th className="px-3 py-2.5 text-right">Effective Spe</th>
-              <th className="px-3 py-2.5 text-right">Δ Next</th>
-              <th className="px-3 py-2.5">Modifiers</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-800/70">
+      {/* Table with max height & scrollbar */}
+      <div className="max-h-[560px] overflow-auto rounded-xl border border-border/80 bg-background/55">
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="w-12">#</TableHead>
+              <TableHead>Pokémon</TableHead>
+              <TableHead className="text-right">Base</TableHead>
+              <TableHead>SP / Nature</TableHead>
+              <TableHead className="text-right">Effective Spe</TableHead>
+              <TableHead className="text-right">Δ Next</TableHead>
+              <TableHead>Modifiers</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.map((row, index) => {
               const isTeam = row.source === "team";
               return (
-                <tr
+                <TableRow
                   key={row.key}
                   data-testid={`interleaved-speed-row-${row.source}-${row.speciesId}`}
                   data-source={row.source}
                   className={
                     isTeam
-                      ? "bg-sky-500/15 shadow-[inset_3px_0_0_#38bdf8]"
+                      ? "bg-sky-500/15 shadow-[inset_3px_0_0_#38bdf8] hover:bg-sky-500/20"
                       : row.isFastestUnderTr
                         ? "bg-fuchsia-500/10"
                         : index % 2 === 0
-                          ? "bg-slate-950/30"
-                          : "bg-slate-900/20"
+                          ? "bg-transparent"
+                          : "bg-muted/20"
                   }
                 >
-                  <td className="px-3 py-2 font-mono text-slate-500">{index + 1}</td>
-                  <td className="px-3 py-2">
-                    <div className="flex items-center gap-2.5">
-                      <Sprite
-                        info={{
-                          species: row.species,
-                          speciesId: row.speciesId,
-                          dexNum: row.dexNum,
-                          item: row.item,
-                          isMega: row.isMega,
-                        }}
-                        size={32}
-                        title={row.species}
-                        className="shrink-0 rounded-lg bg-slate-800/80"
-                      />
+                  <TableCell className="font-mono text-muted-foreground tabular-nums">
+                    {index + 1}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-muted/60">
+                        <Sprite
+                          info={{
+                            species: row.species,
+                            speciesId: row.speciesId,
+                            dexNum: row.dexNum,
+                            item: row.item,
+                            isMega: row.isMega,
+                          }}
+                          size={34}
+                          title={row.species}
+                        />
+                      </div>
                       <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span
-                            className={`font-semibold ${isTeam ? "text-sky-100" : "text-slate-100"}`}
+                            className={`text-sm font-semibold ${
+                              isTeam ? "text-sky-100" : "text-foreground"
+                            }`}
                           >
                             {row.species}
                           </span>
                           {isTeam && (
-                            <span className="rounded border border-sky-400/50 bg-sky-500/25 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-sky-200">
+                            <Badge variant="default" className="text-[10px] uppercase">
                               Team #{(row.teamSlot ?? 0) + 1}
-                            </span>
+                            </Badge>
                           )}
                           {row.isFastestUnderTr && (
-                            <span className="rounded-full border border-fuchsia-400/50 bg-fuchsia-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-fuchsia-200">
-                              Fastest in TR
-                            </span>
+                            <Badge variant="violet">Fastest in TR</Badge>
                           )}
                         </div>
-                        <div className="truncate text-[11px] text-slate-400">
+                        <div className="truncate text-xs text-muted-foreground">
                           {[row.item || "No item", row.ability].filter(Boolean).join(" · ")}
                         </div>
                       </div>
                     </div>
-                  </td>
-                  <td className="px-3 py-2 text-right font-mono text-slate-300">{row.baseSpeed}</td>
-                  <td className="px-3 py-2 font-mono text-slate-300">
+                  </TableCell>
+                  <TableCell className="text-right font-mono text-foreground/85 tabular-nums">
+                    {row.baseSpeed}
+                  </TableCell>
+                  <TableCell className="font-mono text-foreground/85 tabular-nums">
                     {row.speSp} Spe
-                    <span className="ml-1.5 font-sans text-slate-500">
+                    <span className="ml-2 font-sans text-muted-foreground">
                       {row.nature || "Neutral"}
                     </span>
-                  </td>
-                  <td className="px-3 py-2 text-right">
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
                     <span
-                      className={`font-mono text-sm font-bold ${isTeam ? "text-sky-200" : "text-slate-100"}`}
+                      className={`font-mono text-base font-bold ${
+                        isTeam ? "text-sky-200" : "text-foreground"
+                      }`}
                     >
                       {row.effectiveSpeed}
                     </span>
                     {row.effectiveSpeed !== row.rawSpeed && (
-                      <span className="ml-1.5 font-mono text-[10px] text-sky-400">
+                      <span className="ml-1.5 font-mono text-xs text-sky-400">
                         (was {row.rawSpeed})
                       </span>
                     )}
-                  </td>
-                  <td className="px-3 py-2 text-right font-mono text-[11px] text-slate-400">
+                  </TableCell>
+                  <TableCell className="text-right font-mono text-xs text-muted-foreground tabular-nums">
                     {row.gapToNext !== null
                       ? row.gapToNext === 0
                         ? "tie"
                         : `${row.gapToNext > 0 ? "+" : ""}${row.gapToNext}`
                       : "—"}
-                  </td>
-                  <td className="px-3 py-2">
-                    <div className="flex flex-wrap gap-1">
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap gap-1.5">
                       {row.modifiers.map((mod) => (
-                        <span
-                          key={mod}
-                          className="rounded-full border border-sky-500/35 bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-200"
-                        >
+                        <Badge key={mod} variant="default">
                           {mod}
-                        </span>
+                        </Badge>
                       ))}
                       {row.notes.map((note) => (
-                        <span
-                          key={note}
-                          className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] text-slate-400"
-                        >
+                        <Badge key={note} variant="outline">
                           {note}
-                        </span>
+                        </Badge>
                       ))}
                       {row.modifiers.length === 0 && row.notes.length === 0 && (
-                        <span className="text-slate-600">—</span>
+                        <span className="text-muted-foreground/55">—</span>
                       )}
                     </div>
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               );
             })}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
-    </section>
+    </Card>
   );
 }

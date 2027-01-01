@@ -5,8 +5,6 @@ import {
   getSpecies,
   totalSp,
 } from "@poke-meta-analyzer/shared";
-import { X } from "lucide-react";
-import { useEffect } from "react";
 import type {
   CounterCandidate,
   MetaThreat,
@@ -14,6 +12,14 @@ import type {
   ThreatCounterReport,
 } from "../../types";
 import Sprite from "../Sprite";
+import {
+  Badge,
+  Progress,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "../ui";
 import CounterRow from "./CounterRow";
 import {
   STAT_LABELS,
@@ -40,58 +46,45 @@ export default function ThreatInspectorDrawer({
   onAddToTeam,
   onClose,
 }: ThreatInspectorDrawerProps) {
-  useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [onClose]);
-
   const items = sortDistribution(threat.itemDistribution);
   const abilities = sortDistribution(threat.abilityDistribution);
   const moves = sortDistribution(threat.moveDistribution);
   const teammates = sortDistribution(threat.teammates);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/70"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label={`${threat.pokemon.species} Threat Inspector`}
-    >
-      <div
-        className="flex h-full w-full max-w-2xl flex-col overflow-y-auto border-l border-slate-800 bg-slate-900 p-5 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
+    <Sheet open onOpenChange={(open) => !open && onClose()}>
+      <SheetContent
+        side="right"
+        aria-label={`${threat.pokemon.species} Threat Inspector`}
+        closeLabel="Close threat inspector"
+        className="w-full sm:max-w-2xl"
       >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-800 pb-4">
-          <div className="flex items-center gap-3">
-            <Sprite
-              info={threat.pokemon}
-              size={64}
-              title={threat.pokemon.species}
-              className="shrink-0 rounded-xl bg-slate-800"
-            />
-            <div>
-              <h2 className="text-lg font-bold text-slate-100">{threat.pokemon.species}</h2>
-              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
-                <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 font-mono font-semibold text-emerald-300">
+        <SheetHeader className="pb-5">
+          <div className="flex items-center gap-4">
+            <div className="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-2xl border border-border/80 bg-muted/60">
+              <Sprite info={threat.pokemon} size={62} title={threat.pokemon.species} />
+            </div>
+            <div className="min-w-0">
+              <SheetTitle className="sr-only">
+                {`${threat.pokemon.species} Threat Inspector`}
+              </SheetTitle>
+              <h2 className="text-xl font-bold tracking-tight text-foreground">
+                {threat.pokemon.species}
+              </h2>
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                <Badge variant="success" className="font-mono tabular-nums">
                   {threat.usagePercent.toFixed(1)}% usage
-                </span>
+                </Badge>
                 {threat.teamsUsedOn > 0 && (
-                  <span className="font-mono text-slate-400">×{threat.teamsUsedOn} teams</span>
+                  <span className="font-mono text-muted-foreground tabular-nums">
+                    ×{threat.teamsUsedOn} teams
+                  </span>
                 )}
                 {(threat.pokemon.types ?? []).map((type) => (
                   <span
                     key={type}
-                    className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${
-                      TYPE_BADGE_CLASSES[type] ?? "border-slate-700 bg-slate-800 text-slate-300"
+                    className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                      TYPE_BADGE_CLASSES[type] ?? "border-border bg-secondary text-secondary-foreground"
                     }`}
                   >
                     {type}
@@ -100,35 +93,46 @@ export default function ThreatInspectorDrawer({
               </div>
             </div>
           </div>
+        </SheetHeader>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close threat inspector"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <div className="mt-5 space-y-6">
+        <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
           {/* Distributions */}
           <div className="grid gap-4 sm:grid-cols-2">
-            <DistributionSection title="Items" entries={items} barClass="bg-amber-500" />
-            <DistributionSection title="Abilities" entries={abilities} barClass="bg-violet-500" />
+            <DistributionSection
+              title="Items"
+              entries={items}
+              barClass="bg-amber-400"
+              maxHeightClass="max-h-56"
+            />
+            <DistributionSection
+              title="Abilities"
+              entries={abilities}
+              barClass="bg-violet-400"
+              maxHeightClass="max-h-56"
+            />
           </div>
 
-          <DistributionSection title="Moves" entries={moves} barClass="bg-sky-500" />
+          <DistributionSection
+            title="Moves"
+            entries={moves}
+            barClass="bg-sky-400"
+            maxHeightClass="max-h-64"
+          />
 
           {/* Common SP spreads */}
-          <section className="space-y-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-              Common SP Spreads
-            </h3>
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Common SP Spreads
+              </h3>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {threat.commonSpreads.length}
+              </span>
+            </div>
             {threat.commonSpreads.length === 0 ? (
-              <p className="text-xs text-slate-500">No spread data available.</p>
+              <p className="text-xs text-muted-foreground">No spread data available.</p>
             ) : (
-              <div className="space-y-2">
+              <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
                 {threat.commonSpreads.map((spread, idx) => {
                   let statSummary: string | null = null;
                   try {
@@ -147,9 +151,9 @@ export default function ThreatInspectorDrawer({
                       },
                       regulationId,
                     );
-                    statSummary = STAT_KEYS.map((k) => `${calc.rawStats[k]} ${STAT_LABELS[k]}`).join(
-                      " / ",
-                    );
+                    statSummary = STAT_KEYS.map(
+                      (k) => `${calc.rawStats[k]} ${STAT_LABELS[k]}`,
+                    ).join(" / ");
                   } catch {
                     statSummary = null;
                   }
@@ -157,22 +161,22 @@ export default function ThreatInspectorDrawer({
                   return (
                     <div
                       key={`${spread.nature}-${totalSp(spread.sps)}-${idx}`}
-                      className="rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-xs"
+                      className="surface-inset px-3.5 py-2.5 text-xs"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold text-slate-100">
+                        <span className="font-semibold text-foreground">
                           {spread.nature || "Neutral"}{" "}
                           <span className="font-mono font-normal text-sky-300">
                             {formatSpSummaryWithTotal(spread.sps)}
                           </span>
                         </span>
-                        <span className="font-mono text-slate-400">
+                        <span className="font-mono text-muted-foreground tabular-nums">
                           {spread.percent.toFixed(1)}%
                           {spread.isMarginal ? " · marginal" : ""}
                         </span>
                       </div>
                       {statSummary && (
-                        <div className="mt-1 font-mono text-[11px] text-slate-400">
+                        <div className="mt-1 font-mono text-[11px] text-muted-foreground tabular-nums">
                           Lv.50: {statSummary}
                         </div>
                       )}
@@ -185,17 +189,22 @@ export default function ThreatInspectorDrawer({
 
           {/* Teammates */}
           {teammates.length > 0 && (
-            <section className="space-y-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                Common Teammates
-              </h3>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Common Teammates
+                </h3>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {teammates.length}
+                </span>
+              </div>
+              <div className="grid max-h-60 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3">
                 {teammates.map(([name, pct]) => {
                   const dex = getSpecies(name, regulationId);
                   return (
                     <div
                       key={name}
-                      className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-2 py-1.5 text-xs"
+                      className="surface-inset flex items-center gap-2.5 px-2.5 py-2 text-xs"
                     >
                       <Sprite
                         info={{
@@ -203,13 +212,13 @@ export default function ThreatInspectorDrawer({
                           speciesId: dex?.id,
                           dexNum: dex?.num,
                         }}
-                        size={28}
+                        size={30}
                         title={name}
-                        className="shrink-0 rounded bg-slate-800/80"
+                        className="shrink-0 rounded-md bg-muted/80"
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="truncate font-medium text-slate-200">{name}</div>
-                        <div className="font-mono text-[10px] text-slate-400">
+                        <div className="truncate font-medium text-foreground">{name}</div>
+                        <div className="font-mono text-[11px] text-muted-foreground tabular-nums">
                           {pct.toFixed(1)}%
                         </div>
                       </div>
@@ -221,16 +230,16 @@ export default function ThreatInspectorDrawer({
           )}
 
           {/* Ranked Counters */}
-          <section className="space-y-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+          <section className="space-y-2.5">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Ranked Counters ({counterReport?.counters.length ?? 0})
             </h3>
             {!counterReport || counterReport.counters.length === 0 ? (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted-foreground">
                 No counter calculations available for this threat.
               </p>
             ) : (
-              <div className="space-y-2">
+              <div className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
                 {counterReport.counters.map((counter) => (
                   <CounterRow
                     key={`${counter.threatSpeciesId}-${counter.pokemon.speciesId}-${counter.pokemon.item}`}
@@ -243,8 +252,8 @@ export default function ThreatInspectorDrawer({
             )}
           </section>
         </div>
-      </div>
-    </div>
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -252,30 +261,38 @@ function DistributionSection({
   title,
   entries,
   barClass,
+  maxHeightClass = "max-h-56",
 }: {
   title: string;
   entries: Array<[string, number]>;
   barClass: string;
+  maxHeightClass?: string;
 }) {
   return (
-    <section className="space-y-2">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">{title}</h3>
+    <section className="space-y-2.5">
+      <div className="flex items-center justify-between">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          {title}
+        </h3>
+        <span className="text-xs text-muted-foreground tabular-nums">{entries.length}</span>
+      </div>
       {entries.length === 0 ? (
-        <p className="text-xs text-slate-500">No data available.</p>
+        <p className="text-xs text-muted-foreground">No data available.</p>
       ) : (
-        <div className="space-y-1.5 rounded-lg border border-slate-800 bg-slate-950/70 p-3">
+        <div className={`surface-inset ${maxHeightClass} space-y-2 overflow-y-auto p-3.5`}>
           {entries.map(([name, pct]) => (
-            <div key={name} className="space-y-0.5">
+            <div key={name} className="space-y-1">
               <div className="flex items-center justify-between text-xs">
-                <span className="truncate text-slate-200">{name}</span>
-                <span className="ml-2 shrink-0 font-mono text-slate-400">{pct.toFixed(1)}%</span>
+                <span className="truncate text-foreground/95">{name}</span>
+                <span className="ml-2 shrink-0 font-mono text-muted-foreground tabular-nums">
+                  {pct.toFixed(1)}%
+                </span>
               </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-                <div
-                  className={`h-full rounded-full ${barClass}`}
-                  style={{ width: `${clampUsageBarWidth(pct)}%` }}
-                />
-              </div>
+              <Progress
+                value={clampUsageBarWidth(pct)}
+                className="h-1.5"
+                indicatorClassName={barClass}
+              />
             </div>
           ))}
         </div>

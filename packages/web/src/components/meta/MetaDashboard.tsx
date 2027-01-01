@@ -1,8 +1,10 @@
-import { AlertTriangle, Gauge, Layers, ShieldAlert, Users } from "lucide-react";
+import { AlertTriangle, ArrowRight, Gauge, Layers, ShieldAlert, Users } from "lucide-react";
 import { useEffect, useMemo, useState, type ComponentType } from "react";
+import { cn } from "../../lib/utils";
 import { useAppState } from "../../state";
 import type { AnalyzeResponse, CounterCandidate, MetaThreat, Team } from "../../types";
 import TeamDetailsModal from "../TeamDetailsModal";
+import { Badge, Button } from "../ui";
 import CoresArchetypesView from "./CoresArchetypesView";
 import CounterMatrixView from "./CounterMatrixView";
 import SpeedLadderView from "./SpeedLadderView";
@@ -78,44 +80,58 @@ export default function MetaDashboard({ snapshot }: { snapshot: AnalyzeResponse 
   }
 
   return (
-    <section aria-label="Active Meta Snapshot" className="space-y-4">
+    <section aria-label="Active Meta Snapshot" className="space-y-5">
       {/* Snapshot summary header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-950/20 px-4 py-3">
-        <div className="min-w-0 space-y-0.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-semibold text-emerald-200">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-500/35 bg-gradient-to-r from-emerald-950/35 via-card/90 to-card/85 px-5 py-4 shadow-panel">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h3 className="text-base font-bold text-emerald-100">
               Active Meta Snapshot · {snapshot.regulationId.toUpperCase()}
             </h3>
             {snapshot.threatModel.source?.isFallback && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-200">
-                <AlertTriangle className="h-3 w-3" />
+              <Badge variant="warning">
+                <AlertTriangle className="h-3.5 w-3.5" />
                 Fallback source
-              </span>
+              </Badge>
             )}
           </div>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-muted-foreground tabular-nums">
             {snapshot.threatModel.sourceSummary} ·{" "}
-            {snapshot.threatModel.threats.length} threats ·{" "}
-            {snapshot.threatModel.cores.length} cores ·{" "}
-            {snapshot.threatModel.archetypes.length} compositions ·{" "}
-            {snapshot.counterMatrix.threats.length} counter entries
+            <span className="text-foreground/85 font-medium">
+              {snapshot.threatModel.threats.length}
+            </span>{" "}
+            threats ·{" "}
+            <span className="text-foreground/85 font-medium">
+              {snapshot.threatModel.cores.length}
+            </span>{" "}
+            cores ·{" "}
+            <span className="text-foreground/85 font-medium">
+              {snapshot.threatModel.archetypes.length}
+            </span>{" "}
+            compositions ·{" "}
+            <span className="text-foreground/85 font-medium">
+              {snapshot.counterMatrix.threats.length}
+            </span>{" "}
+            counter entries
           </p>
         </div>
 
-        <button
+        <Button
           type="button"
+          variant="success-soft"
+          size="sm"
           onClick={() => setActiveTab("evaluator")}
-          className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-500/20"
         >
           Open Team Evaluator
-        </button>
+          <ArrowRight className="h-4 w-4" />
+        </Button>
       </div>
 
       {/* Sub-view navigation */}
       <div
         role="tablist"
         aria-label="Metagame overview views"
-        className="flex flex-wrap gap-1.5 border-b border-slate-800 pb-3"
+        className="inline-flex min-h-[46px] w-full flex-wrap items-center gap-1.5 rounded-xl border border-border/80 bg-card/70 p-1.5 backdrop-blur sm:w-auto"
       >
         {SUB_VIEWS.map((view) => {
           const Icon = view.icon;
@@ -127,13 +143,14 @@ export default function MetaDashboard({ snapshot }: { snapshot: AnalyzeResponse 
               role="tab"
               aria-selected={active}
               onClick={() => setSubView(view.id)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+              className={cn(
+                "inline-flex h-9 items-center gap-2 rounded-lg px-3.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 active
-                  ? "border-sky-500 bg-sky-500/15 text-sky-200"
-                  : "border-slate-800 bg-slate-900/70 text-slate-400 hover:border-slate-600 hover:text-slate-200"
-              }`}
+                  ? "border border-primary/45 bg-primary/15 text-sky-100 shadow-sm"
+                  : "border border-transparent text-muted-foreground hover:bg-accent/70 hover:text-foreground",
+              )}
             >
-              <Icon className="h-3.5 w-3.5" />
+              <Icon className="h-4 w-4 shrink-0" />
               {view.label}
             </button>
           );

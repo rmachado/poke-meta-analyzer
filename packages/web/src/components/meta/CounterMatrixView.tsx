@@ -1,8 +1,10 @@
 import { normalizeId } from "@poke-meta-analyzer/shared";
 import { Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
+import { cn } from "../../lib/utils";
 import type { CounterCandidate, CounterMatrix, CounterRole } from "../../types";
 import Sprite from "../Sprite";
+import { Badge, Button, Card, Input } from "../ui";
 import CounterRow from "./CounterRow";
 import {
   COUNTER_ROLES,
@@ -84,21 +86,21 @@ export default function CounterMatrixView({
 
   if (counterMatrix.threats.length === 0) {
     return (
-      <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-6 text-center text-xs text-slate-400">
+      <Card className="p-8 text-center text-sm text-muted-foreground">
         No counter matrix entries are available for this meta snapshot.
-      </div>
+      </Card>
     );
   }
 
   return (
     <div className="space-y-4">
       {/* Instant client-side filter controls */}
-      <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+      <Card className="space-y-3.5 p-4">
         <div className="flex flex-wrap items-center gap-3">
-          <label className="relative min-w-[200px] flex-1">
+          <label className="relative min-w-[220px] flex-1">
             <span className="sr-only">Filter threats in counter matrix</span>
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-            <input
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
               aria-label="Filter threats in counter matrix"
               type="search"
               value={threatSearch}
@@ -109,37 +111,43 @@ export default function CounterMatrixView({
                 setThreatSearch(e.target.value);
               }}
               placeholder="Jump to threat…"
-              className="w-full rounded-lg border border-slate-700 bg-slate-900 py-1.5 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+              className="pl-10"
             />
           </label>
 
           {normalizedFocusId && (
-            <div
+            <Badge
               data-testid="focused-threat-chip"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/50 bg-sky-500/15 px-2.5 py-1 text-xs font-medium text-sky-100"
+              variant="default"
+              className="gap-1.5 py-1 pl-3 pr-1.5 text-xs"
             >
               <span>Focused: {focusedReport?.threatSpecies ?? focusedThreatId}</span>
               {onClearFocusedThreat && (
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon-sm"
                   aria-label="Clear focused threat"
                   onClick={onClearFocusedThreat}
-                  className="rounded p-0.5 text-sky-300 hover:bg-sky-500/20 hover:text-white"
+                  className="h-6 w-6 rounded-full hover:bg-primary/20"
                 >
-                  <X className="h-3 w-3" />
-                </button>
+                  <X className="h-3.5 w-3.5" />
+                </Button>
               )}
-            </div>
+            </Badge>
           )}
 
-          <div className="inline-flex rounded-lg border border-slate-700 bg-slate-900 p-0.5 text-xs">
+          <div className="inline-flex rounded-xl border border-border bg-background/70 p-1">
             <button
               type="button"
               aria-pressed={!metaOnly}
               onClick={() => setMetaOnly(false)}
-              className={`rounded-md px-2.5 py-1 font-medium transition ${
-                !metaOnly ? "bg-sky-500/20 text-sky-200" : "text-slate-400 hover:text-slate-200"
-              }`}
+              className={cn(
+                "h-8 rounded-lg px-3 text-xs font-semibold transition",
+                !metaOnly
+                  ? "bg-primary/15 text-sky-100 border border-primary/40"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
             >
               All legal roster
             </button>
@@ -147,9 +155,12 @@ export default function CounterMatrixView({
               type="button"
               aria-pressed={metaOnly}
               onClick={() => setMetaOnly(true)}
-              className={`rounded-md px-2.5 py-1 font-medium transition ${
-                metaOnly ? "bg-sky-500/20 text-sky-200" : "text-slate-400 hover:text-slate-200"
-              }`}
+              className={cn(
+                "h-8 rounded-lg px-3 text-xs font-semibold transition",
+                metaOnly
+                  ? "bg-primary/15 text-sky-100 border border-primary/40"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
             >
               Meta-relevant only
             </button>
@@ -157,62 +168,56 @@ export default function CounterMatrixView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             Role
           </span>
-          <button
+          <Button
             type="button"
+            size="xs"
+            variant={roleFilter === "all" ? "primary-soft" : "outline"}
             aria-pressed={roleFilter === "all"}
             onClick={() => setRoleFilter("all")}
-            className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
-              roleFilter === "all"
-                ? "border-sky-500/60 bg-sky-500/20 text-sky-100"
-                : "border-slate-700 bg-slate-900 text-slate-400 hover:border-slate-500 hover:text-slate-200"
-            }`}
+            className="rounded-full"
           >
             All
-          </button>
+          </Button>
           {COUNTER_ROLES.map((role) => (
-            <button
+            <Button
               key={role}
               type="button"
+              size="xs"
+              variant={roleFilter === role ? "primary-soft" : "outline"}
               aria-pressed={roleFilter === role}
               onClick={() => setRoleFilter(role)}
-              className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
-                roleFilter === role
-                  ? "border-sky-500/60 bg-sky-500/20 text-sky-100"
-                  : "border-slate-700 bg-slate-900 text-slate-400 hover:border-slate-500 hover:text-slate-200"
-              }`}
+              className="rounded-full"
             >
               {COUNTER_ROLE_LABELS[role]}
-            </button>
+            </Button>
           ))}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             Survivability
           </span>
           {SURVIVE_OPTIONS.map((option) => (
-            <button
+            <Button
               key={option.value}
               type="button"
+              size="xs"
+              variant={minSurvive === option.value ? "success-soft" : "outline"}
               aria-pressed={minSurvive === option.value}
               onClick={() => setMinSurvive(option.value)}
-              className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
-                minSurvive === option.value
-                  ? "border-emerald-500/60 bg-emerald-500/20 text-emerald-100"
-                  : "border-slate-700 bg-slate-900 text-slate-400 hover:border-slate-500 hover:text-slate-200"
-              }`}
+              className="rounded-full"
             >
               {option.label}
-            </button>
+            </Button>
           ))}
-          <span className="ml-auto text-[11px] text-slate-500">
+          <span className="ml-auto text-xs text-muted-foreground tabular-nums">
             Roster pool: {counterMatrix.poolSize} sets
           </span>
         </div>
-      </div>
+      </Card>
 
       {/* Per-threat counter cards */}
       <div className="space-y-4">
@@ -223,57 +228,64 @@ export default function CounterMatrixView({
           const hiddenCount = counters.length - visibleCounters.length;
 
           return (
-            <section
+            <Card
               key={report.threatSpeciesId}
               aria-label={`Counters for ${report.threatSpecies}`}
-              className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-3"
+              className="space-y-3 p-4"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
-                <div className="flex items-center gap-2.5">
-                  <Sprite
-                    info={report.threatPokemon}
-                    size={40}
-                    title={report.threatSpecies}
-                    className="shrink-0 rounded-lg bg-slate-800"
-                  />
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 pb-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-border/70 bg-muted/60">
+                    <Sprite
+                      info={report.threatPokemon}
+                      size={40}
+                      title={report.threatSpecies}
+                    />
+                  </div>
                   <div>
-                    <h3 className="text-sm font-semibold text-slate-100">{report.threatSpecies}</h3>
-                    <div className="text-[11px] text-slate-400">
-                      {report.usagePercent.toFixed(1)}% usage ·{" "}
-                      {counters.length} of {report.counters.length} counters match
+                    <h3 className="text-base font-bold text-foreground">
+                      {report.threatSpecies}
+                    </h3>
+                    <div className="text-xs text-muted-foreground tabular-nums">
+                      {report.usagePercent.toFixed(1)}% usage · {counters.length} of{" "}
+                      {report.counters.length} counters match
                     </div>
                   </div>
                 </div>
               </div>
 
               {visibleCounters.length === 0 ? (
-                <p className="text-xs text-slate-500">
+                <p className="py-3 text-sm text-muted-foreground">
                   No counters match the active filters for {report.threatSpecies}.
                 </p>
               ) : (
-                <div className="space-y-2">
-                  {visibleCounters.map((counter, idx) => (
-                    <CounterRow
-                      key={`${report.threatSpeciesId}-${counter.pokemon.speciesId}-${counter.pokemon.item}-${idx}`}
-                      counter={counter}
-                      alreadyOnTeam={draftSpeciesIds.has(counter.pokemon.speciesId)}
-                      onAddToTeam={onAddToTeam}
-                    />
-                  ))}
+                <div className="space-y-2.5">
+                  <div className="max-h-[480px] space-y-2 overflow-y-auto pr-1">
+                    {visibleCounters.map((counter, idx) => (
+                      <CounterRow
+                        key={`${report.threatSpeciesId}-${counter.pokemon.speciesId}-${counter.pokemon.item}-${idx}`}
+                        counter={counter}
+                        alreadyOnTeam={draftSpeciesIds.has(counter.pokemon.speciesId)}
+                        onAddToTeam={onAddToTeam}
+                      />
+                    ))}
+                  </div>
                   {counters.length > defaultLimit && (
-                    <button
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="sm"
                       onClick={() => toggleExpanded(report.threatSpeciesId)}
-                      className="w-full rounded-lg border border-slate-800 bg-slate-950/60 py-1.5 text-xs font-medium text-sky-300 hover:border-slate-600 hover:text-sky-200"
+                      className="w-full text-sky-200 hover:text-sky-100"
                     >
                       {isExpanded
                         ? `Show top ${defaultLimit} counters`
                         : `Show all ${counters.length} counters (+${hiddenCount} more)`}
-                    </button>
+                    </Button>
                   )}
                 </div>
               )}
-            </section>
+            </Card>
           );
         })}
       </div>

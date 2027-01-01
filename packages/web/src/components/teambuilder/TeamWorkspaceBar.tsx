@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Team } from "../../types";
+import { Button, Card, Input, NativeSelect } from "../ui";
 
 interface TeamWorkspaceBarProps {
   teams: Team[];
@@ -58,11 +59,11 @@ export default function TeamWorkspaceBar({
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+    <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
       <div className="flex flex-wrap items-center gap-2">
         {renaming ? (
-          <div className="flex items-center gap-1">
-            <input
+          <div className="flex items-center gap-1.5">
+            <Input
               type="text"
               aria-label="Rename team input"
               value={draftName}
@@ -75,120 +76,120 @@ export default function TeamWorkspaceBar({
                   setRenaming(false);
                 }
               }}
-              className="w-44 rounded-lg border border-sky-500 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none"
+              className="w-52"
             />
-            <button
+            <Button
               type="button"
+              variant="success-soft"
+              size="icon"
               onClick={commitRename}
               aria-label="Confirm rename"
-              className="rounded-lg border border-emerald-500/50 bg-emerald-500/15 p-1.5 text-emerald-200 hover:bg-emerald-500/25"
             >
-              <Check className="h-3.5 w-3.5" />
-            </button>
-            <button
+              <Check className="h-4 w-4" />
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="icon"
               onClick={() => {
                 setDraftName(activeTeam.name);
                 setRenaming(false);
               }}
               aria-label="Cancel rename"
-              className="rounded-lg border border-slate-700 bg-slate-950 p-1.5 text-slate-400 hover:text-slate-200"
             >
-              <X className="h-3.5 w-3.5" />
-            </button>
+              <X className="h-4 w-4" />
+            </Button>
           </div>
         ) : (
-          <select
+          <NativeSelect
             aria-label="Active team"
             value={activeTeam.id}
             onChange={(e) => onSelectTeam(e.target.value)}
-            className="min-w-[170px] rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-100 focus:border-sky-500 focus:outline-none"
+            wrapperClassName="min-w-[200px]"
           >
             {teams.map((team) => (
               <option key={team.id} value={team.id}>
                 {team.name || "Untitled Team"} ({team.pokemon.length}/6)
               </option>
             ))}
-          </select>
+          </NativeSelect>
         )}
 
-        <button
-          type="button"
-          onClick={onCreateTeam}
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-sky-500/60 hover:text-sky-200"
-        >
-          <Plus className="h-3.5 w-3.5" />
+        <Button type="button" variant="outline" size="sm" onClick={onCreateTeam}>
+          <Plus className="h-4 w-4" />
           New
-        </button>
+        </Button>
 
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
           onClick={() => {
             setDraftName(activeTeam.name);
             setRenaming(true);
           }}
           aria-label="Rename team"
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-500"
         >
-          <Pencil className="h-3 w-3" />
+          <Pencil className="h-4 w-4" />
           Rename
-        </button>
+        </Button>
 
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
           onClick={onDuplicateTeam}
           aria-label="Duplicate team"
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-500"
         >
-          <Copy className="h-3 w-3" />
+          <Copy className="h-4 w-4" />
           Duplicate
-        </button>
+        </Button>
 
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
           onClick={onDeleteTeam}
           aria-label="Delete team"
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-400 hover:border-rose-500/50 hover:text-rose-200"
+          className="text-muted-foreground hover:border-rose-500/50 hover:text-rose-200"
         >
-          <Trash2 className="h-3 w-3" />
+          <Trash2 className="h-4 w-4" />
           Delete
-        </button>
+        </Button>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={onOpenImport}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/25"
-        >
-          <Upload className="h-3.5 w-3.5" />
+        <Button type="button" variant="primary-soft" size="sm" onClick={onOpenImport}>
+          <Upload className="h-4 w-4" />
           Import Paste
-        </button>
+        </Button>
 
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
           onClick={onCopyPaste}
           disabled={activeTeam.pokemon.length === 0}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-slate-500 disabled:opacity-45"
         >
-          <Copy className="h-3.5 w-3.5" />
+          <Copy className="h-4 w-4" />
           Copy Showdown Paste
-        </button>
+        </Button>
 
-        <button
+        <Button
           type="button"
+          variant="success-soft"
+          size="sm"
           onClick={onDownloadReport}
           disabled={activeTeam.pokemon.length === 0 || downloadingReport}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-45"
         >
           {downloadingReport ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
-            <Download className="h-3.5 w-3.5" />
+            <Download className="h-4 w-4" />
           )}
           Download Markdown Report
-        </button>
+        </Button>
       </div>
-    </div>
+    </Card>
   );
 }

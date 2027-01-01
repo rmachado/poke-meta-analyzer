@@ -16,7 +16,9 @@ import {
 import { ChevronDown, ChevronRight, Download, Loader2, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { fetchSpeciesUsage } from "../../api";
+import { cn } from "../../lib/utils";
 import type { PokemonSet, RegulationId } from "../../types";
+import { Badge, Button, Input, Label, NativeSelect, Progress } from "../ui";
 import {
   STAT_LABELS,
   applySpreadPreset,
@@ -89,7 +91,6 @@ export default function SpSpreadEditor({
     setLoadingSpread(false);
   }
 
-  // Cancel any in-flight spread fetch when switching team, replacement epoch, slot, species, or regulation, or unmounting.
   useEffect(() => {
     cancelPendingSpreadImport();
     return () => {
@@ -237,8 +238,6 @@ export default function SpSpreadEditor({
         onNotify(`No meta spread found for ${requestContext.species}.`, "info");
         return;
       }
-      // Merge ONLY the fetched nature/SP spread into the latest authoritative set matching
-      // the exact replacement epoch so intervening edits or replaced teams are never reverted.
       onPatchSlot(
         requestContext.teamId,
         requestContext.slotIndex,
@@ -293,30 +292,31 @@ export default function SpSpreadEditor({
     <div
       ref={spsSectionRef}
       tabIndex={-1}
-      className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
+      className="surface-inset space-y-4 p-4 focus:outline-none focus:ring-2 focus:ring-ring/50"
     >
-      {/* Header + Budget bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Header + Nature */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-300">
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-foreground/85">
             Champions Stat Points (SP)
           </h4>
-          <p className="text-[11px] text-slate-500">
-            0–{CHAMPIONS_MAX_STAT_SP} per stat · max {CHAMPIONS_MAX_TOTAL_SP} total · Level {pokemon.level ?? CHAMPIONS_LEVEL}
+          <p className="text-xs text-muted-foreground">
+            0–{CHAMPIONS_MAX_STAT_SP} per stat · max {CHAMPIONS_MAX_TOTAL_SP} total · Level{" "}
+            {pokemon.level ?? CHAMPIONS_LEVEL}
           </p>
         </div>
 
-        <label className="flex items-center gap-2 text-xs">
-          <span className="text-slate-400">Nature</span>
-          <select
+        <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+          <Label>Nature</Label>
+          <NativeSelect
             ref={natureSelectRef}
             aria-label="Nature"
             value={pokemon.nature}
+            wrapperClassName="w-44"
             onChange={(e) => {
               cancelPendingSpreadImport();
               onChange({ ...pokemon, nature: e.target.value as NatureName | "" });
             }}
-            className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
           >
             <option value="">None</option>
             {NATURE_NAMES.map((nature) => (
@@ -324,7 +324,7 @@ export default function SpSpreadEditor({
                 {formatNatureOption(nature)}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       </div>
 
@@ -332,64 +332,64 @@ export default function SpSpreadEditor({
       <div
         data-testid="sp-budget-bar"
         data-state={isOver ? "over" : isFull ? "full" : "under"}
-        className={`rounded-lg border px-3 py-2 ${budgetTone.border}`}
+        className={cn("rounded-xl border px-3.5 py-2.5", budgetTone.border)}
       >
-        <div className="flex items-center justify-between text-xs font-semibold">
+        <div className="flex items-center justify-between text-xs font-semibold tabular-nums">
           <span className={budgetTone.text}>
             {usedSp} / {CHAMPIONS_MAX_TOTAL_SP} SP
           </span>
-          <span className={`text-[11px] ${budgetTone.text}`}>{budgetTone.status}</span>
+          <span className={budgetTone.text}>{budgetTone.status}</span>
         </div>
-        <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-900">
-          <div
-            className={`h-full transition-all ${budgetTone.bar}`}
-            style={{ width: `${barPercent}%` }}
-          />
-        </div>
+        <Progress value={barPercent} className="mt-2 h-2.5" indicatorClassName={budgetTone.bar} />
       </div>
 
       {/* One-click spread presets */}
-      <div className="flex flex-wrap gap-1.5">
-        <button
+      <div className="flex flex-wrap gap-2">
+        <Button
           type="button"
+          variant="outline"
+          size="xs"
           onClick={() => handlePreset("max-offense-speed")}
-          className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-medium text-slate-200 hover:border-sky-500/60 hover:text-sky-200"
         >
           Max Offense + Speed
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="outline"
+          size="xs"
           onClick={() => handlePreset("bulky-offense")}
-          className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-medium text-slate-200 hover:border-sky-500/60 hover:text-sky-200"
         >
           Bulky Offense
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="primary-soft"
+          size="xs"
           onClick={handleImportTopMetaSpread}
           disabled={loadingSpread}
-          className="inline-flex items-center gap-1 rounded-md border border-sky-500/40 bg-sky-500/10 px-2 py-1 text-[11px] font-medium text-sky-200 hover:bg-sky-500/20 disabled:opacity-50"
         >
           {loadingSpread ? (
-            <Loader2 className="h-3 w-3 animate-spin" />
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : (
-            <Download className="h-3 w-3" />
+            <Download className="h-3.5 w-3.5" />
           )}
           Import Top Meta Spread
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="outline"
+          size="xs"
           onClick={() => handlePreset("reset")}
-          className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-medium text-slate-400 hover:border-rose-500/50 hover:text-rose-200"
+          className="text-muted-foreground hover:border-rose-500/50 hover:text-rose-200"
         >
-          <RotateCcw className="h-3 w-3" />
+          <RotateCcw className="h-3.5 w-3.5" />
           Reset (0 SP)
-        </button>
+        </Button>
       </div>
 
       {/* 6 Stat rows */}
-      <div className="space-y-1.5">
-        <div className="grid grid-cols-[54px_38px_1fr_56px_48px] items-center gap-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+      <div className="space-y-2">
+        <div className="grid grid-cols-[54px_42px_1fr_68px_52px] items-center gap-2.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
           <span>Stat</span>
           <span className="text-right">Base</span>
           <span>SP (0–32)</span>
@@ -406,54 +406,53 @@ export default function SpSpreadEditor({
             <div
               key={stat}
               data-testid={`sp-row-${stat}`}
-              className="grid grid-cols-[54px_38px_1fr_56px_48px] items-center gap-2 rounded-lg border border-slate-800/80 bg-slate-900/50 px-2 py-1.5 text-xs"
+              className="grid grid-cols-[54px_42px_1fr_68px_52px] items-center gap-2.5 rounded-xl border border-border/75 bg-card/75 px-3 py-2 text-xs"
             >
-              <div className="flex items-center gap-1 font-semibold">
+              <div className="flex items-center gap-1 text-sm font-semibold">
                 <span
-                  className={
+                  className={cn(
                     isPlus
                       ? "text-emerald-300"
                       : isMinus
                         ? "text-sky-300"
-                        : "text-slate-300"
-                  }
+                        : "text-foreground/90",
+                  )}
                 >
                   {STAT_LABELS[stat]}
                 </span>
                 {isPlus && (
                   <span
-                    className="text-[10px] font-bold text-emerald-400"
+                    className="text-xs font-bold text-emerald-400"
                     title="+10% from Nature"
                   >
                     +
                   </span>
                 )}
                 {isMinus && (
-                  <span
-                    className="text-[10px] font-bold text-sky-400"
-                    title="-10% from Nature"
-                  >
+                  <span className="text-xs font-bold text-sky-400" title="-10% from Nature">
                     -
                   </span>
                 )}
               </div>
 
-              <span className="text-right font-mono text-[11px] text-slate-400">
+              <span className="text-right font-mono text-xs text-muted-foreground tabular-nums">
                 {baseStats[stat]}
               </span>
 
-              <input
-                type="range"
-                min={0}
-                max={CHAMPIONS_MAX_STAT_SP}
-                step={1}
-                aria-label={`${STAT_LABELS[stat]} SP slider`}
-                value={Math.max(0, Math.min(CHAMPIONS_MAX_STAT_SP, spValue))}
-                onChange={(e) => setStatSp(stat, e.target.value)}
-                className="h-1.5 w-full cursor-pointer accent-sky-500"
-              />
+              <div className="flex h-8 items-center">
+                <input
+                  type="range"
+                  min={0}
+                  max={CHAMPIONS_MAX_STAT_SP}
+                  step={1}
+                  aria-label={`${STAT_LABELS[stat]} SP slider`}
+                  value={Math.max(0, Math.min(CHAMPIONS_MAX_STAT_SP, spValue))}
+                  onChange={(e) => setStatSp(stat, e.target.value)}
+                  className="pma-slider w-full"
+                />
+              </div>
 
-              <input
+              <Input
                 type="number"
                 min={0}
                 max={CHAMPIONS_MAX_STAT_SP}
@@ -461,18 +460,15 @@ export default function SpSpreadEditor({
                 aria-label={`${STAT_LABELS[stat]} SP`}
                 value={spValue}
                 onChange={(e) => setStatSp(stat, e.target.value)}
-                className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-center font-mono text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
+                className="h-9 px-2 text-center font-mono text-sm tabular-nums"
               />
 
               <span
                 data-testid={`final-stat-${stat}`}
-                className={`text-right font-mono text-xs font-bold ${
-                  isPlus
-                    ? "text-emerald-300"
-                    : isMinus
-                      ? "text-sky-300"
-                      : "text-slate-100"
-                }`}
+                className={cn(
+                  "text-right font-mono text-sm font-bold tabular-nums",
+                  isPlus ? "text-emerald-300" : isMinus ? "text-sky-300" : "text-foreground",
+                )}
               >
                 {rawStats[stat]}
               </span>
@@ -482,77 +478,71 @@ export default function SpSpreadEditor({
       </div>
 
       {effectiveNotes.length > 0 && (
-        <p className="text-[11px] text-slate-400">
+        <p className="text-xs text-muted-foreground">
           Battle modifiers: <span className="text-sky-300">{effectiveNotes.join(" · ")}</span>
         </p>
       )}
 
       {/* Collapsible IVs section (default hidden) */}
-      <div className="border-t border-slate-800/80 pt-2">
+      <div className="border-t border-border/75 pt-2.5">
         <button
           type="button"
           onClick={() => setIvsOpen((prev) => !prev)}
           aria-expanded={ivsOpen}
-          className="flex w-full items-center justify-between rounded-md px-1 py-1 text-left text-[11px] text-slate-400 hover:bg-slate-900 hover:text-slate-200"
+          className="flex h-9 w-full items-center justify-between rounded-lg px-2 text-left text-xs text-muted-foreground transition hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <span className="flex items-center gap-1 font-medium">
+          <span className="flex items-center gap-1.5 font-medium">
             {ivsOpen ? (
-              <ChevronDown className="h-3.5 w-3.5" />
+              <ChevronDown className="h-4 w-4" />
             ) : (
-              <ChevronRight className="h-3.5 w-3.5" />
+              <ChevronRight className="h-4 w-4" />
             )}
             IVs (Optional — Champions fixes IVs at 31)
           </span>
-          {hasCustomIvs && (
-            <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-200">
-              Custom
-            </span>
-          )}
+          {hasCustomIvs && <Badge variant="warning">Custom</Badge>}
         </button>
 
         {ivsOpen && (
-          <div className="mt-2 space-y-2 rounded-lg border border-slate-800 bg-slate-900/50 p-3">
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+          <div className="mt-2.5 space-y-3 rounded-xl border border-border/80 bg-card/60 p-3.5">
+            <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-6">
               {STAT_KEYS.map((stat) => {
                 const ivValue = pokemon.ivs?.[stat] ?? CHAMPIONS_FIXED_IV;
                 return (
-                  <label key={stat} className="space-y-1 text-[10px] text-slate-400">
+                  <label key={stat} className="space-y-1 text-xs text-muted-foreground">
                     <span className="block font-semibold">{STAT_LABELS[stat]} IV</span>
-                    <input
+                    <Input
                       type="number"
                       min={0}
                       max={CHAMPIONS_FIXED_IV}
                       aria-label={`${STAT_LABELS[stat]} IV`}
                       value={ivValue}
                       onChange={(e) => setStatIv(stat, e.target.value)}
-                      className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-center font-mono text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
+                      className="h-9 px-1.5 text-center font-mono text-xs tabular-nums"
                     />
                   </label>
                 );
               })}
             </div>
-            <div className="flex flex-wrap gap-1.5 text-[10px]">
-              <button
+            <div className="flex flex-wrap gap-2">
+              <Button
                 type="button"
+                variant="outline"
+                size="xs"
                 onClick={() => setStatIv("atk", 0)}
-                className="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-slate-300 hover:border-sky-500"
               >
                 0 Atk
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="outline"
+                size="xs"
                 onClick={() => setStatIv("spe", 0)}
-                className="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-slate-300 hover:border-sky-500"
               >
                 0 Spe
-              </button>
-              <button
-                type="button"
-                onClick={resetIvs}
-                className="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-slate-400 hover:border-slate-500 hover:text-slate-200"
-              >
+              </Button>
+              <Button type="button" variant="outline" size="xs" onClick={resetIvs}>
                 Reset IVs to 31
-              </button>
+              </Button>
             </div>
           </div>
         )}

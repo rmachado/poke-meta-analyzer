@@ -2,6 +2,7 @@ import { Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { MetaThreat } from "../../types";
 import Sprite from "../Sprite";
+import { Badge, Button, Card, Input, NativeSelect, Progress } from "../ui";
 import {
   POKEMON_TYPES,
   TYPE_BADGE_CLASSES,
@@ -49,26 +50,26 @@ export default function TopThreatsView({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <label className="relative min-w-[220px] flex-1">
+        <label className="relative min-w-[240px] flex-1">
           <span className="sr-only">Search threats</span>
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-          <input
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
             aria-label="Search threats"
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Filter by species, item, ability, or move…"
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+            className="pl-10"
           />
         </label>
 
-        <label className="flex items-center gap-2 text-xs text-slate-400">
+        <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
           <span>Type</span>
-          <select
+          <NativeSelect
             aria-label="Filter threats by type"
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
-            className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
+            wrapperClassName="w-40"
           >
             <option value="">All types</option>
             {availableTypes.map((type) => (
@@ -76,34 +77,36 @@ export default function TopThreatsView({
                 {type}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
 
         {coreFilter && coreFilter.length > 0 && (
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs text-sky-200">
+          <Badge variant="default" className="gap-1.5 py-1 pl-3 pr-1.5 text-xs">
             <span>Core: {coreFilter.join(" + ")}</span>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-sm"
               onClick={onClearCoreFilter}
               aria-label="Clear core filter"
-              className="rounded-full p-0.5 hover:bg-sky-500/25"
+              className="h-6 w-6 rounded-full hover:bg-primary/20"
             >
-              <X className="h-3 w-3" />
-            </button>
-          </div>
+              <X className="h-3.5 w-3.5" />
+            </Button>
+          </Badge>
         )}
 
-        <span className="ml-auto text-xs text-slate-500">
+        <span className="ml-auto text-xs text-muted-foreground tabular-nums">
           Showing {filtered.length} of {threats.length} threats
         </span>
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-6 text-center text-xs text-slate-400">
+        <Card className="p-8 text-center text-sm text-muted-foreground">
           No threats match your current filters.
-        </div>
+        </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((threat) => {
             const topItem = getTopDistributionEntry(threat.itemDistribution);
             const topAbility = getTopDistributionEntry(threat.abilityDistribution);
@@ -122,26 +125,23 @@ export default function TopThreatsView({
                 type="button"
                 onClick={() => onSelectThreat(threat)}
                 data-testid={`threat-card-${threat.pokemon.speciesId}`}
-                className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-950/80 p-3.5 text-left transition hover:border-sky-500/60 hover:bg-slate-900"
+                className="group flex flex-col gap-3 rounded-2xl border border-border/80 bg-card/85 p-4 text-left shadow-panel transition-all duration-150 hover:border-primary/60 hover:bg-card hover:shadow-glow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <div className="flex items-start gap-3">
-                  <Sprite
-                    info={threat.pokemon}
-                    size={52}
-                    title={threat.pokemon.species}
-                    className="shrink-0 rounded-lg bg-slate-800/80"
-                  />
+                <div className="flex items-start gap-3.5">
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-muted/60 transition-transform duration-150 group-hover:scale-105">
+                    <Sprite info={threat.pokemon} size={50} title={threat.pokemon.species} />
+                  </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
-                      <span className="truncate text-sm font-semibold text-slate-100">
+                      <span className="truncate text-base font-bold text-foreground">
                         {threat.pokemon.species}
                       </span>
                       <div className="shrink-0 text-right">
-                        <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 font-mono text-xs font-semibold text-emerald-300">
+                        <Badge variant="success" className="font-mono tabular-nums">
                           {threat.usagePercent.toFixed(1)}%
-                        </span>
+                        </Badge>
                         {showTeamCount && threat.teamsUsedOn > 0 && (
-                          <div className="mt-0.5 font-mono text-[10px] text-slate-500">
+                          <div className="mt-1 font-mono text-[11px] text-muted-foreground tabular-nums">
                             ×{threat.teamsUsedOn}
                           </div>
                         )}
@@ -149,13 +149,13 @@ export default function TopThreatsView({
                     </div>
 
                     {threat.pokemon.types && threat.pokemon.types.length > 0 && (
-                      <div className="mt-1 flex flex-wrap gap-1">
+                      <div className="mt-1.5 flex flex-wrap gap-1">
                         {threat.pokemon.types.map((type) => (
                           <span
                             key={type}
-                            className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${
+                            className={`rounded-md border px-1.5 py-0.5 text-[11px] font-semibold ${
                               TYPE_BADGE_CLASSES[type] ??
-                              "border-slate-700 bg-slate-800 text-slate-300"
+                              "border-border bg-secondary text-secondary-foreground"
                             }`}
                           >
                             {type}
@@ -166,53 +166,55 @@ export default function TopThreatsView({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-[11px]">
-                  <div className="min-w-0 rounded-lg bg-slate-900/80 px-2 py-1.5">
-                    <div className="text-[10px] uppercase tracking-wide text-slate-500">Item</div>
-                    <div className="truncate font-medium text-slate-200">{itemLabel}</div>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="surface-inset min-w-0 px-2.5 py-2">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Item
+                    </div>
+                    <div className="truncate font-medium text-foreground/95">{itemLabel}</div>
                   </div>
-                  <div className="min-w-0 rounded-lg bg-slate-900/80 px-2 py-1.5">
-                    <div className="text-[10px] uppercase tracking-wide text-slate-500">Ability</div>
-                    <div className="truncate font-medium text-slate-200">{abilityLabel}</div>
+                  <div className="surface-inset min-w-0 px-2.5 py-2">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Ability
+                    </div>
+                    <div className="truncate font-medium text-foreground/95">{abilityLabel}</div>
                   </div>
                 </div>
 
                 {topMoves.length > 0 && (
                   <div className="space-y-1.5">
                     {topMoves.map(([move, pct]) => (
-                      <div key={move} className="space-y-0.5">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="truncate text-slate-200">{move}</span>
-                          <span className="ml-2 shrink-0 font-mono text-slate-400">
+                      <div key={move} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="truncate text-foreground/90">{move}</span>
+                          <span className="ml-2 shrink-0 font-mono text-muted-foreground tabular-nums">
                             {pct.toFixed(1)}%
                           </span>
                         </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-                          <div
-                            className="h-full rounded-full bg-sky-500"
-                            style={{ width: `${clampUsageBarWidth(pct)}%` }}
-                          />
-                        </div>
+                        <Progress
+                          value={clampUsageBarWidth(pct)}
+                          className="h-1.5"
+                          indicatorClassName="bg-sky-400"
+                        />
                       </div>
                     ))}
                   </div>
                 )}
 
-                <div className="mt-auto rounded-lg border border-slate-800/80 bg-slate-900/60 px-2.5 py-1.5 font-mono text-[10px] text-slate-300">
+                <div className="surface-inset mt-auto px-3 py-2 font-mono text-[11px] text-foreground/85 tabular-nums">
                   {topSpread ? (
                     <div className="flex flex-wrap items-center justify-between gap-1">
                       <span className="truncate">
                         {topSpread.nature || "Neutral"} · {formatSpSpreadCompact(topSpread.sps)}
                       </span>
-                      <span className="text-slate-500">
-                        {topSpread.isMarginal
-                          ? "marginal"
-                          : `${topSpread.percent.toFixed(1)}%`}
+                      <span className="text-muted-foreground">
+                        {topSpread.isMarginal ? "marginal" : `${topSpread.percent.toFixed(1)}%`}
                       </span>
                     </div>
                   ) : (
                     <span className="truncate">
-                      {threat.pokemon.nature || "Neutral"} · {formatSpSpreadCompact(threat.pokemon.sps)}
+                      {threat.pokemon.nature || "Neutral"} ·{" "}
+                      {formatSpSpreadCompact(threat.pokemon.sps)}
                     </span>
                   )}
                 </div>

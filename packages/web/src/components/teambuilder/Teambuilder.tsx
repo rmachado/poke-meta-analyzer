@@ -77,7 +77,6 @@ export default function Teambuilder() {
   const pendingJumpFieldRef = useRef<ValidationField | null>(null);
   const latestValidationKeyRef = useRef("");
 
-  // Keep selected slot inside valid bounds when switching teams or deleting slots.
   useEffect(() => {
     setSelectedSlot((prev) => {
       if (prev > 5) return 0;
@@ -88,7 +87,6 @@ export default function Teambuilder() {
     });
   }, [activeTeam.id, activeTeam.pokemon.length]);
 
-  // Execute pending field focus jump immediately after slot selection commits.
   useEffect(() => {
     const field = pendingJumpFieldRef.current;
     if (!field) return;
@@ -96,7 +94,6 @@ export default function Teambuilder() {
     editorRef.current?.focusField(field);
   }, [selectedSlot]);
 
-  // Debounced live legality check against POST /api/validate.
   const validationPayloadKey = useMemo(
     () =>
       JSON.stringify({
@@ -108,7 +105,6 @@ export default function Teambuilder() {
   );
   latestValidationKeyRef.current = validationPayloadKey;
 
-  // Never expose a validation result computed for a previous team or edit.
   const currentValidation =
     validationState && validationState.key === validationPayloadKey
       ? validationState.result
@@ -242,7 +238,6 @@ export default function Teambuilder() {
               setValidationState({ key: keySnapshot, result: freshValidation });
             }
           } catch {
-            // Omit legality line rather than emitting a stale verdict.
             freshValidation = null;
           }
         }
@@ -293,21 +288,21 @@ export default function Teambuilder() {
   }
 
   return (
-    <section aria-label="Interactive Champions Teambuilder" className="space-y-4">
+    <section aria-label="Interactive Champions Teambuilder" className="space-y-5">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="flex items-center gap-2 text-base font-semibold">
-            <Wrench className="h-4 w-4 text-sky-400" />
-            Teambuilder
-          </h2>
-          <p className="text-xs text-slate-400">
-            {activeRegulation.name} ·{" "}
-            <code className="text-sky-300">{activeRegulation.showdownFormatId}</code> · Native{" "}
-            0–{activeRegulation.rules.maxStatSp} SP (max {activeRegulation.rules.maxTotalSp}) · Lv.{" "}
-            {activeRegulation.rules.level}
-          </p>
-        </div>
+      <div className="space-y-1">
+        <h2 className="flex items-center gap-2.5 text-xl font-bold tracking-tight">
+          <Wrench className="h-5 w-5 text-primary" />
+          Teambuilder
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          {activeRegulation.name} ·{" "}
+          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-sky-300">
+            {activeRegulation.showdownFormatId}
+          </code>{" "}
+          · Native 0–{activeRegulation.rules.maxStatSp} SP (max {activeRegulation.rules.maxTotalSp}) ·
+          Lv. {activeRegulation.rules.level}
+        </p>
       </div>
 
       {/* Multi-team workspace & Import/Export controls */}

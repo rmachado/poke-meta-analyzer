@@ -415,8 +415,24 @@ describe("TeamEvaluator", () => {
     expect(gapCard.textContent).toContain("Flutter Mane");
     expect(evalCalls.length).toBe(1);
 
-    // Heatmap cells render with speed arrows & flip immediately on Tailwind / Trick Room
+    // Heatmap cells render with inverted axes (meta threats as rows, team members as columns)
     const heatmapSection = screen.getByLabelText("Team vs Meta Matchup Heatmap");
+    const heatmapTable = within(heatmapSection).getByRole("table");
+    const headerRow = within(heatmapTable).getAllByRole("row")[0]!;
+    const headerCells = within(headerRow).getAllByRole("columnheader");
+    expect(headerCells.map((th) => th.textContent)).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("Meta Threat"),
+        expect.stringContaining("Garchomp"),
+        expect.stringContaining("Dragonite"),
+        expect.stringContaining("Salamence"),
+      ]),
+    );
+    const bodyRows = within(heatmapTable).getAllByRole("row").slice(1);
+    expect(bodyRows.length).toBe(2);
+    expect(within(bodyRows[0]!).getByRole("rowheader").textContent).toContain("Flutter Mane");
+    expect(within(bodyRows[1]!).getByRole("rowheader").textContent).toContain("Incineroar");
+
     const flutterCell = within(heatmapSection).getByTestId("heatmap-cell-0-fluttermane");
     expect(flutterCell.textContent).toContain("▼");
 

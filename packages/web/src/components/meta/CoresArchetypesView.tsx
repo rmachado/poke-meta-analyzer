@@ -2,6 +2,7 @@ import { getSpecies } from "@poke-meta-analyzer/shared";
 import { Eye, Filter } from "lucide-react";
 import type { MetaArchetype, MetaCore, RegulationId, Team } from "../../types";
 import Sprite from "../Sprite";
+import { Badge, Button, Card } from "../ui";
 
 interface CoresArchetypesViewProps {
   cores: readonly MetaCore[];
@@ -32,9 +33,9 @@ export default function CoresArchetypesView({
 
   if (twoMonCores.length === 0 && threeMonCores.length === 0 && archetypes.length === 0) {
     return (
-      <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-6 text-center text-xs text-slate-400">
+      <Card className="p-8 text-center text-sm text-muted-foreground">
         No recurring cores or 6-mon compositions were found in this meta snapshot.
-      </div>
+      </Card>
     );
   }
 
@@ -42,10 +43,10 @@ export default function CoresArchetypesView({
     <div className="space-y-6">
       {twoMonCores.length > 0 && (
         <section className="space-y-3" aria-label="2-mon cores">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             2-Mon Cores ({twoMonCores.length})
           </h3>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid max-h-[540px] grid-cols-1 gap-3.5 overflow-y-auto pr-1 md:grid-cols-2 xl:grid-cols-3">
             {twoMonCores.map((core) => (
               <CoreCard
                 key={`2-${core.species.join("|")}`}
@@ -60,10 +61,10 @@ export default function CoresArchetypesView({
 
       {threeMonCores.length > 0 && (
         <section className="space-y-3" aria-label="3-mon cores">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             3-Mon Cores ({threeMonCores.length})
           </h3>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid max-h-[540px] grid-cols-1 gap-3.5 overflow-y-auto pr-1 md:grid-cols-2 xl:grid-cols-3">
             {threeMonCores.map((core) => (
               <CoreCard
                 key={`3-${core.species.join("|")}`}
@@ -78,71 +79,79 @@ export default function CoresArchetypesView({
 
       {archetypes.length > 0 && (
         <section className="space-y-3" aria-label="6-mon compositions">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             6-Mon Compositions ({archetypes.length})
           </h3>
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          <div className="grid max-h-[600px] grid-cols-1 gap-3.5 overflow-y-auto pr-1 lg:grid-cols-2">
             {archetypes.map((archetype) => (
-              <div
+              <Card
                 key={`${archetype.name}-${archetype.sampleTeam.id}`}
-                className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-950/80 p-3.5"
+                className="flex flex-col gap-3.5 p-4"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <h4 className="truncate text-sm font-semibold text-slate-100">
+                    <h4 className="truncate text-base font-bold text-foreground">
                       {archetype.name}
                     </h4>
-                    <p className="mt-0.5 text-[11px] text-slate-400">
+                    <p className="mt-0.5 text-xs text-muted-foreground">
                       {archetype.teamCount > 0 ? `×${archetype.teamCount} teams · ` : ""}
                       {archetype.species.join(" / ")}
                     </p>
                   </div>
-                  <span className="shrink-0 rounded-md bg-emerald-500/15 px-2 py-0.5 font-mono text-xs font-semibold text-emerald-300">
+                  <Badge variant="success" className="shrink-0 font-mono tabular-nums">
                     {archetype.usagePercent.toFixed(1)}%
-                  </span>
+                  </Badge>
                 </div>
 
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-2">
                   {archetype.sampleTeam.pokemon.length > 0
                     ? archetype.sampleTeam.pokemon.slice(0, 6).map((mon, idx) => (
-                        <Sprite
+                        <div
                           key={`${archetype.sampleTeam.id}-${mon.speciesId}-${idx}`}
-                          info={mon}
-                          size={40}
-                          title={mon.item ? `${mon.species} · ${mon.item}` : mon.species}
-                          className="rounded-lg bg-slate-800"
-                        />
+                          className="flex h-12 w-12 items-center justify-center rounded-xl border border-border/70 bg-muted/60"
+                        >
+                          <Sprite
+                            info={mon}
+                            size={40}
+                            title={mon.item ? `${mon.species} · ${mon.item}` : mon.species}
+                          />
+                        </div>
                       ))
                     : archetype.species.slice(0, 6).map((name) => (
-                        <Sprite
+                        <div
                           key={`${archetype.name}-${name}`}
-                          info={spriteInfoForSpecies(name, regulationId)}
-                          size={40}
-                          title={name}
-                          className="rounded-lg bg-slate-800"
-                        />
+                          className="flex h-12 w-12 items-center justify-center rounded-xl border border-border/70 bg-muted/60"
+                        >
+                          <Sprite
+                            info={spriteInfoForSpecies(name, regulationId)}
+                            size={40}
+                            title={name}
+                          />
+                        </div>
                       ))}
                 </div>
 
                 <div className="flex flex-wrap gap-2">
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={() => onInspectTeam(archetype.sampleTeam)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-sky-500/60 hover:text-sky-200"
                   >
-                    <Eye className="h-3.5 w-3.5" />
+                    <Eye className="h-4 w-4" />
                     Inspect Team
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="primary-soft"
+                    size="sm"
                     onClick={() => onFilterToCore(archetype.species)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs font-medium text-sky-200 hover:bg-sky-500/20"
                   >
-                    <Filter className="h-3.5 w-3.5" />
+                    <Filter className="h-4 w-4" />
                     Filter Threats to Core
-                  </button>
+                  </Button>
                 </div>
-              </div>
+              </Card>
             ))}
           </div>
         </section>
@@ -161,39 +170,46 @@ function CoreCard({
   onFilterToCore: (species: string[]) => void;
 }) {
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-950/80 p-3.5">
+    <Card className="flex flex-col gap-3 p-4">
       <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           {core.species.map((name) => (
-            <Sprite
+            <div
               key={name}
-              info={spriteInfoForSpecies(name, regulationId)}
-              size={40}
-              title={name}
-              className="rounded-lg bg-slate-800"
-            />
+              className="flex h-12 w-12 items-center justify-center rounded-xl border border-border/70 bg-muted/60"
+            >
+              <Sprite
+                info={spriteInfoForSpecies(name, regulationId)}
+                size={40}
+                title={name}
+              />
+            </div>
           ))}
         </div>
         <div className="text-right">
-          <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 font-mono text-xs font-semibold text-emerald-300">
+          <Badge variant="success" className="font-mono tabular-nums">
             {core.usagePercent.toFixed(1)}%
-          </span>
+          </Badge>
           {core.teamCount > 0 && (
-            <div className="mt-0.5 font-mono text-[10px] text-slate-500">×{core.teamCount}</div>
+            <div className="mt-1 font-mono text-[11px] text-muted-foreground tabular-nums">
+              ×{core.teamCount}
+            </div>
           )}
         </div>
       </div>
 
-      <div className="text-xs font-medium text-slate-200">{core.species.join(" + ")}</div>
+      <div className="text-sm font-semibold text-foreground">{core.species.join(" + ")}</div>
 
-      <button
+      <Button
         type="button"
+        variant="primary-soft"
+        size="sm"
         onClick={() => onFilterToCore(core.species)}
-        className="mt-auto inline-flex w-fit items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-[11px] font-medium text-sky-200 hover:bg-sky-500/20"
+        className="mt-auto w-fit"
       >
-        <Filter className="h-3 w-3" />
+        <Filter className="h-4 w-4" />
         Filter Threats to Core
-      </button>
-    </div>
+      </Button>
+    </Card>
   );
 }

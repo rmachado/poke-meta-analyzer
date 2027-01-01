@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { useState } from "react";
+import { cn } from "../../lib/utils";
 import { MAX_TEAM_SIZE } from "../../state";
 import type {
   Regulation,
@@ -23,6 +24,7 @@ import type {
   ValidationResult,
 } from "../../types";
 import Sprite from "../Sprite";
+import { Badge, Button } from "../ui";
 import { PLAYSTYLE_META, resolveIssueSlots } from "./teambuilderUtils";
 
 interface TeamStripAndLegalityProps {
@@ -61,8 +63,6 @@ export default function TeamStripAndLegality({
   const errorIssues = allIssues.filter((i) => i.severity === "error");
   const warningIssues = allIssues.filter((i) => i.severity === "warning");
 
-  // Map both per-slot pokemonIssues and slotless teamIssues (e.g. ITEM_CLAUSE / SPECIES_CLAUSE)
-  // to their affected slot indices so every offending slot displays an error badge.
   const slotErrorCounts = Array.from({ length: MAX_TEAM_SIZE }, () => 0);
   if (validation) {
     const countedKeys = new Set<string>();
@@ -90,11 +90,11 @@ export default function TeamStripAndLegality({
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3.5">
       {/* 6-Slot Horizontal Strip */}
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Team Slots ({team.pokemon.length}/{MAX_TEAM_SIZE})
           </h3>
           {playstyle && team.pokemon.length > 0 && (
@@ -109,9 +109,11 @@ export default function TeamStripAndLegality({
                   <span
                     key={tag}
                     title={playstyle.reasons.join("\n")}
-                    className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${meta.className} ${
-                      isPrimary ? "ring-1 ring-white/25" : "opacity-85"
-                    }`}
+                    className={cn(
+                      "rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
+                      meta.className,
+                      isPrimary ? "ring-1 ring-white/25" : "opacity-85",
+                    )}
                   >
                     {isPrimary ? `★ ${meta.label}` : meta.label}
                   </span>
@@ -122,7 +124,7 @@ export default function TeamStripAndLegality({
         </div>
 
         <div
-          className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"
+          className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6"
           aria-label="6-slot team strip"
         >
           {Array.from({ length: MAX_TEAM_SIZE }, (_, idx) => {
@@ -139,15 +141,16 @@ export default function TeamStripAndLegality({
                   data-testid={`team-slot-${idx}`}
                   disabled={!isNextSlot}
                   onClick={() => isNextSlot && onSelectSlot(idx)}
-                  className={`flex min-h-[104px] flex-col items-center justify-center gap-1 rounded-xl border border-dashed p-2 text-xs transition ${
+                  className={cn(
+                    "flex min-h-[124px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed p-3 text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     isSelected
-                      ? "border-sky-500 bg-sky-500/10 text-sky-200 ring-1 ring-sky-500/40"
+                      ? "border-primary bg-primary/10 text-sky-100 ring-1 ring-primary/40"
                       : isNextSlot
-                        ? "border-slate-700 bg-slate-950/40 text-slate-400 hover:border-slate-500 hover:text-slate-200"
-                        : "cursor-default border-slate-800/80 bg-slate-950/20 text-slate-600"
-                  }`}
+                        ? "border-border bg-card/50 text-muted-foreground hover:border-slate-500 hover:bg-card/80 hover:text-foreground"
+                        : "cursor-default border-border/50 bg-background/25 text-muted-foreground/45",
+                  )}
                 >
-                  {isNextSlot && <Plus className="h-4 w-4" />}
+                  {isNextSlot && <Plus className="h-5 w-5" />}
                   <span className="font-medium">
                     {isNextSlot ? `Slot ${idx + 1}` : `Empty ${idx + 1}`}
                   </span>
@@ -156,12 +159,12 @@ export default function TeamStripAndLegality({
             }
 
             const spTotal = totalSp(mon.sps);
-            const spPillClass =
+            const spBadgeVariant =
               spTotal > CHAMPIONS_MAX_TOTAL_SP
-                ? "border-rose-500/50 bg-rose-500/20 text-rose-200"
+                ? "destructive"
                 : spTotal === CHAMPIONS_MAX_TOTAL_SP
-                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
-                  : "border-amber-500/40 bg-amber-500/15 text-amber-200";
+                  ? "success"
+                  : "warning";
             const genderSymbol = mon.gender === "F" ? " ♀" : mon.gender === "M" ? " ♂" : "";
 
             return (
@@ -177,58 +180,56 @@ export default function TeamStripAndLegality({
                     onSelectSlot(idx);
                   }
                 }}
-                className={`group relative flex min-h-[104px] cursor-pointer flex-col items-center justify-between rounded-xl border p-2 text-center text-xs transition ${
+                className={cn(
+                  "group relative flex min-h-[124px] cursor-pointer flex-col items-center justify-between rounded-2xl border p-3 text-center text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   isSelected
-                    ? "border-sky-500 bg-sky-500/10 ring-1 ring-sky-500/40"
+                    ? "border-primary/80 bg-primary/10 shadow-glow"
                     : slotErrors > 0
-                      ? "border-rose-500/60 bg-rose-950/20 hover:border-rose-400"
-                      : "border-slate-800 bg-slate-950/80 hover:border-slate-600"
-                }`}
+                      ? "border-rose-500/60 bg-rose-950/25 hover:border-rose-400"
+                      : "border-border/80 bg-card/85 hover:border-slate-500/80 hover:bg-card",
+                )}
               >
                 {slotErrors > 0 && (
                   <span
                     data-testid={`slot-error-badge-${idx}`}
                     title={`${slotErrors} legality error${slotErrors === 1 ? "" : "s"}`}
-                    className="absolute left-1.5 top-1.5 inline-flex items-center gap-0.5 rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white"
+                    className="absolute left-2 top-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[11px] font-bold text-white"
                   >
                     {slotErrors}
                   </span>
                 )}
 
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon-sm"
                   aria-label={`Remove ${mon.species} from slot ${idx + 1}`}
                   onClick={(e) => {
                     e.stopPropagation();
                     onRemoveSlot(idx);
                   }}
-                  className="absolute right-1 top-1 rounded p-0.5 text-slate-500 opacity-75 hover:bg-slate-800 hover:text-rose-300 hover:opacity-100"
+                  className="absolute right-1.5 top-1.5 h-7 w-7 text-muted-foreground hover:bg-rose-500/15 hover:text-rose-300"
                 >
-                  <X className="h-3.5 w-3.5" />
-                </button>
+                  <X className="h-4 w-4" />
+                </Button>
 
-                <Sprite
-                  info={mon}
-                  size={44}
-                  title={mon.species}
-                  className="mt-0.5 rounded-lg bg-slate-900/60"
-                />
+                <div className="mt-1 flex h-12 w-12 items-center justify-center rounded-xl bg-muted/60">
+                  <Sprite info={mon} size={46} title={mon.species} />
+                </div>
 
-                <div className="w-full min-w-0 space-y-0.5">
-                  <div className="truncate font-semibold text-slate-100">
+                <div className="mt-1 w-full min-w-0 space-y-0.5">
+                  <div className="truncate text-sm font-bold text-foreground">
                     {mon.species}
                     {genderSymbol}
                   </div>
-                  <div className="truncate text-[10px] text-slate-400">
+                  <div className="truncate text-[11px] text-muted-foreground">
                     {mon.item || "No item"}
                   </div>
                 </div>
 
-                <span
-                  className={`mt-1 rounded-full border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${spPillClass}`}
-                >
+                <Badge variant={spBadgeVariant} className="mt-1.5 font-mono tabular-nums">
                   {spTotal}/{CHAMPIONS_MAX_TOTAL_SP}
-                </span>
+                </Badge>
               </div>
             );
           })}
@@ -238,37 +239,40 @@ export default function TeamStripAndLegality({
       {/* Live Legality Banner */}
       <div
         data-testid="legality-banner"
-        className={`rounded-xl border px-3.5 py-2.5 text-xs ${
+        className={cn(
+          "rounded-2xl border px-4 py-3 text-xs",
           team.pokemon.length === 0
-            ? "border-slate-800 bg-slate-950/50 text-slate-400"
+            ? "border-border bg-card/60 text-muted-foreground"
             : validationError
-              ? "border-amber-700/60 bg-amber-950/30 text-amber-200"
+              ? "border-amber-500/45 bg-amber-950/30 text-amber-100"
               : validation?.valid
-                ? "border-emerald-500/40 bg-emerald-950/25 text-emerald-200"
+                ? "border-emerald-500/40 bg-emerald-950/25 text-emerald-100"
                 : validation
-                  ? "border-rose-500/50 bg-rose-950/30 text-rose-200"
-                  : "border-slate-800 bg-slate-950/50 text-slate-300"
-        }`}
+                  ? "border-rose-500/50 bg-rose-950/30 text-rose-100"
+                  : "border-border bg-card/60 text-foreground/85",
+        )}
       >
         {team.pokemon.length === 0 ? (
-          <span>Add a Pokémon to Slot 1 to start live {activeRegulation.name} validation.</span>
+          <span className="text-sm">
+            Add a Pokémon to Slot 1 to start live {activeRegulation.name} validation.
+          </span>
         ) : validationError ? (
-          <span className="flex items-center gap-2">
+          <span className="flex items-center gap-2 text-sm">
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
             Live validation unavailable: {validationError}
           </span>
         ) : !validation ? (
-          <span className="flex items-center gap-2">
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-400" />
+          <span className="flex items-center gap-2 text-sm">
+            <Loader2 className="h-4 w-4 animate-spin text-primary" />
             Validating against {activeRegulation.name}…
           </span>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => allIssues.length > 0 && setIssuesExpanded((prev) => !prev)}
-                className="flex items-center gap-2 text-left font-semibold"
+                className="flex items-center gap-2 text-left text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
               >
                 {validation.valid ? (
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
@@ -283,23 +287,23 @@ export default function TeamStripAndLegality({
                     : `${errorIssues.length} legality issue${errorIssues.length === 1 ? "" : "s"} for ${activeRegulation.name}`}
                 </span>
                 {warningIssues.length > 0 && (
-                  <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-200">
+                  <Badge variant="warning">
                     {warningIssues.length} warning{warningIssues.length === 1 ? "" : "s"}
-                  </span>
+                  </Badge>
                 )}
-                {validating && <Loader2 className="h-3 w-3 animate-spin text-slate-400" />}
+                {validating && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
                 {allIssues.length > 0 &&
                   (issuesExpanded ? (
-                    <ChevronDown className="h-3.5 w-3.5 opacity-75" />
+                    <ChevronDown className="h-4 w-4 opacity-75" />
                   ) : (
-                    <ChevronRight className="h-3.5 w-3.5 opacity-75" />
+                    <ChevronRight className="h-4 w-4 opacity-75" />
                   ))}
               </button>
-              <span className="font-mono text-[10px] opacity-75">{validation.formatId}</span>
+              <span className="font-mono text-xs opacity-75">{validation.formatId}</span>
             </div>
 
             {allIssues.length > 0 && issuesExpanded && (
-              <ul className="space-y-1 border-t border-white/10 pt-2">
+              <ul className="max-h-56 space-y-1 overflow-y-auto border-t border-white/10 pt-2 pr-1">
                 {allIssues.map((issue, idx) => {
                   const isError = issue.severity === "error";
                   const slots = resolveIssueSlots(issue, team);
@@ -317,21 +321,24 @@ export default function TeamStripAndLegality({
                         type="button"
                         onClick={() => onJumpToIssue(targetSlot, issue.field)}
                         disabled={targetSlot === undefined}
-                        className={`flex w-full items-start gap-2 rounded-md px-2 py-1 text-left text-[11px] transition ${
-                          targetSlot !== undefined ? "hover:bg-white/10" : "cursor-default"
-                        } ${isError ? "text-rose-100" : "text-amber-100"}`}
+                        className={cn(
+                          "flex w-full items-start gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs transition",
+                          targetSlot !== undefined ? "hover:bg-white/10" : "cursor-default",
+                          isError ? "text-rose-100" : "text-amber-100",
+                        )}
                       >
                         <span
-                          className={`mt-0.5 shrink-0 rounded px-1 py-0.5 font-mono text-[9px] font-bold uppercase ${
+                          className={cn(
+                            "mt-0.5 shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase",
                             isError
-                              ? "bg-rose-600/40 text-rose-100"
-                              : "bg-amber-500/30 text-amber-100"
-                          }`}
+                              ? "bg-rose-600/45 text-rose-100"
+                              : "bg-amber-500/30 text-amber-100",
+                          )}
                         >
                           {slotLabel}
                         </span>
                         <span className="flex-1">{issue.message}</span>
-                        <span className="shrink-0 font-mono text-[10px] opacity-60">
+                        <span className="shrink-0 font-mono text-[11px] opacity-65">
                           {issue.code}
                         </span>
                       </button>

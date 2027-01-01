@@ -9,6 +9,8 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { cn } from "../../lib/utils";
+import { Input } from "../ui";
 
 export interface ComboboxOption<T> {
   key: string;
@@ -127,10 +129,10 @@ export default function SearchableCombobox<T>({
   const displayValue = open ? query : value;
 
   return (
-    <div ref={containerRef} className={`relative ${className ?? ""}`}>
+    <div ref={containerRef} className={cn("relative", className)}>
       <div className="relative flex items-center">
-        <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-500" />
-        <input
+        <Search className="pointer-events-none absolute left-3 h-4 w-4 text-muted-foreground" />
+        <Input
           ref={inputRef}
           type="text"
           role="combobox"
@@ -153,7 +155,7 @@ export default function SearchableCombobox<T>({
             if (!open) setOpen(true);
           }}
           onKeyDown={handleKeyDown}
-          className={`w-full rounded-lg border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-12 text-xs text-slate-100 placeholder-slate-500 focus:border-sky-500 focus:outline-none disabled:opacity-50 ${inputClassName ?? ""}`}
+          className={cn("pl-9 pr-16", inputClassName)}
         />
         <div className="absolute right-1.5 flex items-center gap-0.5">
           {value && onClear && !disabled && (
@@ -165,9 +167,9 @@ export default function SearchableCombobox<T>({
                 setQuery("");
                 setOpen(false);
               }}
-              className="rounded p-0.5 text-slate-500 hover:bg-slate-800 hover:text-slate-200"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
-              <X className="h-3 w-3" />
+              <X className="h-4 w-4" />
             </button>
           )}
           <button
@@ -186,9 +188,9 @@ export default function SearchableCombobox<T>({
                 inputRef.current?.focus();
               }
             }}
-            className="rounded p-0.5 text-slate-500 hover:text-slate-300 disabled:opacity-50"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
           >
-            <ChevronDown className="h-3.5 w-3.5" />
+            <ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180")} />
           </button>
         </div>
       </div>
@@ -198,10 +200,10 @@ export default function SearchableCombobox<T>({
           id={listboxId}
           role="listbox"
           aria-label={`${label} options`}
-          className="absolute z-40 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-slate-700 bg-slate-900 p-1 shadow-2xl"
+          className="absolute z-40 mt-1.5 max-h-72 w-full overflow-y-auto rounded-xl border border-border bg-popover p-1.5 shadow-2xl"
         >
           {filtered.length === 0 ? (
-            <li className="px-2.5 py-2 text-xs text-slate-500">{emptyMessage}</li>
+            <li className="px-3 py-2.5 text-sm text-muted-foreground">{emptyMessage}</li>
           ) : (
             filtered.map((opt, idx) => {
               const active = idx === activeIndex;
@@ -213,17 +215,17 @@ export default function SearchableCombobox<T>({
                   aria-disabled={opt.disabled || undefined}
                   onMouseEnter={() => setActiveIndex(idx)}
                   onMouseDown={(e) => {
-                    // Use mousedown so input blur doesn't swallow the click.
                     e.preventDefault();
                     commitSelection(opt);
                   }}
-                  className={`cursor-pointer rounded-md px-2 py-1.5 text-xs transition ${
+                  className={cn(
+                    "cursor-pointer rounded-lg px-2.5 py-2 text-xs transition-colors",
                     opt.disabled
                       ? "cursor-not-allowed opacity-45"
                       : active
-                        ? "bg-sky-500/20 text-sky-100"
-                        : "text-slate-200 hover:bg-slate-800"
-                  }`}
+                        ? "bg-primary/20 text-sky-100"
+                        : "text-foreground hover:bg-accent/70",
+                  )}
                 >
                   {renderOption ? renderOption(opt, active) : opt.label}
                 </li>

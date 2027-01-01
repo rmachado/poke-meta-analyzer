@@ -1,12 +1,36 @@
 import { parsePokepasteWithMeta, renderPokepaste } from "@poke-meta-analyzer/shared";
+import {
+  AlertCircle,
+  CheckSquare,
+  Eye,
+  Link2,
+  Loader2,
+  Sparkles,
+  Square,
+  Trophy,
+  X,
+  Zap,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, CheckSquare, Eye, Link2, Loader2, Sparkles, Square, Trophy, X, Zap } from "lucide-react";
 import { analyzeMeta, fetchPasteDetails, fetchProviderTeams } from "../api";
+import { cn } from "../lib/utils";
 import { useAppState } from "../state";
 import type { AnalyzeRequest, ProviderId, Team } from "../types";
 import { computeDefaultDateRange } from "../utils/dateRange";
 import Sprite from "./Sprite";
 import TeamDetailsModal from "./TeamDetailsModal";
+import {
+  Alert,
+  AlertDescription,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  Input,
+  Label,
+  NativeSelect,
+  Textarea,
+} from "./ui";
 
 const SEL_KEY = "pma.selected_teams.v2";
 const PASTE_KEY = "pma.pastes.v2";
@@ -52,7 +76,9 @@ function tooltipOf(mon: Team["pokemon"][number]): string {
 function isAbortError(err: unknown): boolean {
   return err instanceof DOMException
     ? err.name === "AbortError"
-    : typeof err === "object" && err !== null && (err as { name?: string }).name === "AbortError";
+    : typeof err === "object" &&
+        err !== null &&
+        (err as { name?: string }).name === "AbortError";
 }
 
 interface ParsedPasteEntry {
@@ -87,8 +113,6 @@ export default function TeamPicker() {
     readStoredJson<string[]>(PASTE_KEY, []),
   );
 
-  // Explicit source toggles prevent stale localStorage pastes from silently
-  // overriding newly selected provider teams.
   const [includeProviderTeams, setIncludeProviderTeams] = useState<boolean>(false);
   const [includeCustomPastes, setIncludeCustomPastes] = useState<boolean>(false);
   const [includeUsageProvider, setIncludeUsageProvider] = useState<boolean>(true);
@@ -100,14 +124,11 @@ export default function TeamPicker() {
   const [warnings, setWarnings] = useState<string[]>([]);
   const [detailTeam, setDetailTeam] = useState<Team | null>(null);
 
-  // Track in-flight team-list and analysis requests so late responses from an
-  // earlier regulation, provider, or superseded click are aborted and ignored.
   const teamsAbortRef = useRef<AbortController | null>(null);
   const teamsGenRef = useRef<number>(0);
   const analyzeAbortRef = useRef<AbortController | null>(null);
   const analyzeGenRef = useRef<number>(0);
 
-  // Pick a valid provider automatically once GET /api/providers resolves.
   useEffect(() => {
     if (providers.length === 0) return;
     setSelectedProviderId((prev) => {
@@ -120,7 +141,6 @@ export default function TeamPicker() {
     });
   }, [providers]);
 
-  // Abort and clear regulation-scoped team listings when regulation or provider changes.
   useEffect(() => {
     teamsGenRef.current += 1;
     teamsAbortRef.current?.abort();
@@ -131,8 +151,6 @@ export default function TeamPicker() {
     setError("");
   }, [regulationId, selectedProviderId]);
 
-  // Abort any in-flight analysis when switching regulations so old-regulation
-  // snapshots cannot overwrite the newly selected regulation state.
   useEffect(() => {
     analyzeGenRef.current += 1;
     analyzeAbortRef.current?.abort();
@@ -141,7 +159,6 @@ export default function TeamPicker() {
     setQuickAnalyzingElo(null);
   }, [regulationId]);
 
-  // Cancel any outstanding requests on unmount.
   useEffect(() => {
     return () => {
       teamsGenRef.current += 1;
@@ -172,8 +189,6 @@ export default function TeamPicker() {
     [providers, selectedProviderId],
   );
 
-  // Parse custom pokepastes synchronously using the shared lossless parser so
-  // users can inspect sprites, sets, SPs, and Level-50 stats in TeamDetailsModal.
   const parsedPastes = useMemo<ParsedPasteEntry[]>(() => {
     return customPastes.map((raw, index) => {
       try {
@@ -207,7 +222,6 @@ export default function TeamPicker() {
     });
   }, [customPastes, regulationId]);
 
-  // Only teams matching the active regulation count as active provider team inputs.
   const matchingSelectedTeams = useMemo(
     () => selectedTeams.filter((t) => t.regulationId === regulationId),
     [selectedTeams, regulationId],
@@ -372,33 +386,38 @@ export default function TeamPicker() {
     <div className="space-y-4">
       {/* One-click Smogon Ladder quick-start presets */}
       {canQuickAnalyzeSmogon && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-500/25 bg-sky-950/20 px-4 py-3">
-          <div className="flex items-center gap-2 text-xs">
-            <Zap className="h-4 w-4 shrink-0 text-sky-400" />
-            <span className="font-semibold text-sky-100">Smogon Ladder (1-Click):</span>
-            <span className="hidden text-slate-400 sm:inline">
-              Analyze {activeRegulation.name} instantly via chaos usage stats
-            </span>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-gradient-to-r from-sky-950/50 via-card/90 to-indigo-950/35 px-5 py-3.5 shadow-panel">
+          <div className="flex items-center gap-3 text-sm">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/35 bg-primary/15 text-primary">
+              <Zap className="h-4 w-4" />
+            </div>
+            <div>
+              <div className="font-semibold text-sky-100">Smogon Ladder (1-Click)</div>
+              <div className="text-xs text-muted-foreground">
+                Analyze {activeRegulation.name} instantly via chaos usage stats
+              </div>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             {SMOGON_ELO_PRESETS.map((preset) => {
               const isBusy = analyzing && quickAnalyzingElo === preset.value;
               const isActive = eloCutoff === preset.value && selectedProviderId === "smogon";
               return (
-                <button
+                <Button
                   key={preset.value}
                   type="button"
+                  size="sm"
+                  variant={isActive ? "primary-soft" : "outline"}
                   disabled={analyzing}
                   onClick={() => void handleQuickSmogonAnalyze(preset.value)}
-                  className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
-                    isActive
-                      ? "border-sky-400 bg-sky-500/25 text-sky-100"
-                      : "border-slate-700 bg-slate-900 text-slate-200 hover:border-sky-500/60 hover:bg-sky-500/15 hover:text-sky-100"
-                  }`}
+                  className={cn(
+                    "font-semibold tabular-nums",
+                    isActive && "border-primary/70 ring-1 ring-primary/30",
+                  )}
                 >
-                  {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                  {isBusy && <Loader2 className="h-4 w-4 animate-spin" />}
                   {preset.label}
-                </button>
+                </Button>
               );
             })}
           </div>
@@ -406,188 +425,199 @@ export default function TeamPicker() {
       )}
 
       {/* Provider & query controls */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="block">
-            <span className="text-xs text-slate-400">Provider</span>
-            <select
-              aria-label="Provider"
-              className="mt-1 block w-56 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
-              value={selectedProviderId}
-              disabled={configLoading || providers.length === 0}
-              onChange={(e) => {
-                setSelectedProviderId(e.target.value as ProviderId);
-              }}
-            >
-              {providers.length === 0 && (
-                <option value="">
-                  {configLoading ? "Loading providers…" : "No providers available"}
-                </option>
-              )}
-              {providers.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                  {p.authRequired && p.configured === false ? " (auth required)" : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          {activeProvider?.supportsTeams && !isPokepaste && (
-            <>
-              <label className="block">
-                <span className="text-xs text-slate-400">Date range</span>
-                <input
-                  aria-label="Date range"
-                  className="mt-1 block w-60 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100"
-                  value={dateRange}
-                  onChange={(e) => setDateRange(e.target.value)}
-                  placeholder="YYYY-MM-DD to YYYY-MM-DD"
-                />
-              </label>
-
-              <label className="block">
-                <span className="text-xs text-slate-400"># teams</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={60}
-                  className="mt-1 block w-20 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
-                  value={limit}
-                  onChange={(e) => setLimit(Math.max(1, Math.min(60, Number(e.target.value) || 1)))}
-                />
-              </label>
-            </>
-          )}
-
-          {isUsageProvider && (
-            <label className="block">
-              <span className="text-xs text-slate-400">ELO cutoff</span>
-              <input
-                type="number"
-                min={0}
-                max={3000}
-                step={10}
-                className="mt-1 block w-24 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
-                value={eloCutoff}
-                onChange={(e) => setEloCutoff(Math.max(0, Number(e.target.value) || 0))}
-              />
+      <Card>
+        <CardContent className="space-y-4 p-5">
+          <div className="flex flex-wrap items-end gap-4">
+            <label className="block space-y-1.5">
+              <Label>Provider</Label>
+              <NativeSelect
+                aria-label="Provider"
+                wrapperClassName="w-60"
+                value={selectedProviderId}
+                disabled={configLoading || providers.length === 0}
+                onChange={(e) => {
+                  setSelectedProviderId(e.target.value as ProviderId);
+                }}
+              >
+                {providers.length === 0 && (
+                  <option value="">
+                    {configLoading ? "Loading providers…" : "No providers available"}
+                  </option>
+                )}
+                {providers.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                    {p.authRequired && p.configured === false ? " (auth required)" : ""}
+                  </option>
+                ))}
+              </NativeSelect>
             </label>
+
+            {activeProvider?.supportsTeams && !isPokepaste && (
+              <>
+                <label className="block space-y-1.5">
+                  <Label>Date range</Label>
+                  <Input
+                    aria-label="Date range"
+                    className="w-64 font-mono text-xs"
+                    value={dateRange}
+                    onChange={(e) => setDateRange(e.target.value)}
+                    placeholder="YYYY-MM-DD to YYYY-MM-DD"
+                  />
+                </label>
+
+                <label className="block space-y-1.5">
+                  <Label># teams</Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={60}
+                    className="w-24 tabular-nums"
+                    value={limit}
+                    onChange={(e) =>
+                      setLimit(Math.max(1, Math.min(60, Number(e.target.value) || 1)))
+                    }
+                  />
+                </label>
+              </>
+            )}
+
+            {isUsageProvider && (
+              <label className="block space-y-1.5">
+                <Label>ELO cutoff</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={3000}
+                  step={10}
+                  className="w-28 tabular-nums"
+                  value={eloCutoff}
+                  onChange={(e) => setEloCutoff(Math.max(0, Number(e.target.value) || 0))}
+                />
+              </label>
+            )}
+
+            <label className="block space-y-1.5">
+              <Label>
+                Top threats{" "}
+                <span className="font-mono text-foreground tabular-nums">({topThreats})</span>
+              </Label>
+              <div className="flex h-10 items-center">
+                <input
+                  aria-label="Top threats"
+                  type="range"
+                  min={MIN_TOP_THREATS}
+                  max={MAX_TOP_THREATS}
+                  step={1}
+                  className="pma-slider w-36"
+                  value={topThreats}
+                  onChange={(e) => setTopThreats(clampTopThreats(Number(e.target.value)))}
+                />
+              </div>
+            </label>
+
+            {activeProvider?.supportsTeams && !isPokepaste && (
+              <Button
+                type="button"
+                onClick={handleLoadTeams}
+                disabled={loadingTeams || providerNeedsAuth}
+                className="font-semibold"
+              >
+                {loadingTeams && <Loader2 className="h-4 w-4 animate-spin" />}
+                {loadingTeams ? "Loading…" : "Load teams"}
+              </Button>
+            )}
+          </div>
+
+          {providerNeedsAuth && (
+            <Alert variant="warning">
+              <AlertCircle className="h-4 w-4" />
+              <AlertDescription>
+                {activeProvider?.statusMessage ??
+                  `${activeProvider?.name} requires API credentials before teams can be fetched.`}
+              </AlertDescription>
+            </Alert>
           )}
 
-          <label className="block">
-            <span className="text-xs text-slate-400">
-              Top threats <span className="font-mono text-slate-200">({topThreats})</span>
-            </span>
-            <div className="mt-1 flex items-center gap-2">
-              <input
-                aria-label="Top threats"
-                type="range"
-                min={MIN_TOP_THREATS}
-                max={MAX_TOP_THREATS}
-                step={1}
-                className="h-9 w-28 accent-sky-500"
-                value={topThreats}
-                onChange={(e) => setTopThreats(clampTopThreats(Number(e.target.value)))}
-              />
+          {activeProvider && (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <span>
+                Regulation:{" "}
+                <strong className="text-foreground">{activeRegulation.name}</strong>
+              </span>
+              {activeProvider.supportsUsage && (
+                <Badge variant="success">Usage stats</Badge>
+              )}
+              {activeProvider.supportsTeams && (
+                <Badge variant="default">Team lists</Badge>
+              )}
             </div>
-          </label>
-
-          {activeProvider?.supportsTeams && !isPokepaste && (
-            <button
-              type="button"
-              onClick={handleLoadTeams}
-              disabled={loadingTeams || providerNeedsAuth}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold hover:bg-sky-500 disabled:opacity-50"
-            >
-              {loadingTeams && <Loader2 className="h-4 w-4 animate-spin" />}
-              {loadingTeams ? "Loading…" : "Load teams"}
-            </button>
           )}
-        </div>
-
-        {providerNeedsAuth && (
-          <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-            <span>
-              {activeProvider?.statusMessage ??
-                `${activeProvider?.name} requires API credentials before teams can be fetched.`}
-            </span>
-          </div>
-        )}
-
-        {activeProvider && (
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-            <span>Regulation: <strong className="text-slate-200">{activeRegulation.name}</strong></span>
-            {activeProvider.supportsUsage && (
-              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
-                Usage stats
-              </span>
-            )}
-            {activeProvider.supportsTeams && (
-              <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-sky-300">
-                Team lists
-              </span>
-            )}
-          </div>
-        )}
-      </div>
+        </CardContent>
+      </Card>
 
       {error && (
-        <p className="flex items-center gap-1.5 rounded-lg border border-red-900 bg-red-950/50 px-3 py-2 text-sm text-red-300">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          {error}
-        </p>
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
 
       {warnings.length > 0 && (
-        <div className="rounded-lg border border-amber-800/60 bg-amber-950/30 px-3 py-2 text-xs text-amber-200 space-y-1">
+        <Alert variant="warning" className="flex-col gap-1">
           {warnings.map((warning, idx) => (
             <div key={idx}>{warning}</div>
           ))}
-        </div>
+        </Alert>
       )}
 
       {/* Explicit active analysis sources panel */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-            Active analysis sources
-          </h3>
-          {staleSelectedCount > 0 && (
-            <span className="text-[11px] text-amber-300">
-              {staleSelectedCount} saved team(s) belong to another regulation and are excluded.
-            </span>
-          )}
-        </div>
+      <Card>
+        <CardContent className="space-y-3 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Active analysis sources
+            </h3>
+            {staleSelectedCount > 0 && (
+              <span className="text-xs text-amber-300">
+                {staleSelectedCount} saved team(s) belong to another regulation and are excluded.
+              </span>
+            )}
+          </div>
 
-        <div className="flex flex-wrap gap-2">
-          {isUsageProvider && (
+          <div className="flex flex-wrap gap-2.5">
+            {isUsageProvider && (
+              <SourcePill
+                checked={includeUsageProvider && !providerNeedsAuth}
+                disabled={
+                  providerNeedsAuth ||
+                  activeTeamInputs.length > 0 ||
+                  activePasteInputs.length > 0
+                }
+                label={`${activeProvider?.name ?? "Usage"} live stats (${eloCutoff}+)`}
+                onToggle={() => setIncludeUsageProvider((v) => !v)}
+              />
+            )}
+
             <SourcePill
-              checked={includeUsageProvider && !providerNeedsAuth}
-              disabled={providerNeedsAuth || activeTeamInputs.length > 0 || activePasteInputs.length > 0}
-              label={`${activeProvider?.name ?? "Usage"} live stats (${eloCutoff}+)`}
-              onToggle={() => setIncludeUsageProvider((v) => !v)}
+              checked={includeProviderTeams}
+              label={`Selected teams (${matchingSelectedTeams.length})`}
+              onToggle={() => setIncludeProviderTeams((v) => !v)}
             />
-          )}
 
-          <SourcePill
-            checked={includeProviderTeams}
-            label={`Selected teams (${matchingSelectedTeams.length})`}
-            onToggle={() => setIncludeProviderTeams((v) => !v)}
-          />
+            <SourcePill
+              checked={includeCustomPastes}
+              label={`Custom pokepastes (${customPastes.length})`}
+              onToggle={() => setIncludeCustomPastes((v) => !v)}
+            />
+          </div>
 
-          <SourcePill
-            checked={includeCustomPastes}
-            label={`Custom pokepastes (${customPastes.length})`}
-            onToggle={() => setIncludeCustomPastes((v) => !v)}
-          />
-        </div>
-
-        <p className="text-[11px] text-slate-500">
-          Sources are combined only when checked above. Saved pokepastes never override selected teams automatically.
-        </p>
-      </div>
+          <p className="text-xs text-muted-foreground">
+            Sources are combined only when checked above. Saved pokepastes never override selected
+            teams automatically.
+          </p>
+        </CardContent>
+      </Card>
 
       {/* Custom Pokepaste input & parsed preview cards */}
       {isPokepaste && (
@@ -608,221 +638,239 @@ export default function TeamPicker() {
           />
 
           {parsedPastes.length > 0 && (
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold">
-                  Imported pokepastes{" "}
-                  <span className="text-slate-500">({parsedPastes.length})</span>
-                </h2>
-              </div>
-              <div className="space-y-2">
-                {parsedPastes.map((entry) => {
-                  const team = entry.team;
-                  const label = team?.name || `Custom paste ${entry.index + 1}`;
-                  return (
-                    <div
-                      key={`paste-${entry.index}`}
-                      className="flex items-center gap-3 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
-                    >
-                      {team && team.pokemon.length > 0 && (
-                        <div className="flex items-center shrink-0">
-                          {team.pokemon.slice(0, 6).map((p, idx) => (
-                            <Sprite
-                              key={`paste-${entry.index}-${p.speciesId}-${idx}`}
-                              info={p}
-                              size={30}
-                              title={tooltipOf(p)}
-                              className="-ml-1 rounded-full bg-slate-800/80 ring-1 ring-slate-700 first:ml-0"
-                            />
-                          ))}
-                        </div>
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-semibold">{label}</div>
-                        <div className="truncate text-xs text-slate-400">
-                          {entry.error
-                            ? `Parse error: ${entry.error}`
-                            : [
-                                `${team?.pokemon.length ?? 0} mons`,
-                                "pokepaste",
-                                entry.convertedFromEvs ? "converted from EVs" : "",
-                                entry.warnings.length > 0
-                                  ? `${entry.warnings.length} warning(s)`
-                                  : "",
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                        </div>
-                      </div>
-                      {team && team.pokemon.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setDetailTeam(team)}
-                          title="View team details"
-                          aria-label={`View details for ${label}`}
-                          className="rounded-lg border border-slate-700 p-1.5 text-slate-400 hover:bg-slate-800 hover:text-sky-300"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => removeCustomPaste(entry.index)}
-                        title="Remove"
-                        aria-label={`Remove ${label}`}
-                        className="p-1 text-slate-500 hover:text-red-400"
+            <Card>
+              <CardContent className="space-y-3 p-5">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-semibold">
+                    Imported pokepastes{" "}
+                    <span className="text-muted-foreground">({parsedPastes.length})</span>
+                  </h2>
+                </div>
+                <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                  {parsedPastes.map((entry) => {
+                    const team = entry.team;
+                    const label = team?.name || `Custom paste ${entry.index + 1}`;
+                    return (
+                      <div
+                        key={`paste-${entry.index}`}
+                        className="surface-inset flex items-center gap-3 px-3.5 py-2.5"
                       >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+                        {team && team.pokemon.length > 0 && (
+                          <div className="flex shrink-0 items-center">
+                            {team.pokemon.slice(0, 6).map((p, idx) => (
+                              <Sprite
+                                key={`paste-${entry.index}-${p.speciesId}-${idx}`}
+                                info={p}
+                                size={32}
+                                title={tooltipOf(p)}
+                                className="-ml-1 rounded-full bg-secondary ring-1 ring-border first:ml-0"
+                              />
+                            ))}
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm font-semibold">{label}</div>
+                          <div className="truncate text-xs text-muted-foreground">
+                            {entry.error
+                              ? `Parse error: ${entry.error}`
+                              : [
+                                  `${team?.pokemon.length ?? 0} mons`,
+                                  "pokepaste",
+                                  entry.convertedFromEvs ? "converted from EVs" : "",
+                                  entry.warnings.length > 0
+                                    ? `${entry.warnings.length} warning(s)`
+                                    : "",
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                          </div>
+                        </div>
+                        {team && team.pokemon.length > 0 && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon-sm"
+                            onClick={() => setDetailTeam(team)}
+                            title="View team details"
+                            aria-label={`View details for ${label}`}
+                          >
+                            <Eye className="h-4 w-4" />
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          onClick={() => removeCustomPaste(entry.index)}
+                          title="Remove"
+                          aria-label={`Remove ${label}`}
+                          className="text-muted-foreground hover:text-rose-400"
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </CardContent>
+            </Card>
           )}
         </div>
       )}
 
       {/* Provider team grid */}
       {!isPokepaste && fetchedTeams.length > 0 && (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {fetchedTeams.map((team, idx) => {
-            const active = selectedTeams.some((s) => s.id === team.id);
-            return (
-              <div
-                key={team.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => toggleTeamSelection(team)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    toggleTeamSelection(team);
-                  }
-                }}
-                className={`cursor-pointer rounded-xl border p-3 text-left transition ${
-                  active
-                    ? "border-sky-500 bg-sky-500/10"
-                    : "border-slate-800 bg-slate-900 hover:border-slate-600"
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <span className="block truncate text-sm font-semibold">
-                      {team.name || `Team ${idx + 1}`}
-                    </span>
-                    <div className="mt-0.5 text-xs text-slate-400">
-                      {[team.record, `${team.pokemon.length} mons`].filter(Boolean).join(" · ")}
+        <div className="max-h-[520px] overflow-y-auto pr-1">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {fetchedTeams.map((team, idx) => {
+              const active = selectedTeams.some((s) => s.id === team.id);
+              return (
+                <div
+                  key={team.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => toggleTeamSelection(team)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      toggleTeamSelection(team);
+                    }
+                  }}
+                  className={cn(
+                    "cursor-pointer rounded-2xl border p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    active
+                      ? "border-primary/70 bg-primary/10 shadow-glow"
+                      : "border-border/80 bg-card/85 hover:border-slate-500/80 hover:bg-card",
+                  )}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="block truncate text-sm font-semibold">
+                        {team.name || `Team ${idx + 1}`}
+                      </span>
+                      <div className="mt-0.5 text-xs text-muted-foreground">
+                        {[team.record, `${team.pokemon.length} mons`].filter(Boolean).join(" · ")}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {team.placement === 1 && <Trophy className="h-4 w-4 text-amber-400" />}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDetailTeam(team);
+                        }}
+                        title="View team details"
+                        aria-label={`View details for ${team.name || `Team ${idx + 1}`}`}
+                      >
+                        <Eye className="h-4 w-4" />
+                      </Button>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1">
-                    {team.placement === 1 && <Trophy className="h-4 w-4 text-amber-400" />}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setDetailTeam(team);
-                      }}
-                      title="View team details"
-                      aria-label={`View details for ${team.name || `Team ${idx + 1}`}`}
-                      className="rounded-lg border border-slate-700 p-1.5 text-slate-400 hover:bg-slate-800 hover:text-sky-300"
-                    >
-                      <Eye className="h-3.5 w-3.5" />
-                    </button>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {team.pokemon.slice(0, 6).map((p, monIdx) => (
+                      <div
+                        key={`${team.id}-${p.speciesId}-${monIdx}`}
+                        className="flex h-11 w-11 items-center justify-center rounded-xl border border-border/70 bg-muted/60"
+                      >
+                        <Sprite info={p} size={38} title={tooltipOf(p)} />
+                      </div>
+                    ))}
                   </div>
                 </div>
-                <div className="mt-2 flex gap-1.5">
-                  {team.pokemon.slice(0, 6).map((p, monIdx) => (
-                    <Sprite
-                      key={`${team.id}-${p.speciesId}-${monIdx}`}
-                      info={p}
-                      size={40}
-                      title={tooltipOf(p)}
-                      className="rounded-lg bg-slate-800"
-                    />
-                  ))}
-                </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       )}
 
       {/* Selected teams summary */}
       {matchingSelectedTeams.length > 0 && (
-        <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold">
-              Selected teams{" "}
-              <span className="text-slate-500">({matchingSelectedTeams.length})</span>
-            </h2>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedTeams((prev) => prev.filter((t) => t.regulationId !== regulationId));
-                setIncludeProviderTeams(false);
-              }}
-              className="text-xs text-slate-400 hover:text-red-400"
-            >
-              Clear current regulation
-            </button>
-          </div>
-          <div className="space-y-2">
-            {matchingSelectedTeams.map((team) => (
-              <div
-                key={team.id}
-                className="flex items-center gap-3 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
+        <Card>
+          <CardContent className="space-y-3 p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold">
+                Selected teams{" "}
+                <span className="text-muted-foreground">({matchingSelectedTeams.length})</span>
+              </h2>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={() => {
+                  setSelectedTeams((prev) =>
+                    prev.filter((t) => t.regulationId !== regulationId),
+                  );
+                  setIncludeProviderTeams(false);
+                }}
+                className="text-muted-foreground hover:text-rose-400"
               >
-                <div className="flex items-center">
-                  {team.pokemon.slice(0, 6).map((p, idx) => (
-                    <Sprite
-                      key={`${team.id}-${p.speciesId}-${idx}`}
-                      info={p}
-                      size={30}
-                      title={tooltipOf(p)}
-                      className="-ml-1 rounded-full bg-slate-800/80 ring-1 ring-slate-700 first:ml-0"
-                    />
-                  ))}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-semibold">{team.name || "Team"}</div>
-                  <div className="truncate text-xs text-slate-400">
-                    {[team.record, team.sourceProvider ?? hostOf(team.sourceUrl)]
-                      .filter(Boolean)
-                      .join(" · ")}
+                Clear current regulation
+              </Button>
+            </div>
+            <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+              {matchingSelectedTeams.map((team) => (
+                <div
+                  key={team.id}
+                  className="surface-inset flex items-center gap-3 px-3.5 py-2.5"
+                >
+                  <div className="flex shrink-0 items-center">
+                    {team.pokemon.slice(0, 6).map((p, idx) => (
+                      <Sprite
+                        key={`${team.id}-${p.speciesId}-${idx}`}
+                        info={p}
+                        size={32}
+                        title={tooltipOf(p)}
+                        className="-ml-1 rounded-full bg-secondary ring-1 ring-border first:ml-0"
+                      />
+                    ))}
                   </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-semibold">{team.name || "Team"}</div>
+                    <div className="truncate text-xs text-muted-foreground">
+                      {[team.record, team.sourceProvider ?? hostOf(team.sourceUrl)]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    onClick={() => setDetailTeam(team)}
+                    title="View team details"
+                    aria-label={`View details for ${team.name || "Team"}`}
+                  >
+                    <Eye className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => toggleTeamSelection(team)}
+                    title="Remove"
+                    aria-label={`Remove ${team.name || "Team"}`}
+                    className="text-muted-foreground hover:text-rose-400"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setDetailTeam(team)}
-                  title="View team details"
-                  aria-label={`View details for ${team.name || "Team"}`}
-                  className="p-1 text-slate-400 hover:text-sky-300"
-                >
-                  <Eye className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleTeamSelection(team)}
-                  title="Remove"
-                  aria-label={`Remove ${team.name || "Team"}`}
-                  className="p-1 text-slate-500 hover:text-red-400"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
       )}
 
       {/* Action bar */}
-      <div className="sticky bottom-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/90 px-4 py-3 backdrop-blur">
-        <span className="text-sm text-slate-300">
+      <div className="sticky bottom-4 z-30 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/90 bg-card/90 px-5 py-3.5 shadow-2xl backdrop-blur-xl">
+        <span className="text-sm text-foreground/85">
           {useLiveUsage && `Ready: ${activeProvider?.name} usage (${activeRegulation.name})`}
           {!useLiveUsage && hasValidAnalysisSource && (
             <>
-              Ready: {[
+              Ready:{" "}
+              {[
                 activeTeamInputs.length > 0 ? `${activeTeamInputs.length} team(s)` : "",
                 activePasteInputs.length > 0 ? `${activePasteInputs.length} paste(s)` : "",
               ]
@@ -832,11 +880,12 @@ export default function TeamPicker() {
           )}
           {!hasValidAnalysisSource && "Select or enable at least one analysis source above."}
         </span>
-        <button
+        <Button
           type="button"
+          variant="success"
+          size="lg"
           disabled={!hasValidAnalysisSource || analyzing}
           onClick={handleAnalyze}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-5 py-2 text-sm font-semibold hover:bg-emerald-500 disabled:opacity-40"
         >
           {analyzing ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -844,7 +893,7 @@ export default function TeamPicker() {
             <Sparkles className="h-4 w-4" />
           )}
           {analyzing ? "Analyzing…" : "Analyze Meta"}
-        </button>
+        </Button>
       </div>
 
       {detailTeam && (
@@ -876,18 +925,19 @@ function SourcePill({
       aria-checked={checked}
       disabled={disabled}
       onClick={onToggle}
-      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+      className={cn(
+        "inline-flex min-h-[38px] items-center gap-2 rounded-full border px-4 py-1.5 text-[13px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         disabled
-          ? "cursor-not-allowed border-slate-800 bg-slate-950/60 text-slate-600"
+          ? "cursor-not-allowed border-border/60 bg-background/40 text-muted-foreground/50"
           : checked
-            ? "border-sky-500/60 bg-sky-500/15 text-sky-200"
-            : "border-slate-700 bg-slate-950 text-slate-400 hover:border-slate-500 hover:text-slate-200"
-      }`}
+            ? "border-primary/60 bg-primary/15 text-sky-100 shadow-sm"
+            : "border-border bg-background/70 text-muted-foreground hover:border-slate-500 hover:text-foreground",
+      )}
     >
       {checked ? (
-        <CheckSquare className="h-3.5 w-3.5 shrink-0" />
+        <CheckSquare className="h-4 w-4 shrink-0 text-primary" />
       ) : (
-        <Square className="h-3.5 w-3.5 shrink-0" />
+        <Square className="h-4 w-4 shrink-0" />
       )}
       {label}
     </button>
@@ -948,78 +998,77 @@ function PasteArea({
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="min-w-[240px] flex-1">
-          <span className="flex items-center gap-1 text-xs text-slate-400">
-            <Link2 className="h-3.5 w-3.5" />
-            Fetch from URL (pokepast.es, pokepaste.es, gist, pastebin)
-          </span>
-          <input
-            aria-label="Pokepaste URL"
-            type="url"
-            className="mt-1 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
-            value={pasteUrl}
-            onChange={(e) => setPasteUrl(e.target.value)}
-            placeholder="https://pokepast.es/..."
-          />
-        </label>
-        <button
-          type="button"
-          disabled={fetchingUrl || !pasteUrl.trim()}
-          onClick={() => void handleFetchUrl()}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-500/25 disabled:opacity-40"
-        >
-          {fetchingUrl && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          Fetch URL
-        </button>
-      </div>
+    <Card>
+      <CardContent className="space-y-4 p-5">
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="min-w-[260px] flex-1 space-y-1.5">
+            <Label className="flex items-center gap-1.5">
+              <Link2 className="h-4 w-4" />
+              Fetch from URL (pokepast.es, pokepaste.es, gist, pastebin)
+            </Label>
+            <Input
+              aria-label="Pokepaste URL"
+              type="url"
+              value={pasteUrl}
+              onChange={(e) => setPasteUrl(e.target.value)}
+              placeholder="https://pokepast.es/..."
+            />
+          </label>
+          <Button
+            type="button"
+            variant="primary-soft"
+            disabled={fetchingUrl || !pasteUrl.trim()}
+            onClick={() => void handleFetchUrl()}
+          >
+            {fetchingUrl && <Loader2 className="h-4 w-4 animate-spin" />}
+            Fetch URL
+          </Button>
+        </div>
 
-      {urlError && (
-        <p className="flex items-center gap-1.5 rounded-lg border border-red-900 bg-red-950/50 px-3 py-1.5 text-xs text-red-300">
-          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-          {urlError}
-        </p>
-      )}
-
-      <p className="text-sm text-slate-400">
-        Paste one or more Champions pokepastes below (separate each team with a line of{" "}
-        <code className="text-slate-200">---</code>).
-      </p>
-      <textarea
-        aria-label="Pokepaste input"
-        className="h-64 w-full rounded-xl border border-slate-700 bg-slate-950 p-3 font-mono text-xs text-slate-100"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        placeholder={
-          "Garchomp @ Life Orb\nAbility: Rough Skin\nLevel: 50\nSPs: 2 HP / 32 Atk / 32 Spe\nJolly Nature\n- Earthquake\n- Dragon Claw\n- Rock Slide\n- Protect\n\n---\n\n..."
-        }
-      />
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={importPastes}
-          className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold hover:bg-sky-500"
-        >
-          Import {blockCount} {blockCount === 1 ? "paste" : "pastes"}
-        </button>
-        {pasted.length > 0 && (
-          <>
-            <span className="text-xs text-slate-400">{pasted.length} loaded</span>
-            <button
-              type="button"
-              onClick={() => {
-                setText("");
-                setUrlError("");
-                onClear();
-              }}
-              className="text-xs text-slate-400 hover:text-red-400"
-            >
-              Clear pastes
-            </button>
-          </>
+        {urlError && (
+          <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription>{urlError}</AlertDescription>
+          </Alert>
         )}
-      </div>
-    </div>
+
+        <p className="text-sm text-muted-foreground">
+          Paste one or more Champions pokepastes below (separate each team with a line of{" "}
+          <code className="rounded bg-muted px-1.5 py-0.5 text-foreground">---</code>).
+        </p>
+        <Textarea
+          aria-label="Pokepaste input"
+          className="h-64 font-mono text-xs"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={
+            "Garchomp @ Life Orb\nAbility: Rough Skin\nLevel: 50\nSPs: 2 HP / 32 Atk / 32 Spe\nJolly Nature\n- Earthquake\n- Dragon Claw\n- Rock Slide\n- Protect\n\n---\n\n..."
+          }
+        />
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="button" onClick={importPastes} className="font-semibold">
+            Import {blockCount} {blockCount === 1 ? "paste" : "pastes"}
+          </Button>
+          {pasted.length > 0 && (
+            <>
+              <span className="text-xs text-muted-foreground">{pasted.length} loaded</span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setText("");
+                  setUrlError("");
+                  onClear();
+                }}
+                className="text-muted-foreground hover:text-rose-400"
+              >
+                Clear pastes
+              </Button>
+            </>
+          )}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
