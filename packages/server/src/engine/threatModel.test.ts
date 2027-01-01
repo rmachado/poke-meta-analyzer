@@ -1,5 +1,6 @@
 import {
   CHAMPIONS_LEVEL,
+  MetaThreatSchema,
   ThreatModelSchema,
   calcEffectiveSpeed,
   deriveIsMega,
@@ -342,8 +343,9 @@ describe("threatModel engine", () => {
       usagePercent: 60,
     });
 
-    // No 1-team flex pairs should pollute core results
-    expect(cores.every((c) => c.teamCount >= 2)).toBe(true);
+    // 2-mon cores meet `>= 2 teams OR >= 10%`; 3-mon cores require `>= 2 teams`
+    expect(cores.filter((c) => c.size === 3).every((c) => c.teamCount >= 2)).toBe(true);
+    expect(cores.filter((c) => c.size === 2).every((c) => c.teamCount >= 2 || c.usagePercent >= 10)).toBe(true);
     // Caps respected
     expect(cores.filter((c) => c.size === 2).length).toBeLessThanOrEqual(12);
     expect(cores.filter((c) => c.size === 3).length).toBeLessThanOrEqual(8);
@@ -355,6 +357,101 @@ describe("threatModel engine", () => {
     });
     expect(model.archetypes).toHaveLength(5);
     expect(model.archetypes.every((a) => a.teamCount === 1 && a.usagePercent === 20)).toBe(true);
+  });
+
+  it("includes 2-mon cores at exact 10% boundary (1/10 teams) and excludes below 10% (1/11 teams)", () => {
+    const fillerSpecies = [
+      "Dragonite",
+      "Rillaboom",
+      "Incineroar",
+      "Farigiraf",
+      "Garchomp",
+      "Torkoal",
+      "Kingambit",
+      "Tyranitar",
+      "Excadrill",
+      "Gyarados",
+    ];
+    const targetPair = [makeSet("Pelipper"), makeSet("Basculegion")];
+    const tenTeams: Team[] = [
+      makeTeam("p1", targetPair),
+      ...fillerSpecies.slice(0, 9).map((sp, i) => makeTeam(`f${i + 1}`, [makeSet(sp)])),
+    ];
+
+    const tenCores = detectCores(tenTeams, DEFAULT_REG);
+    expect(tenCores).toEqual([
+      {
+        species: ["Basculegion", "Pelipper"],
+        size: 2,
+        teamCount: 1,
+        usagePercent: 10,
+      },
+    ]);
+
+    const elevenTeams: Team[] = [
+      ...tenTeams,
+      makeTeam("f10", [makeSet(fillerSpecies[9]!)]),
+    ];
+    expect(detectCores(elevenTeams, DEFAULT_REG)).toEqual([]);
+  });
+
+  it("preserves exact Smogon usagePercent precision in Usage-Stats Mode and bounds schema percentages to 0..100", () => {
+    const usageTable: Record<string, UsageProfile> = {
+      kingambit: {
+        species: "Kingambit",
+        speciesId: "kingambit",
+        usagePercent: 12.34,
+        abilities: { Defiant: 100 },
+        items: { "Black Glasses": 100 },
+        moves: { Protect: 100, "Kowtow Cleave": 98.5 },
+        teammates: { Incineroar: 45.2 },
+        spreads: [
+          {
+            nature: "Adamant",
+            sps: { hp: 32, atk: 32, def: 0, spa: 0, spd: 2, spe: 0 },
+            percent: 60.5,
+          },
+        ],
+      },
+      incineroar: {
+        species: "Incineroar",
+        speciesId: "incineroar",
+        usagePercent: 105.5,
+        abilities: { Intimidate: 100 },
+        items: { "Sitrus Berry": 100 },
+        moves: { "Fake Out": 100 },
+        teammates: {},
+        spreads: [],
+      },
+    };
+
+    const model = buildThreatModelFromUsage(usageTable, {
+      regulationId: DEFAULT_REG,
+      totalTeams: 1000,
+      generatedAt: FIXED_TIME,
+    });
+
+    expect(() => ThreatModelSchema.parse(model)).not.toThrow();
+    const kingambit = model.threats.find((t) => t.pokemon.species === "Kingambit")!;
+    expect(kingambit.usagePercent).toBe(12.34);
+    expect(kingambit.teamsUsedOn).toBe(123);
+
+    const incin = model.threats.find((t) => t.pokemon.species === "Incineroar")!;
+    expect(incin.usagePercent).toBe(100);
+
+    // Schema rejects out-of-range distribution percentages
+    expect(
+      MetaThreatSchema.safeParse({
+        ...kingambit,
+        itemDistribution: { "Black Glasses": 101 },
+      }).success,
+    ).toBe(false);
+    expect(
+      MetaThreatSchema.safeParse({
+        ...kingambit,
+        moveDistribution: { Protect: -1 },
+      }).success,
+    ).toBe(false);
   });
 
   it("builds a complete ThreatModel in Usage-Stats Mode directly from mocked Smogon chaos JSON", () => {

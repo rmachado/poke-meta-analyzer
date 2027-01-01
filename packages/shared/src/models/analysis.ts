@@ -3,21 +3,24 @@ import { RegulationIdSchema } from "../formats/registry.js";
 import { PokemonSetSchema, TeamSchema } from "./domain.js";
 import { CHAMPIONS_MAX_STAT_SP, NatureNameSchema, SpSpreadSchema } from "./stats.js";
 
+export const PercentSchema = z.number().min(0).max(100);
+export const PercentDistributionSchema = z.record(z.string(), PercentSchema);
+
 export const CommonSpreadSchema = z.object({
   nature: z.union([NatureNameSchema, z.literal("")]),
   sps: SpSpreadSchema,
-  percent: z.number().min(0).max(100),
+  percent: PercentSchema,
 });
 export type CommonSpread = z.infer<typeof CommonSpreadSchema>;
 
 export const MetaThreatSchema = z.object({
   pokemon: PokemonSetSchema,
   teamsUsedOn: z.number().int().nonnegative(),
-  usagePercent: z.number().min(0).max(100),
-  itemDistribution: z.record(z.string(), z.number()),
-  abilityDistribution: z.record(z.string(), z.number()),
-  moveDistribution: z.record(z.string(), z.number()),
-  teammates: z.record(z.string(), z.number()),
+  usagePercent: PercentSchema,
+  itemDistribution: PercentDistributionSchema,
+  abilityDistribution: PercentDistributionSchema,
+  moveDistribution: PercentDistributionSchema,
+  teammates: PercentDistributionSchema,
   commonSpreads: z.array(CommonSpreadSchema),
 });
 export type MetaThreat = z.infer<typeof MetaThreatSchema>;
@@ -26,7 +29,7 @@ export const MetaCoreSchema = z.object({
   species: z.array(z.string()).min(2).max(3),
   size: z.union([z.literal(2), z.literal(3)]),
   teamCount: z.number().int().nonnegative(),
-  usagePercent: z.number().min(0).max(100),
+  usagePercent: PercentSchema,
 });
 export type MetaCore = z.infer<typeof MetaCoreSchema>;
 
@@ -35,7 +38,7 @@ export const MetaArchetypeSchema = z.object({
   species: z.array(z.string()),
   sampleTeam: TeamSchema,
   teamCount: z.number().int().nonnegative(),
-  usagePercent: z.number().min(0).max(100),
+  usagePercent: PercentSchema,
 });
 export type MetaArchetype = z.infer<typeof MetaArchetypeSchema>;
 

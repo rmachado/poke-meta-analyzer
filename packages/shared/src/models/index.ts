@@ -61,6 +61,8 @@ export {
   MetaArchetypeSchema,
   MetaCoreSchema,
   MetaThreatSchema,
+  PercentDistributionSchema,
+  PercentSchema,
   SpeedLadderEntrySchema,
   ThreatModelSchema,
   type CommonSpread,
