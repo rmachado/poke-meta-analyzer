@@ -271,4 +271,182 @@ describe("evaluateTeam", () => {
     const slot0Issues = evaluation.validation.pokemonIssues[0] ?? [];
     expect(slot0Issues.some((i) => i.code === "SP_STAT_OVER_CAP")).toBe(true);
   });
+
+  it("detects super-effective coverage even when a stronger neutral move wins bestAttack", () => {
+    const team: Team = {
+      id: "se-coverage-team",
+      name: "Outrage + Thunder Fang",
+      regulationId: "m-d",
+      pokemon: [
+        makeSet("Garchomp", {
+          item: "",
+          ability: "Rough Skin",
+          nature: "Serious",
+          sps: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+          moves: ["Outrage", "Thunder Fang"],
+        }),
+      ],
+    };
+    const threatModel: ThreatModel = {
+      regulationId: "m-d",
+      sourceSummary: "Blastoise Fixture",
+      totalTeams: 1,
+      threats: [
+        {
+          pokemon: makeSet("Blastoise", {
+            item: "",
+            ability: "Torrent",
+            nature: "Bold",
+            sps: { hp: 32, atk: 0, def: 32, spa: 0, spd: 2, spe: 0 },
+            moves: ["Water Pulse", "Protect"],
+          }),
+          teamsUsedOn: 1,
+          usagePercent: 100,
+          itemDistribution: {},
+          abilityDistribution: {},
+          moveDistribution: {},
+          teammates: {},
+          commonSpreads: [],
+        },
+      ],
+      cores: [],
+      archetypes: [],
+      speedLadder: [],
+      generatedAt: "2026-12-31T00:00:00.000Z",
+    };
+
+    const evaluation = evaluateTeam({ team, threatModel });
+    const entry = evaluation.offensiveCoverage.threats[0]!;
+    expect(entry.bestMove).toBe("Outrage");
+    expect(entry.bestCalc.effectiveness).toBe(1);
+    expect(entry.maxEffectiveness).toBe(2);
+    expect(entry.hasSuperEffective).toBe(true);
+    expect(entry.isCoverageGap).toBe(false);
+    expect(evaluation.offensiveCoverage.coverageGaps).toHaveLength(0);
+  });
+
+  it("inverts directional field options on threat return calcs instead of boosting the threat", () => {
+    const team: Team = {
+      id: "boost-team",
+      name: "Boosted Garchomp",
+      regulationId: "m-d",
+      pokemon: [
+        makeSet("Garchomp", {
+          item: "",
+          ability: "Rough Skin",
+          nature: "Jolly",
+          sps: { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 },
+          moves: ["Earthquake", "Protect"],
+        }),
+      ],
+    };
+    const threatModel: ThreatModel = {
+      regulationId: "m-d",
+      sourceSummary: "Tyranitar Fixture",
+      totalTeams: 1,
+      threats: [
+        {
+          pokemon: makeSet("Tyranitar", {
+            item: "",
+            ability: "Sand Stream",
+            nature: "Adamant",
+            sps: { hp: 32, atk: 32, def: 0, spa: 0, spd: 2, spe: 0 },
+            moves: ["Stone Edge", "Protect"],
+          }),
+          teamsUsedOn: 1,
+          usagePercent: 100,
+          itemDistribution: {},
+          abilityDistribution: {},
+          moveDistribution: {},
+          teammates: {},
+          commonSpreads: [],
+        },
+      ],
+      cores: [],
+      archetypes: [],
+      speedLadder: [],
+      generatedAt: "2026-12-31T00:00:00.000Z",
+    };
+
+    const unboosted = evaluateTeam({ team, threatModel });
+    const boosted = evaluateTeam({
+      team,
+      threatModel,
+      field: {
+        attackerBoosts: { atk: 6 },
+        isHelpingHand: true,
+        isReflect: true,
+        isCrit: true,
+      },
+    });
+
+    const unboostedCell = unboosted.matchupMatrix.cells[0]![0]!;
+    const boostedCell = boosted.matchupMatrix.cells[0]![0]!;
+
+    // Forward attack reflects Garchomp's +6 Atk boost + Helping Hand + Crit.
+    expect(boostedCell.bestAttack.maxPercent).toBeGreaterThan(unboostedCell.bestAttack.maxPercent);
+    // Reverse attack (Tyranitar -> Garchomp) must NOT inherit Garchomp's +6 Atk, Helping Hand, Reflect, or Crit.
+    expect(boostedCell.threatReturn.minPercent).toBe(unboostedCell.threatReturn.minPercent);
+    expect(boostedCell.threatReturn.maxPercent).toBe(unboostedCell.threatReturn.maxPercent);
+    expect(boostedCell.surviveVerdict).toBe("always");
+    expect(boostedCell.verdict).toBe("favored");
+  });
+
+  it("swaps defenderBoosts and attackerStatus onto the threat return calc", () => {
+    const team: Team = {
+      id: "swap-status-team",
+      name: "Burned Garchomp vs Boosted Tyranitar",
+      regulationId: "m-d",
+      pokemon: [
+        makeSet("Garchomp", {
+          item: "",
+          ability: "Rough Skin",
+          nature: "Jolly",
+          sps: { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 },
+          moves: ["Earthquake", "Protect"],
+        }),
+      ],
+    };
+    const threatModel: ThreatModel = {
+      regulationId: "m-d",
+      sourceSummary: "Tyranitar Fixture",
+      totalTeams: 1,
+      threats: [
+        {
+          pokemon: makeSet("Tyranitar", {
+            item: "",
+            ability: "Sand Stream",
+            nature: "Adamant",
+            sps: { hp: 32, atk: 32, def: 0, spa: 0, spd: 2, spe: 0 },
+            moves: ["Stone Edge", "Protect"],
+          }),
+          teamsUsedOn: 1,
+          usagePercent: 100,
+          itemDistribution: {},
+          abilityDistribution: {},
+          moveDistribution: {},
+          teammates: {},
+          commonSpreads: [],
+        },
+      ],
+      cores: [],
+      archetypes: [],
+      speedLadder: [],
+      generatedAt: "2026-12-31T00:00:00.000Z",
+    };
+
+    const baseline = evaluateTeam({ team, threatModel }).matchupMatrix.cells[0]![0]!;
+    const withThreatBoost = evaluateTeam({
+      team,
+      threatModel,
+      field: { defenderBoosts: { atk: 2 }, attackerStatus: "brn" },
+    }).matchupMatrix.cells[0]![0]!;
+
+    // Forward attack is halved by Garchomp's burn.
+    expect(withThreatBoost.bestAttack.maxPercent).toBeLessThan(baseline.bestAttack.maxPercent);
+    // Reverse attack receives Tyranitar's +2 Atk boost and does NOT burn Tyranitar.
+    expect(withThreatBoost.threatReturn.maxPercent).toBeGreaterThan(
+      baseline.threatReturn.maxPercent,
+    );
+  });
 });

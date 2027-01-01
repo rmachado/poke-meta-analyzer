@@ -264,4 +264,42 @@ describe("counterMatrix", () => {
     expect(counters.find((c) => c.pokemon.species === "Pelipper")?.roles).toContain("speed-control");
     expect(counters.find((c) => c.pokemon.species === "Amoonguss")?.roles).toContain("redirector");
   });
+
+  it("inverts directional field options when computing threatReturn in counterMatrix", async () => {
+    const garchomp: RosterPoolCandidate = {
+      set: makeSet("Garchomp", {
+        item: "",
+        ability: "Rough Skin",
+        nature: "Jolly",
+        sps: { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 },
+        moves: ["Earthquake", "Protect"],
+      }),
+      baseStats: { hp: 108, atk: 130, def: 95, spa: 80, spd: 85, spe: 102 },
+      usagePercent: 25,
+      isFromUsage: true,
+    };
+    const tyranitarModel = makeThreatModel(
+      makeSet("Tyranitar", {
+        item: "",
+        ability: "Sand Stream",
+        nature: "Adamant",
+        sps: { hp: 32, atk: 32, def: 0, spa: 0, spd: 2, spe: 0 },
+        moves: ["Stone Edge", "Protect"],
+      }),
+    );
+
+    const baseline = (await buildCounterMatrix(tyranitarModel, { pool: [garchomp] })).threats[0]!
+      .counters[0]!;
+    const boosted = (
+      await buildCounterMatrix(tyranitarModel, {
+        pool: [garchomp],
+        field: { attackerBoosts: { atk: 6 }, isHelpingHand: true, isCrit: true },
+      })
+    ).threats[0]!.counters[0]!;
+
+    expect(boosted.bestAttack.maxPercent).toBeGreaterThan(baseline.bestAttack.maxPercent);
+    expect(boosted.threatReturn.minPercent).toBe(baseline.threatReturn.minPercent);
+    expect(boosted.threatReturn.maxPercent).toBe(baseline.threatReturn.maxPercent);
+    expect(boosted.surviveVerdict).toBe("always");
+  });
 });
