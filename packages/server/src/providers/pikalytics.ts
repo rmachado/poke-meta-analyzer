@@ -138,7 +138,8 @@ function extractFaqSection(doc: string): string {
 function parseLabeledStatSpread(
   raw: string,
 ): { sps: StatLine; convertedFromEvs: boolean } | null {
-  const cleaned = raw.replace(/\b(?:SP|EV)(?:\s+spread)?\b/gi, "").trim();
+  // Strip only a trailing unit/suffix so prefixes like "Sp. Atk" / "Sp. Def" stay intact.
+  const cleaned = raw.replace(/\s+(?:SP|EV)(?:\s+spread)?\s*$/i, "").trim();
   if (!cleaned) return null;
 
   const line = emptyStatLine();
@@ -497,6 +498,20 @@ function buildPokemonSetFromUsage(
   const sps = topSpread ? { ...topSpread.sps } : emptyStatLine();
   const isMega = deriveIsMega(species, item);
 
+  const isMarginal = Boolean(
+    topSpread?.isMarginal || (!topSpread?.nature && topMarginalNature),
+  );
+  const marginalNaturePercent =
+    topSpread?.naturePercent ??
+    (topMarginalNature && profile?.natures ? profile.natures[topMarginalNature] : undefined);
+  const spreadMeta = isMarginal
+    ? {
+        isMarginal: true,
+        ...(marginalNaturePercent !== undefined ? { naturePercent: marginalNaturePercent } : {}),
+        ...(topSpread ? { spreadPercent: topSpread.percent } : {}),
+      }
+    : undefined;
+
   return {
     species,
     speciesId,
@@ -509,6 +524,7 @@ function buildPokemonSetFromUsage(
     moves,
     isMega,
     ...(types ? { types } : {}),
+    ...(spreadMeta ? { spreadMeta } : {}),
   };
 }
 

@@ -24,6 +24,16 @@ export const PartialIvsSchema = z.object({
   spe: z.number().int().min(0).max(CHAMPIONS_FIXED_IV).optional(),
 });
 
+export const SpreadSourceMetadataSchema = z.object({
+  /** True when `nature` and `sps` come from independent marginals rather than an observed joint spread. */
+  isMarginal: z.boolean().optional(),
+  /** Marginal usage % (0..100) for `nature` when reported independently. */
+  naturePercent: z.number().min(0).max(100).optional(),
+  /** Source usage % (0..100) for `sps` when reported independently. */
+  spreadPercent: z.number().min(0).max(100).optional(),
+});
+export type SpreadSourceMetadata = z.infer<typeof SpreadSourceMetadataSchema>;
+
 export const PokemonSetSchema = z
   .object({
     species: z.string().min(1),
@@ -40,6 +50,7 @@ export const PokemonSetSchema = z
     moves: z.array(z.string()).max(4),
     isMega: z.boolean(),
     types: z.array(z.string()).optional(),
+    spreadMeta: SpreadSourceMetadataSchema.optional(),
   })
   .superRefine((set, ctx) => {
     const expectedIsMega = deriveIsMega(set.species, set.item);

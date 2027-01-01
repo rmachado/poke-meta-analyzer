@@ -539,6 +539,25 @@ interface SpeciesAccumulator {
   >;
   observedSpreadCount: number;
   observedNatures: Map<NatureName, number>;
+  marginalSpreads: Map<
+    string,
+    {
+      nature: NatureName | "";
+      sps: StatLine;
+      count: number;
+      naturePercent?: number;
+      spreadPercent?: number;
+    }
+  >;
+}
+
+function buildMarginalSpreadMeta(spread: CommonSpread | undefined): PokemonSet["spreadMeta"] {
+  if (!spread?.isMarginal) return undefined;
+  return {
+    isMarginal: true,
+    ...(spread.naturePercent !== undefined ? { naturePercent: spread.naturePercent } : {}),
+    spreadPercent: spread.percent,
+  };
 }
 
 function incrementCount(map: Map<string, number>, key: string): void {
@@ -640,6 +659,7 @@ export function buildThreatModelFromTeams(
           spreads: new Map(),
           observedSpreadCount: 0,
           observedNatures: new Map(),
+          marginalSpreads: new Map(),
         };
         accumulators.set(resolved.id, acc);
       }
@@ -676,26 +696,59 @@ export function buildThreatModelFromTeams(
         incrementCount(acc.teammates, other.resolved.name);
       }
 
-      if (mon.nature) {
+      const isMarginalSet = Boolean(mon.spreadMeta?.isMarginal);
+      if (mon.nature && !isMarginalSet) {
         acc.observedNatures.set(mon.nature, (acc.observedNatures.get(mon.nature) ?? 0) + 1);
       }
 
-      // Preserve observed SP spread verbatim. If missing (`totalSp === 0`), enrich from
-      // Smogon usage snapshot when provided rather than guessing max-max.
+      // Preserve observed SP spread verbatim. Never count synthetic marginal pairings
+      // (e.g. Pikalytics "Top on ladder" nature + spread) as observed joint spreads.
+      const monSps: StatLine | null = totalSp(mon.sps) > 0 ? clampToChampionsSps(mon.sps) : null;
+
+      if (isMarginalSet) {
+        if (monSps) {
+          const key = spreadKey(mon.nature, monSps);
+          const existing = acc.marginalSpreads.get(key);
+          if (existing) {
+            existing.count += 1;
+          } else {
+            acc.marginalSpreads.set(key, {
+              nature: mon.nature,
+              sps: monSps,
+              count: 1,
+              ...(mon.spreadMeta?.naturePercent !== undefined
+                ? { naturePercent: mon.spreadMeta.naturePercent }
+                : {}),
+              ...(mon.spreadMeta?.spreadPercent !== undefined
+                ? { spreadPercent: mon.spreadMeta.spreadPercent }
+                : {}),
+            });
+          }
+        }
+        continue;
+      }
+
+      // If missing (`totalSp === 0`), enrich from usage snapshot when provided rather
+      // than guessing max-max. Skip counting marginal snapshot spreads as observed.
       let nature: NatureName | "" = mon.nature;
-      let sps: StatLine | null = totalSp(mon.sps) > 0 ? clampToChampionsSps(mon.sps) : null;
+      let sps: StatLine | null = monSps;
+      let snapshotWasMarginal = false;
 
       if (!sps) {
         const snapshotSpread = lookupUsageProfile(options?.usageSnapshot, resolved.id)?.spreads[0];
         if (snapshotSpread) {
-          sps = clampToChampionsSps(snapshotSpread.sps);
-          if (!nature) {
-            nature = canonicalizeNature(snapshotSpread.nature);
+          if (snapshotSpread.isMarginal) {
+            snapshotWasMarginal = true;
+          } else {
+            sps = clampToChampionsSps(snapshotSpread.sps);
+            if (!nature) {
+              nature = canonicalizeNature(snapshotSpread.nature);
+            }
           }
         }
       }
 
-      if (sps) {
+      if (sps && !snapshotWasMarginal) {
         const key = spreadKey(nature, sps);
         let spreadBucket = acc.spreads.get(key);
         if (!spreadBucket) {
@@ -736,6 +789,7 @@ export function buildThreatModelFromTeams(
       let repNature: NatureName | "";
       let repSps: StatLine;
       let repIvs: PokemonSet["ivs"] | undefined;
+      let repSpreadMeta: PokemonSet["spreadMeta"] | undefined;
       let commonSpreads: CommonSpread[];
 
       if (sortedSpreads.length > 0 && acc.observedSpreadCount > 0) {
@@ -757,10 +811,38 @@ export function buildThreatModelFromTeams(
         const snapshotCommon = convertUsageSpreadsToCommon(
           lookupUsageProfile(options?.usageSnapshot, acc.speciesId),
         );
+        const sortedMarginalSpreads = [...acc.marginalSpreads.values()].sort(
+          (a, b) =>
+            b.count - a.count ||
+            spreadKey(a.nature, a.sps).localeCompare(spreadKey(b.nature, b.sps)),
+        );
         if (snapshotCommon.length > 0) {
           repNature = snapshotCommon[0]!.nature;
           repSps = { ...snapshotCommon[0]!.sps };
+          repSpreadMeta = buildMarginalSpreadMeta(snapshotCommon[0]);
           commonSpreads = snapshotCommon;
+        } else if (sortedMarginalSpreads.length > 0) {
+          const topMarginal = sortedMarginalSpreads[0]!;
+          repNature = topMarginal.nature;
+          repSps = { ...topMarginal.sps };
+          repSpreadMeta = {
+            isMarginal: true,
+            ...(topMarginal.naturePercent !== undefined
+              ? { naturePercent: clampPercent1(topMarginal.naturePercent) }
+              : {}),
+            ...(topMarginal.spreadPercent !== undefined
+              ? { spreadPercent: clampPercent1(topMarginal.spreadPercent) }
+              : {}),
+          };
+          commonSpreads = sortedMarginalSpreads.slice(0, MAX_COMMON_SPREADS).map((entry) => ({
+            nature: entry.nature,
+            sps: { ...entry.sps },
+            percent: clampPercent1(entry.spreadPercent ?? 0),
+            ...(entry.naturePercent !== undefined
+              ? { naturePercent: clampPercent1(entry.naturePercent) }
+              : {}),
+            isMarginal: true,
+          }));
         } else {
           const benchmark = buildBenchmarkSpread(acc.species, regulationId, dexFacade);
           const topObservedNature = [...acc.observedNatures.entries()].sort(
@@ -791,6 +873,7 @@ export function buildThreatModelFromTeams(
         moves: repMoves,
         isMega: deriveIsMega(acc.species, repItem),
         ...(acc.types ? { types: acc.types } : {}),
+        ...(repSpreadMeta ? { spreadMeta: repSpreadMeta } : {}),
       };
 
       return {
@@ -1052,6 +1135,7 @@ export function buildThreatModelFromUsage(
       ];
     }
 
+    const repSpreadMeta = buildMarginalSpreadMeta(commonSpreads[0]);
     const usagePercent = clampPercentExact(profile.usagePercent);
     const pokemon: PokemonSet = {
       species: resolved.name,
@@ -1065,6 +1149,7 @@ export function buildThreatModelFromUsage(
       moves: repMoves,
       isMega: deriveIsMega(resolved.name, repItem),
       ...(resolved.types ? { types: resolved.types } : {}),
+      ...(repSpreadMeta ? { spreadMeta: repSpreadMeta } : {}),
     };
 
     return {

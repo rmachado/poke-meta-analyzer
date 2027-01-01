@@ -50,6 +50,7 @@ function makeSet(
     moves: overrides.moves ?? ["Protect", "Tackle"],
     isMega,
     ...(resolved ? { types: [...resolved.types] } : {}),
+    ...(overrides.spreadMeta ? { spreadMeta: overrides.spreadMeta } : {}),
   };
 }
 
@@ -495,7 +496,115 @@ describe("threatModel engine", () => {
     );
 
     expect(() => ThreatModelSchema.parse(model)).not.toThrow();
+    expect(model.threats[0]!.pokemon.spreadMeta).toEqual({
+      isMarginal: true,
+      naturePercent: 89.3,
+      spreadPercent: 7.2,
+    });
     expect(model.threats[0]!.commonSpreads).toEqual([
+      {
+        nature: "Adamant",
+        sps: { hp: 32, atk: 32, def: 0, spa: 0, spd: 0, spe: 2 },
+        percent: 7.2,
+        naturePercent: 89.3,
+        isMarginal: true,
+      },
+    ]);
+  });
+
+  it("does not count marginal featured-team or usageSnapshot spreads as observed joint spreads in buildThreatModelFromTeams", () => {
+    const marginalTeam = makeTeam("pikalytics-1", [
+      makeSet("Rillaboom", {
+        nature: "Adamant",
+        sps: { hp: 32, atk: 32, def: 0, spa: 0, spd: 0, spe: 2 },
+        spreadMeta: {
+          isMarginal: true,
+          naturePercent: 89.3,
+          spreadPercent: 7.2,
+        },
+      }),
+    ]);
+
+    // Marginal-only featured team keeps marginal provenance and source spread share (7.2%, never 100%).
+    const marginalOnlyModel = buildThreatModelFromTeams([marginalTeam], {
+      regulationId: DEFAULT_REG,
+      generatedAt: FIXED_TIME,
+    });
+    expect(() => ThreatModelSchema.parse(marginalOnlyModel)).not.toThrow();
+    const marginalThreat = marginalOnlyModel.threats[0]!;
+    expect(marginalThreat.pokemon.spreadMeta).toEqual({
+      isMarginal: true,
+      naturePercent: 89.3,
+      spreadPercent: 7.2,
+    });
+    expect(marginalThreat.commonSpreads).toEqual([
+      {
+        nature: "Adamant",
+        sps: { hp: 32, atk: 32, def: 0, spa: 0, spd: 0, spe: 2 },
+        percent: 7.2,
+        naturePercent: 89.3,
+        isMarginal: true,
+      },
+    ]);
+
+    // Mixed with a genuinely observed team: only the observed joint spread counts.
+    const observedTeam = makeTeam("pokepaste-1", [
+      makeSet("Rillaboom", {
+        nature: "Jolly",
+        sps: { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 },
+      }),
+    ]);
+    const mixedModel = buildThreatModelFromTeams([marginalTeam, observedTeam], {
+      regulationId: DEFAULT_REG,
+      generatedAt: FIXED_TIME,
+    });
+    const mixedThreat = mixedModel.threats[0]!;
+    expect(mixedThreat.pokemon.spreadMeta).toBeUndefined();
+    expect(mixedThreat.commonSpreads).toEqual([
+      {
+        nature: "Jolly",
+        sps: { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 },
+        percent: 100,
+      },
+    ]);
+
+    // Zero-SP team enriched from a marginal usageSnapshot preserves marginal provenance.
+    const zeroSpTeam = makeTeam("zero-sp", [
+      makeSet("Rillaboom", {
+        nature: "",
+        sps: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+      }),
+    ]);
+    const snapshotModel = buildThreatModelFromTeams([zeroSpTeam], {
+      regulationId: DEFAULT_REG,
+      generatedAt: FIXED_TIME,
+      usageSnapshot: {
+        rillaboom: {
+          species: "Rillaboom",
+          speciesId: "rillaboom",
+          usagePercent: 28.5,
+          abilities: { "Grassy Surge": 100 },
+          items: { "Assault Vest": 62.3 },
+          moves: { "Fake Out": 98.1 },
+          teammates: {},
+          spreads: [
+            {
+              nature: "Adamant",
+              sps: { hp: 32, atk: 32, def: 0, spa: 0, spd: 0, spe: 2 },
+              percent: 7.2,
+              naturePercent: 89.3,
+              isMarginal: true,
+            },
+          ],
+        },
+      },
+    });
+    expect(snapshotModel.threats[0]!.pokemon.spreadMeta).toEqual({
+      isMarginal: true,
+      naturePercent: 89.3,
+      spreadPercent: 7.2,
+    });
+    expect(snapshotModel.threats[0]!.commonSpreads).toEqual([
       {
         nature: "Adamant",
         sps: { hp: 32, atk: 32, def: 0, spa: 0, spd: 0, spe: 2 },
