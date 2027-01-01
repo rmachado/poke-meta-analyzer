@@ -62,7 +62,10 @@ export default function Teambuilder() {
 
   const [selectedSlot, setSelectedSlot] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
-  const [validation, setValidation] = useState<ValidationResult | null>(null);
+  const [validationState, setValidationState] = useState<{
+    key: string;
+    result: ValidationResult;
+  } | null>(null);
   const [validating, setValidating] = useState(false);
   const [validationError, setValidationError] = useState("");
   const [downloadingReport, setDownloadingReport] = useState(false);
@@ -70,6 +73,7 @@ export default function Teambuilder() {
   const editorRef = useRef<PokemonEditorHandle | null>(null);
   const validateSeqRef = useRef(0);
   const pendingJumpFieldRef = useRef<ValidationField | null>(null);
+  const latestValidationKeyRef = useRef("");
 
   // Keep selected slot inside valid bounds when switching teams or deleting slots.
   useEffect(() => {
@@ -94,22 +98,31 @@ export default function Teambuilder() {
   const validationPayloadKey = useMemo(
     () =>
       JSON.stringify({
+        teamId: activeTeam.id,
         regulationId,
         pokemon: activeTeam.pokemon,
       }),
-    [regulationId, activeTeam.pokemon],
+    [activeTeam.id, regulationId, activeTeam.pokemon],
   );
+  latestValidationKeyRef.current = validationPayloadKey;
+
+  // Never expose a validation result computed for a previous team or edit.
+  const currentValidation =
+    validationState && validationState.key === validationPayloadKey
+      ? validationState.result
+      : null;
 
   useEffect(() => {
     if (activeTeam.pokemon.length === 0) {
       validateSeqRef.current += 1;
-      setValidation(null);
+      setValidationState(null);
       setValidating(false);
       setValidationError("");
       return;
     }
 
     const seq = ++validateSeqRef.current;
+    const keyForRequest = validationPayloadKey;
     const controller = new AbortController();
     setValidating(true);
     setValidationError("");
@@ -130,11 +143,11 @@ export default function Teambuilder() {
       )
         .then((result) => {
           if (seq !== validateSeqRef.current || controller.signal.aborted) return;
-          setValidation(result);
+          setValidationState({ key: keyForRequest, result });
         })
         .catch((err: unknown) => {
           if (seq !== validateSeqRef.current || controller.signal.aborted) return;
-          setValidation(null);
+          setValidationState(null);
           setValidationError(err instanceof Error ? err.message : String(err));
         })
         .finally(() => {
@@ -192,25 +205,49 @@ export default function Teambuilder() {
   async function handleDownloadReport() {
     if (activeTeam.pokemon.length === 0) return;
     setDownloadingReport(true);
+    const teamSnapshot = activeTeam;
+    const keySnapshot = validationPayloadKey;
+    const regSnapshot = regulationId;
     try {
       let markdown: string;
       if (activeSnapshot) {
         const evaluation = await evaluateTeamApi({
-          regulationId,
+          regulationId: regSnapshot,
           team: {
-            id: activeTeam.id,
-            name: activeTeam.name,
-            regulationId,
-            pokemon: activeTeam.pokemon,
+            id: teamSnapshot.id,
+            name: teamSnapshot.name,
+            regulationId: regSnapshot,
+            pokemon: teamSnapshot.pokemon,
           },
           threatModel: activeSnapshot.threatModel,
         });
         markdown = evaluation.markdown;
       } else {
+        let freshValidation: ValidationResult | null = currentValidation;
+        if (!freshValidation) {
+          try {
+            freshValidation = await validateTeamApi({
+              regulationId: regSnapshot,
+              team: {
+                id: teamSnapshot.id,
+                name: teamSnapshot.name,
+                regulationId: regSnapshot,
+                pokemon: teamSnapshot.pokemon,
+              },
+              allowIncomplete: teamSnapshot.pokemon.length < 6,
+            });
+            if (keySnapshot === latestValidationKeyRef.current) {
+              setValidationState({ key: keySnapshot, result: freshValidation });
+            }
+          } catch {
+            // Omit legality line rather than emitting a stale verdict.
+            freshValidation = null;
+          }
+        }
         markdown = buildFallbackTeamMarkdown(
-          activeTeam,
-          regulationId,
-          validation,
+          teamSnapshot,
+          regSnapshot,
+          freshValidation,
           playstyle,
         );
       }
@@ -316,7 +353,7 @@ export default function Teambuilder() {
             setSelectedSlot(selectedSlot - 1);
           }
         }}
-        validation={validation}
+        validation={currentValidation}
         validating={validating}
         validationError={validationError}
         playstyle={playstyle}
@@ -326,6 +363,7 @@ export default function Teambuilder() {
       {/* Per-Pokémon Editor Panel */}
       <PokemonEditorPanel
         ref={editorRef}
+        teamId={activeTeam.id}
         slotIndex={selectedSlot}
         pokemon={activeTeam.pokemon[selectedSlot]}
         teamPokemon={activeTeam.pokemon}

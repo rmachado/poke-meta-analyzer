@@ -22,7 +22,9 @@ import SpSpreadEditor from "./SpSpreadEditor";
 import {
   buildDefaultPokemonSet,
   buildRankedMoveOptions,
+  filterMovesByLearnsetIds,
   getCachedLearnset,
+  getCachedLearnsetIdsSync,
   getGenderFormPair,
   getLegalItems,
   getOwnMegaStones,
@@ -38,6 +40,7 @@ export interface PokemonEditorHandle {
 }
 
 interface PokemonEditorPanelProps {
+  teamId: string;
   slotIndex: number;
   pokemon: PokemonSet | undefined;
   teamPokemon: readonly PokemonSet[];
@@ -85,6 +88,7 @@ function CategoryIcon({ category }: { category: MoveOption["category"] }) {
 const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelProps>(
   function PokemonEditorPanel(
     {
+      teamId,
       slotIndex,
       pokemon,
       teamPokemon,
@@ -105,6 +109,26 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
 
     const [learnsetMoves, setLearnsetMoves] = useState<string[]>([]);
     const [loadingLearnset, setLoadingLearnset] = useState(false);
+
+    // Guard async form-switch learnset move filtering so stale responses never
+    // overwrite a different team, slot, species, or newer manual move edit.
+    const moveFilterSeqRef = useRef(0);
+    const latestContextRef = useRef({
+      teamId,
+      slotIndex,
+      speciesId: pokemon?.speciesId ?? "",
+      regulationId,
+    });
+    latestContextRef.current = {
+      teamId,
+      slotIndex,
+      speciesId: pokemon?.speciesId ?? "",
+      regulationId,
+    };
+
+    useEffect(() => {
+      moveFilterSeqRef.current += 1;
+    }, [teamId, slotIndex, regulationId]);
 
     useImperativeHandle(ref, () => ({
       focusField(field: ValidationField) {
@@ -259,24 +283,73 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
       );
     }
 
+    function scheduleLearnsetMoveFilter(
+      targetTeamId: string,
+      targetSlotIndex: number,
+      targetSpecies: PokemonSet,
+      candidateMoves: readonly string[],
+    ) {
+      if (candidateMoves.length === 0) return;
+      const seq = ++moveFilterSeqRef.current;
+      const targetReg = regulationId;
+
+      getCachedLearnset(targetSpecies.species, targetReg)
+        .then((legalMoves) => {
+          if (seq !== moveFilterSeqRef.current) return;
+          const ctx = latestContextRef.current;
+          if (
+            ctx.teamId !== targetTeamId ||
+            ctx.slotIndex !== targetSlotIndex ||
+            ctx.speciesId !== targetSpecies.speciesId ||
+            ctx.regulationId !== targetReg
+          ) {
+            return;
+          }
+          const legalIds = new Set(legalMoves.map((m) => normalizeId(m)).filter(Boolean));
+          const retained = filterMovesByLearnsetIds(candidateMoves, legalIds);
+          if (retained.length > 0) {
+            onUpdateSlot(targetSlotIndex, { ...targetSpecies, moves: retained });
+          }
+        })
+        .catch(() => {
+          // On learnset fetch failure, keep moves cleared rather than risking illegal moves.
+        });
+    }
+
     function handleSelectSpecies(entry: RosterEntry) {
+      moveFilterSeqRef.current += 1;
       const next = buildDefaultPokemonSet(entry, regulationId);
+      let deferredCandidateMoves: string[] = [];
+
       if (pokemon) {
-        // Keep nickname & SP spread when switching to another form of the same base species.
+        // Keep nickname & SP spread when switching to another form of the same base species,
+        // and retain ONLY moves verified legal for the target form's learnset.
         const currentSpecies = getSpecies(pokemon.species, regulationId);
         if (currentSpecies && currentSpecies.baseSpecies === entry.baseSpecies) {
           next.sps = { ...pokemon.sps };
           if (pokemon.ivs) next.ivs = { ...pokemon.ivs };
           if (pokemon.nature) next.nature = pokemon.nature;
           if (pokemon.nickname) next.nickname = pokemon.nickname;
-          next.moves = [...pokemon.moves];
+
+          const cachedIds = getCachedLearnsetIdsSync(entry.name, regulationId);
+          if (cachedIds) {
+            next.moves = filterMovesByLearnsetIds(pokemon.moves, cachedIds);
+          } else {
+            next.moves = [];
+            deferredCandidateMoves = [...pokemon.moves];
+          }
         }
       }
+
       onUpdateSlot(slotIndex, next);
+      if (deferredCandidateMoves.length > 0) {
+        scheduleLearnsetMoveFilter(teamId, slotIndex, next, deferredCandidateMoves);
+      }
     }
 
     function handleSwitchGenderForm(target: RosterEntry) {
       if (!pokemon) return;
+      moveFilterSeqRef.current += 1;
       const targetSpecies = getSpecies(target.name, regulationId);
       const targetAbilities = getSpeciesAbilityOptions(target.name, regulationId);
       const currentAbilityId = normalizeId(pokemon.ability);
@@ -290,7 +363,13 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
           ? targetSpecies.gender
           : undefined;
 
-      onUpdateSlot(slotIndex, {
+      const cachedIds = getCachedLearnsetIdsSync(target.name, regulationId);
+      const nextMoves = cachedIds
+        ? filterMovesByLearnsetIds(pokemon.moves, cachedIds)
+        : [];
+      const deferredCandidateMoves = cachedIds ? [] : [...pokemon.moves];
+
+      const nextSet: PokemonSet = {
         ...pokemon,
         species: target.name,
         speciesId: target.id,
@@ -298,9 +377,15 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
         ...(fixedGender ? { gender: fixedGender } : {}),
         item: nextItem,
         ability: nextAbility,
+        moves: nextMoves,
         isMega: deriveIsMega(target.name, nextItem),
         types: [...target.types],
-      });
+      };
+
+      onUpdateSlot(slotIndex, nextSet);
+      if (deferredCandidateMoves.length > 0) {
+        scheduleLearnsetMoveFilter(teamId, slotIndex, nextSet, deferredCandidateMoves);
+      }
     }
 
     function handleSelectItem(itemName: string) {
@@ -314,6 +399,7 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
 
     function handleSelectMove(moveIndex: number, moveName: string) {
       if (!pokemon) return;
+      moveFilterSeqRef.current += 1;
       const nextMoves = [0, 1, 2, 3].map((idx) => pokemon.moves[idx] ?? "");
       nextMoves[moveIndex] = moveName;
       onUpdateSlot(slotIndex, {
@@ -667,6 +753,8 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
 
             {/* Right column: Native Champions SP Spread Editor */}
             <SpSpreadEditor
+              teamId={teamId}
+              slotIndex={slotIndex}
               pokemon={pokemon}
               baseStats={baseStats}
               regulationId={regulationId}

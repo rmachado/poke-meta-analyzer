@@ -6,11 +6,13 @@ import {
   buildRankedMoveOptions,
   clampIvInput,
   clampSpInput,
+  filterMovesByLearnsetIds,
   formatNatureOption,
   getGenderFormPair,
   getLegalItems,
   getOwnMegaStones,
   getSpeciesAbilityOptions,
+  resolveIssueSlots,
   safeGetLegalRoster,
 } from "./teambuilderUtils";
 
@@ -185,5 +187,97 @@ describe("teambuilderUtils", () => {
     expect(reimported.team.pokemon.map((p) => p.item)).toEqual(
       team.pokemon.map((p) => p.item),
     );
+  });
+
+  it("maps real slotless ITEM_CLAUSE and SPECIES_CLAUSE teamIssues to affected slots", () => {
+    const team = {
+      id: "clause-team",
+      name: "Clause Test",
+      regulationId: "m-d" as const,
+      pokemon: [
+        {
+          species: "Incineroar",
+          speciesId: "incineroar",
+          dexNum: 727,
+          item: "Focus Sash",
+          ability: "Intimidate",
+          level: 50,
+          nature: "Careful" as const,
+          sps: { hp: 32, atk: 0, def: 16, spa: 0, spd: 18, spe: 0 },
+          moves: ["Fake Out"],
+          isMega: false,
+        },
+        {
+          species: "Garchomp",
+          speciesId: "garchomp",
+          dexNum: 445,
+          item: "Focus Sash",
+          ability: "Rough Skin",
+          level: 50,
+          nature: "Jolly" as const,
+          sps: { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 },
+          moves: ["Earthquake"],
+          isMega: false,
+        },
+      ],
+    };
+
+    expect(
+      resolveIssueSlots(
+        {
+          code: "ITEM_CLAUSE",
+          severity: "error",
+          field: "item",
+          message:
+            'Duplicate item "Focus Sash" (slots 1, 2). Item Clause allows only one of each held item.',
+        },
+        team,
+      ),
+    ).toEqual([0, 1]);
+
+    // Fallback when message omits "(slots ...)"
+    expect(
+      resolveIssueSlots(
+        {
+          code: "ITEM_CLAUSE",
+          severity: "error",
+          field: "item",
+          message: "Item Clause violated.",
+        },
+        team,
+      ),
+    ).toEqual([0, 1]);
+
+    const speciesDupTeam = {
+      ...team,
+      pokemon: [
+        team.pokemon[1]!,
+        {
+          ...team.pokemon[1]!,
+          species: "Garchomp-Mega",
+          speciesId: "garchompmega",
+          item: "Garchompite",
+          isMega: true,
+        },
+      ],
+    };
+    expect(
+      resolveIssueSlots(
+        {
+          code: "SPECIES_CLAUSE",
+          severity: "error",
+          field: "species",
+          message: "Species Clause violated.",
+        },
+        speciesDupTeam,
+      ),
+    ).toEqual([0, 1]);
+
+    expect(
+      filterMovesByLearnsetIds(
+        ["Flamethrower", "Protect"],
+        new Set(["blizzard", "protect"]),
+      ),
+    ).toEqual(["Protect"]);
   });
 });

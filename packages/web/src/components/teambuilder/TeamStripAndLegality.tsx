@@ -23,7 +23,7 @@ import type {
   ValidationResult,
 } from "../../types";
 import Sprite from "../Sprite";
-import { PLAYSTYLE_META } from "./teambuilderUtils";
+import { PLAYSTYLE_META, resolveIssueSlots } from "./teambuilderUtils";
 
 interface TeamStripAndLegalityProps {
   team: Team;
@@ -60,6 +60,34 @@ export default function TeamStripAndLegality({
     : [];
   const errorIssues = allIssues.filter((i) => i.severity === "error");
   const warningIssues = allIssues.filter((i) => i.severity === "warning");
+
+  // Map both per-slot pokemonIssues and slotless teamIssues (e.g. ITEM_CLAUSE / SPECIES_CLAUSE)
+  // to their affected slot indices so every offending slot displays an error badge.
+  const slotErrorCounts = Array.from({ length: MAX_TEAM_SIZE }, () => 0);
+  if (validation) {
+    const countedKeys = new Set<string>();
+    const bumpSlot = (slot: number, issue: ValidationIssue) => {
+      if (issue.severity !== "error" || slot < 0 || slot >= MAX_TEAM_SIZE) return;
+      const dedupeKey = `${slot}:${issue.code}:${issue.message}`;
+      if (countedKeys.has(dedupeKey)) return;
+      countedKeys.add(dedupeKey);
+      slotErrorCounts[slot] = (slotErrorCounts[slot] ?? 0) + 1;
+    };
+
+    for (const [rawSlot, issues] of Object.entries(validation.pokemonIssues)) {
+      const slot = Number.parseInt(rawSlot, 10);
+      if (!Number.isInteger(slot)) continue;
+      for (const issue of issues) {
+        bumpSlot(slot, issue);
+      }
+    }
+
+    for (const issue of validation.teamIssues) {
+      for (const slot of resolveIssueSlots(issue, team)) {
+        bumpSlot(slot, issue);
+      }
+    }
+  }
 
   return (
     <div className="space-y-3">
@@ -100,24 +128,29 @@ export default function TeamStripAndLegality({
           {Array.from({ length: MAX_TEAM_SIZE }, (_, idx) => {
             const mon = team.pokemon[idx];
             const isSelected = selectedSlot === idx;
-            const slotIssues = validation?.pokemonIssues[idx] ?? [];
-            const slotErrors = slotIssues.filter((i) => i.severity === "error").length;
+            const slotErrors = slotErrorCounts[idx] ?? 0;
 
             if (!mon) {
+              const isNextSlot = idx === team.pokemon.length;
               return (
                 <button
                   key={`empty-${idx}`}
                   type="button"
                   data-testid={`team-slot-${idx}`}
-                  onClick={() => onSelectSlot(idx)}
+                  disabled={!isNextSlot}
+                  onClick={() => isNextSlot && onSelectSlot(idx)}
                   className={`flex min-h-[104px] flex-col items-center justify-center gap-1 rounded-xl border border-dashed p-2 text-xs transition ${
                     isSelected
                       ? "border-sky-500 bg-sky-500/10 text-sky-200 ring-1 ring-sky-500/40"
-                      : "border-slate-700 bg-slate-950/40 text-slate-500 hover:border-slate-500 hover:text-slate-300"
+                      : isNextSlot
+                        ? "border-slate-700 bg-slate-950/40 text-slate-400 hover:border-slate-500 hover:text-slate-200"
+                        : "cursor-default border-slate-800/80 bg-slate-950/20 text-slate-600"
                   }`}
                 >
-                  <Plus className="h-4 w-4" />
-                  <span className="font-medium">Slot {idx + 1}</span>
+                  {isNextSlot && <Plus className="h-4 w-4" />}
+                  <span className="font-medium">
+                    {isNextSlot ? `Slot ${idx + 1}` : `Empty ${idx + 1}`}
+                  </span>
                 </button>
               );
             }
@@ -269,14 +302,24 @@ export default function TeamStripAndLegality({
               <ul className="space-y-1 border-t border-white/10 pt-2">
                 {allIssues.map((issue, idx) => {
                   const isError = issue.severity === "error";
+                  const slots = resolveIssueSlots(issue, team);
+                  const targetSlot =
+                    slots.length === 0
+                      ? undefined
+                      : slots.length > 1
+                        ? (slots.find((s) => s !== selectedSlot) ?? slots[0])
+                        : slots[0];
+                  const slotLabel =
+                    slots.length > 0 ? slots.map((s) => `S${s + 1}`).join(", ") : "Team";
                   return (
-                    <li key={`${issue.code}-${issue.slot ?? "team"}-${idx}`}>
+                    <li key={`${issue.code}-${slotLabel}-${idx}`}>
                       <button
                         type="button"
-                        onClick={() => onJumpToIssue(issue.slot, issue.field)}
-                        className={`flex w-full items-start gap-2 rounded-md px-2 py-1 text-left text-[11px] transition hover:bg-white/10 ${
-                          isError ? "text-rose-100" : "text-amber-100"
-                        }`}
+                        onClick={() => onJumpToIssue(targetSlot, issue.field)}
+                        disabled={targetSlot === undefined}
+                        className={`flex w-full items-start gap-2 rounded-md px-2 py-1 text-left text-[11px] transition ${
+                          targetSlot !== undefined ? "hover:bg-white/10" : "cursor-default"
+                        } ${isError ? "text-rose-100" : "text-amber-100"}`}
                       >
                         <span
                           className={`mt-0.5 shrink-0 rounded px-1 py-0.5 font-mono text-[9px] font-bold uppercase ${
@@ -285,7 +328,7 @@ export default function TeamStripAndLegality({
                               : "bg-amber-500/30 text-amber-100"
                           }`}
                         >
-                          {issue.slot !== undefined ? `S${issue.slot + 1}` : "Team"}
+                          {slotLabel}
                         </span>
                         <span className="flex-1">{issue.message}</span>
                         <span className="shrink-0 font-mono text-[10px] opacity-60">
