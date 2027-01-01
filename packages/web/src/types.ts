@@ -3,6 +3,10 @@
 
 export type {
   ApiErrorResponse,
+  CalcFieldOptions,
+  CalcStatus,
+  CalcTerrain,
+  CalcWeather,
   CommonSpread,
   CounterCandidate,
   CounterMatrix,
@@ -14,6 +18,7 @@ export type {
   EffectiveStatsResult,
   HealthResponse,
   InterleavedSpeedEntry,
+  KoChance,
   MatchupCell,
   MatchupMatrix,
   MatchupVerdict,
@@ -35,6 +40,7 @@ export type {
   SpeedRelation,
   SpreadMode,
   SpreadSourceMetadata,
+  StatBoosts,
   StatKey,
   StatLine,
   SurviveVerdict,
@@ -57,6 +63,7 @@ export type {
 } from "@poke-meta-analyzer/shared";
 
 import type {
+  CalcFieldOptions,
   CounterMatrix,
   NatureName,
   ParsePasteResponse,
@@ -139,6 +146,7 @@ export interface EvaluateRequest {
   regulationId?: RegulationId;
   team: ValidationTeamInput;
   threatModel: ThreatModel;
+  field?: CalcFieldOptions;
   suggestedLeads?: string[][];
   pilotNotes?: string;
   keyInteractions?: string[];
