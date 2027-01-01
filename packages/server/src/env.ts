@@ -9,6 +9,7 @@ export interface AppEnv {
   CORS_ORIGINS?: string;
   DEFAULT_REGULATION?: string;
   RUNTIME?: RuntimeName;
+  LABMAUS_API_TOKEN?: string;
 }
 
 export const DEFAULT_CORS_ORIGIN = "http://localhost:5173";

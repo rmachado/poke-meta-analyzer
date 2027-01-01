@@ -19,6 +19,7 @@ export const SMOGON_STATS_INDEX_TTL_SECONDS = 6 * 60 * 60; // 6 hours
 export const SMOGON_CHAOS_TTL_SECONDS = 6 * 60 * 60; // 6 hours
 export const LABMAUS_TEAMS_TTL_SECONDS = 15 * 60; // 15 minutes
 export const LABMAUS_USAGE_TTL_SECONDS = 60 * 60; // 1 hour
+export const LABMAUS_REGULATIONS_TTL_SECONDS = 6 * 60 * 60; // 6 hours
 export const PIKALYTICS_TTL_SECONDS = 60 * 60; // 1 hour
 export const PASTE_TTL_SECONDS = 60 * 60; // 1 hour
 

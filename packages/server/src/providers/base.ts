@@ -42,12 +42,16 @@ export interface ListTopTeamsOptions {
   dateRange?: string;
   eloCutoff?: number;
   limit?: number;
+  /** Optional per-request credential override (e.g. Cloudflare Workers binding). */
+  authToken?: string;
 }
 
 export interface GetUsageOptions {
   regulationId: RegulationId;
   eloCutoff?: number;
   species?: string; // omit to fetch full meta usage table
+  /** Optional per-request credential override (e.g. Cloudflare Workers binding). */
+  authToken?: string;
 }
 
 export interface MetaProvider {
@@ -64,6 +68,9 @@ export interface ProviderMetadata {
   name: string;
   supportsTeams: boolean;
   supportsUsage: boolean;
+  authRequired?: boolean;
+  configured?: boolean;
+  statusMessage?: string;
 }
 
 export interface ProviderDeps {
@@ -71,6 +78,7 @@ export interface ProviderDeps {
   fetchImpl?: FetchLike;
   timeoutMs?: number;
   dexFacade?: DexFacade;
+  labmausApiToken?: string;
 }
 
 const NATURE_BY_ID: Readonly<Map<string, NatureName>> = new Map(

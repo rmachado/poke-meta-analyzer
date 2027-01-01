@@ -7,6 +7,7 @@ const port = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 8145;
 const app = createApp({
   CORS_ORIGINS: process.env.CORS_ORIGINS,
   DEFAULT_REGULATION: process.env.DEFAULT_REGULATION,
+  LABMAUS_API_TOKEN: process.env.LABMAUS_API_TOKEN,
   RUNTIME: "node",
 });
 

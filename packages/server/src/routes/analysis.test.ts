@@ -320,4 +320,169 @@ describe("POST /api/analyze & POST /api/evaluate", () => {
     // m-a lacks bundled Champions mod data in @pkmn/mods@0.11.3
     expect(res.status).toBe(422);
   });
+
+  it("POST /api/analyze supports LabMaus M-D via per-request Worker env token and surfaces typed errors", async () => {
+    const testToken = "test-labmaus-token-placeholder";
+    const pasteFixture = `Garchomp @ Life Orb
+Ability: Rough Skin
+Level: 50
+EVs: 2 HP / 32 Atk / 32 Spe
+Jolly Nature
+- Earthquake
+- Dragon Claw
+- Rock Slide
+- Protect
+
+Incineroar @ Sitrus Berry
+Ability: Intimidate
+Level: 50
+EVs: 32 HP / 2 Atk / 16 Def / 16 SpD
+Careful Nature
+- Fake Out
+- Flare Blitz
+- Knock Off
+- Protect
+
+Rillaboom @ Assault Vest
+Ability: Grassy Surge
+Level: 50
+EVs: 32 HP / 32 Atk / 2 SpD
+Adamant Nature
+- Fake Out
+- Wood Hammer
+- Grassy Glide
+- U-turn
+
+Kingambit @ Black Glasses
+Ability: Defiant
+Level: 50
+EVs: 32 HP / 32 Atk / 2 SpD
+Adamant Nature
+- Kowtow Cleave
+- Sucker Punch
+- Iron Head
+- Protect`;
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.startsWith("https://labmaus.net/api/top_teams")) {
+        expect(new URL(url).searchParams.get("regulation")).toBe("Regulation Set M-D");
+        expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${testToken}`);
+        return new Response(
+          JSON.stringify([
+            {
+              composition: 6,
+              teams: [
+                {
+                  score: 100,
+                  teams: [
+                    {
+                      team_url: "https://pokepast.es/md-team-1",
+                      name: "M-D Top Team",
+                      record: "8-0",
+                      placement: 1,
+                      score: 100,
+                    },
+                  ],
+                },
+              ],
+            },
+          ]),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      expect(new Headers(init?.headers).get("authorization")).toBeNull();
+      return new Response(pasteFixture, { status: 200 });
+    };
+
+    const app = createApp(undefined, {
+      providerDeps: { fetchImpl: mockFetch, cache: new MemoryCacheStore() },
+    });
+
+    // Missing token -> 503 PROVIDER_AUTH_REQUIRED
+    const missingRes = await app.request("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: "labmaus", regulationId: "m-d", topThreats: 2 }),
+    });
+    expect(missingRes.status).toBe(503);
+    expect((await missingRes.json()) as { code?: string }).toMatchObject({
+      code: "PROVIDER_AUTH_REQUIRED",
+    });
+
+    // Per-request Worker env binding -> 200 with regulation-correct LabMaus data
+    const okRes = await app.request(
+      "/api/analyze",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: "labmaus", regulationId: "m-d", topThreats: 2 }),
+      },
+      { LABMAUS_API_TOKEN: testToken },
+    );
+    expect(okRes.status).toBe(200);
+    const okBody = (await okRes.json()) as {
+      regulationId: string;
+      threatModel: { sourceSummary: string; threats: unknown[] };
+    };
+    expect(okBody.regulationId).toBe("m-d");
+    expect(okBody.threatModel.sourceSummary).toContain("labmaus");
+    expect(okBody.threatModel.threats.length).toBeGreaterThan(0);
+
+    // Unsupported regulation (empty top_teams + absent from catalog) -> 404 DATA_UNAVAILABLE
+    const unsupportedApp = createApp(
+      { LABMAUS_API_TOKEN: testToken },
+      {
+        providerDeps: {
+          cache: new MemoryCacheStore(),
+          fetchImpl: async (input) => {
+            const url = new URL(String(input));
+            if (url.pathname === "/api/top_teams") {
+              return new Response("[]", {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+              });
+            }
+            return new Response(JSON.stringify(["Regulation Set M-C"]), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            });
+          },
+        },
+      },
+    );
+    const unsupportedRes = await unsupportedApp.request("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: "labmaus", regulationId: "m-d" }),
+    });
+    expect(unsupportedRes.status).toBe(404);
+    expect((await unsupportedRes.json()) as { code?: string }).toMatchObject({
+      code: "DATA_UNAVAILABLE",
+    });
+
+    // Changed response shape -> 502 UPSTREAM_CONTRACT_ERROR
+    const driftApp = createApp(
+      { LABMAUS_API_TOKEN: testToken },
+      {
+        providerDeps: {
+          cache: new MemoryCacheStore(),
+          fetchImpl: async () =>
+            new Response(JSON.stringify({ items: [] }), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            }),
+        },
+      },
+    );
+    const driftRes = await driftApp.request("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: "labmaus", regulationId: "m-d" }),
+    });
+    expect(driftRes.status).toBe(502);
+    expect((await driftRes.json()) as { code?: string }).toMatchObject({
+      code: "UPSTREAM_CONTRACT_ERROR",
+    });
+  });
 });

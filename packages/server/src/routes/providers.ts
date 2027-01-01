@@ -12,15 +12,13 @@ import { AppError } from "../errors.js";
 import {
   DEFAULT_SMOGON_ELO,
   PROVIDER_IDS,
-  PasteUrlError,
-  UpstreamDataUnavailableError,
-  UpstreamError,
   combineTeamSources,
   getProvider,
   listProviderMetadata,
   validatePasteUrl,
   type ProviderRegistry,
 } from "../providers/index.js";
+import { rethrowProviderError } from "./errors.js";
 
 const ListTeamsRequestSchema = z.object({
   provider: z.enum(PROVIDER_IDS).optional(),
@@ -65,23 +63,12 @@ const FetchPasteRequestSchema = z.object({
   spreadMode: SpreadModeSchema.optional(),
 });
 
-function rethrowProviderError(err: unknown): never {
-  if (err instanceof PasteUrlError) {
-    throw new AppError(400, err.message, { code: "INVALID_PASTE_URL" });
-  }
-  if (err instanceof UpstreamDataUnavailableError) {
-    throw new AppError(404, err.message, {
-      code: "DATA_UNAVAILABLE",
-      details: { status: err.status ?? 404, url: err.url },
-    });
-  }
-  if (err instanceof UpstreamError) {
-    throw new AppError(502, err.message, {
-      code: "UPSTREAM_ERROR",
-      ...(err.status !== undefined ? { details: { status: err.status, url: err.url } } : {}),
-    });
-  }
-  throw err;
+function resolveLabMausToken(
+  c: { env?: AppEnv },
+  defaults?: AppEnv,
+): string | undefined {
+  const token = (c.env?.LABMAUS_API_TOKEN ?? defaults?.LABMAUS_API_TOKEN)?.trim();
+  return token ? token : undefined;
 }
 
 export function registerProviderRoutes(
@@ -93,8 +80,9 @@ export function registerProviderRoutes(
     const defaultRegulation = resolveDefaultRegulation(
       c.env?.DEFAULT_REGULATION ?? defaults?.DEFAULT_REGULATION,
     );
+    const labmausApiToken = resolveLabMausToken(c, defaults);
     return c.json({
-      providers: listProviderMetadata(providers),
+      providers: listProviderMetadata(providers, { labmausApiToken }),
       defaultRegulation,
       regulations: listRegulations(defaultRegulation),
     });
@@ -136,11 +124,14 @@ export function registerProviderRoutes(
       if (shouldFetchProvider && (!input.teams || input.teams.length === 0)) {
         const providerId = input.provider ?? "labmaus";
         const provider = getProvider(providers, providerId);
+        const authToken =
+          providerId === "labmaus" ? resolveLabMausToken(c, defaults) : undefined;
         const fetched = await provider.listTopTeams({
           regulationId,
           ...(input.dateRange ? { dateRange: input.dateRange } : {}),
           ...(input.eloCutoff !== undefined ? { eloCutoff: input.eloCutoff } : {}),
           ...(input.limit !== undefined ? { limit: input.limit } : {}),
+          ...(authToken ? { authToken } : {}),
         });
         providerTeams = fetched;
       }
