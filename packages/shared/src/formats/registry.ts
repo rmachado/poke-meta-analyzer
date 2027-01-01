@@ -39,6 +39,9 @@ interface RegulationEntryBase {
   readonly modId?: ChampionsModId;
   readonly pikalyticsFormatId: string;
   readonly smogonStatsFormatId: string;
+  readonly limitlessFormatId?: string;
+  readonly cbdSeason?: string;
+  readonly munchstatsInGameFormat?: string;
   readonly dateWindow: DateWindow;
   readonly rules: RegulationRules;
   readonly roster?: readonly string[];
@@ -75,6 +78,8 @@ const RAW_REGULATION_REGISTRY = {
     showdownFormatId: "gen9championsvgc2026regma",
     pikalyticsFormatId: "gen9championsvgc2026regma",
     smogonStatsFormatId: "gen9championsvgc2026regma",
+    limitlessFormatId: "M-A",
+    cbdSeason: "M2",
     dateWindow: { start: null, end: null },
     rules: { ...CHAMPIONS_DEFAULT_RULES },
   },
@@ -86,6 +91,8 @@ const RAW_REGULATION_REGISTRY = {
     modId: "championsregmb",
     pikalyticsFormatId: "gen9championsvgc2026regmb",
     smogonStatsFormatId: "gen9championsvgc2026regmb",
+    limitlessFormatId: "M-B",
+    cbdSeason: "M5",
     dateWindow: { start: null, end: null },
     rules: { ...CHAMPIONS_DEFAULT_RULES },
   },
@@ -97,6 +104,8 @@ const RAW_REGULATION_REGISTRY = {
     modId: "champions",
     pikalyticsFormatId: "gen9championsvgc2026regmc",
     smogonStatsFormatId: "gen9championsvgc2026regmc",
+    limitlessFormatId: "M-C",
+    cbdSeason: "M8",
     dateWindow: { start: null, end: null },
     rules: { ...CHAMPIONS_DEFAULT_RULES },
   },
@@ -108,7 +117,10 @@ const RAW_REGULATION_REGISTRY = {
     modId: "champions",
     pikalyticsFormatId: "gen9championsvgc2026regmd",
     smogonStatsFormatId: "gen9championsvgc2026regmd",
-    dateWindow: { start: null, end: null },
+    limitlessFormatId: "M-D",
+    cbdSeason: "M9",
+    munchstatsInGameFormat: "championsdoubles",
+    dateWindow: { start: "2026-12-02", end: "2027-03-03" },
     rules: { ...CHAMPIONS_DEFAULT_RULES },
   },
 } as const satisfies Record<string, RegulationEntryBase>;
@@ -142,6 +154,9 @@ export const RegulationDefinitionSchema = z.object({
   modId: ChampionsModIdSchema.optional(),
   pikalyticsFormatId: z.string(),
   smogonStatsFormatId: z.string(),
+  limitlessFormatId: z.string().optional(),
+  cbdSeason: z.string().optional(),
+  munchstatsInGameFormat: z.string().optional(),
   dateWindow: DateWindowSchema,
   rules: RegulationRulesSchema,
   roster: z.array(z.string()).readonly().optional(),
@@ -158,6 +173,11 @@ function cloneDefinition(entry: RegulationEntryBase): RegulationDefinition {
     ...(entry.modId ? { modId: entry.modId } : {}),
     pikalyticsFormatId: entry.pikalyticsFormatId,
     smogonStatsFormatId: entry.smogonStatsFormatId,
+    ...(entry.limitlessFormatId ? { limitlessFormatId: entry.limitlessFormatId } : {}),
+    ...(entry.cbdSeason ? { cbdSeason: entry.cbdSeason } : {}),
+    ...(entry.munchstatsInGameFormat
+      ? { munchstatsInGameFormat: entry.munchstatsInGameFormat }
+      : {}),
     dateWindow: { ...entry.dateWindow },
     rules: { ...entry.rules },
     ...(entry.roster ? { roster: [...entry.roster] } : {}),

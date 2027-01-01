@@ -22,9 +22,15 @@ export const MetaThreatSchema = z.object({
   pokemon: PokemonSetSchema,
   teamsUsedOn: z.number().int().nonnegative(),
   usagePercent: PercentSchema,
+  /** Official ladder usage rank (1-based) when the source reports rank order without overall %. */
+  usageRank: z.number().int().positive().optional(),
+  /** Ranked teammate species names (1..N) when the source reports teammate order without %. */
+  teammateRanks: z.array(z.string()).optional(),
   itemDistribution: PercentDistributionSchema,
   abilityDistribution: PercentDistributionSchema,
   moveDistribution: PercentDistributionSchema,
+  /** Independent marginal nature usage % (0..100), when reported separately from spreads. */
+  natureDistribution: PercentDistributionSchema.optional(),
   teammates: PercentDistributionSchema,
   commonSpreads: z.array(CommonSpreadSchema),
 });
@@ -35,6 +41,8 @@ export const MetaCoreSchema = z.object({
   size: z.union([z.literal(2), z.literal(3)]),
   teamCount: z.number().int().nonnegative(),
   usagePercent: PercentSchema,
+  /** 1-based rank derived from reciprocal teammate rankings when source omits %. */
+  rank: z.number().int().positive().optional(),
 });
 export type MetaCore = z.infer<typeof MetaCoreSchema>;
 
@@ -68,6 +76,9 @@ export const ThreatModelSourceProviderSchema = z.enum([
   "pikalytics",
   "labmaus",
   "pokepaste",
+  "munchstats",
+  "cbd",
+  "limitless",
   "inline",
   "mixed",
 ]);
@@ -87,6 +98,9 @@ export const ThreatModelRequestedProviderSchema = z.enum([
   "pikalytics",
   "labmaus",
   "pokepaste",
+  "munchstats",
+  "cbd",
+  "limitless",
 ]);
 export type ThreatModelRequestedProvider = z.infer<typeof ThreatModelRequestedProviderSchema>;
 
@@ -98,6 +112,9 @@ export const ThreatModelSourceSchema = z.object({
   actualRegulationId: RegulationIdSchema,
   formatId: z.string().min(1).optional(),
   month: z.string().min(1).optional(),
+  updatedAt: z.string().min(1).optional(),
+  attribution: z.string().min(1).optional(),
+  attributionUrl: z.string().min(1).optional(),
   requestedEloCutoff: z.number().int().min(0).optional(),
   actualEloCutoff: z.number().int().min(0).optional(),
   battles: z.number().int().nonnegative().optional(),
@@ -176,6 +193,7 @@ export const CounterCandidateSchema = z.object({
   surviveTier: z.number().int().min(0).max(3),
   speedTier: z.number().int().min(0).max(2),
   usagePercent: PercentSchema,
+  usageRank: z.number().int().positive().optional(),
   score: z.number(),
   isFromUsage: z.boolean(),
 });
@@ -185,6 +203,7 @@ export const ThreatCounterReportSchema = z.object({
   threatSpecies: z.string().min(1),
   threatSpeciesId: z.string().min(1),
   usagePercent: PercentSchema,
+  usageRank: z.number().int().positive().optional(),
   threatPokemon: PokemonSetSchema,
   counters: z.array(CounterCandidateSchema),
 });
