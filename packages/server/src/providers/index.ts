@@ -89,6 +89,7 @@ export {
   PIKALYTICS_BASE,
   PikalyticsProvider,
   isCloudflareChallengePage,
+  parsePikalyticsDeclaredFormat,
   parsePikalyticsPercentList,
   parsePikalyticsPokemonDoc,
   parsePikalyticsRecentTeams,

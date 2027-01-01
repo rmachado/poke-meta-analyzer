@@ -26,6 +26,7 @@ import {
   parseLabMausRegulationCatalog,
   parseLabMausTopTeams,
   parseLatestSmogonMonth,
+  parsePikalyticsDeclaredFormat,
   parsePikalyticsPokemonDoc,
   parsePikalyticsRecentTeams,
   parsePikalyticsSpreads,
@@ -1208,7 +1209,10 @@ describe("PikalyticsProvider", () => {
       const url = new URL(String(input));
       seenFormatIds.push(url.pathname);
       if (url.pathname.endsWith("/Garchomp")) {
-        return textResponse(PIKALYTICS_GARCHOMP_MD);
+        const formatSegment = url.pathname.split("/")[3] ?? "gen9championsvgc2026regmb";
+        return textResponse(
+          PIKALYTICS_GARCHOMP_MD.replace("gen9championsvgc2026regmb", formatSegment),
+        );
       }
       if (url.pathname.endsWith("/Farigiraf")) {
         return textResponse(PIKALYTICS_NO_NATURE_MD);
@@ -1602,7 +1606,11 @@ Top on ladder: Careful nature (74.2%)
       const path = new URL(String(input)).pathname;
       requestedPaths.push(path);
       if (path.endsWith("/gen9championsvgc2026regmd")) return textResponse(manyIndex);
-      if (path.endsWith("/Garchomp")) return textResponse(PIKALYTICS_GARCHOMP_MD);
+      if (path.endsWith("/Garchomp")) {
+        return textResponse(
+          PIKALYTICS_GARCHOMP_MD.replace("gen9championsvgc2026regmb", "gen9championsvgc2026regmd"),
+        );
+      }
       if (path.endsWith("/Farigiraf")) return textResponse(PIKALYTICS_NO_NATURE_MD);
       return textResponse(PIKALYTICS_RILLABOOM_MD_MARGINAL);
     };
@@ -1681,6 +1689,81 @@ Top on ladder: Careful nature (74.2%)
     expect(
       await speciesChallengeCache.get("pikalytics:md:/ai/pokedex/gen9championsvgc2026regmd/Garchomp"),
     ).toBeNull();
+  });
+
+  it("rejects mismatched declared format on Pikalytics documents without caching them", async () => {
+    expect(parsePikalyticsDeclaredFormat(PIKALYTICS_GARCHOMP_MD)).toBe(
+      "gen9championsvgc2026regmb",
+    );
+    expect(parsePikalyticsDeclaredFormat(PIKALYTICS_INDEX_MD)).toBeNull();
+
+    const cache = new MemoryCacheStore();
+    const provider = new PikalyticsProvider({
+      cache,
+      fetchImpl: async (input) => {
+        const path = new URL(String(input)).pathname;
+        if (path.endsWith("/gen9championsvgc2026regmd")) {
+          return textResponse(PIKALYTICS_INDEX_MD);
+        }
+        // Serves stale Reg M-B body at the Reg M-D URL
+        return textResponse(PIKALYTICS_GARCHOMP_MD);
+      },
+    });
+
+    await expect(provider.getUsage({ regulationId: "m-d", species: "Garchomp" })).rejects.toThrow(
+      UpstreamContractError,
+    );
+    expect(
+      await cache.get("pikalytics:md:/ai/pokedex/gen9championsvgc2026regmd/Garchomp"),
+    ).toBeNull();
+
+    await expect(provider.getUsage({ regulationId: "m-d" })).rejects.toThrow(UpstreamContractError);
+    expect(
+      await cache.get("pikalytics:md:/ai/pokedex/gen9championsvgc2026regmd/Garchomp"),
+    ).toBeNull();
+  });
+
+  it("rejects empty/unparseable Pikalytics index, zero usable profiles, and species upstream failures", async () => {
+    const emptyIndexCache = new MemoryCacheStore();
+    const emptyIndexProvider = new PikalyticsProvider({
+      cache: emptyIndexCache,
+      fetchImpl: async () => textResponse("# Empty Pikalytics Page\n\nNo usage table here.\n"),
+    });
+    await expect(emptyIndexProvider.getUsage({ regulationId: "m-d" })).rejects.toThrow(
+      UpstreamContractError,
+    );
+    expect(
+      await emptyIndexCache.get("pikalytics:md:/ai/pokedex/gen9championsvgc2026regmd"),
+    ).toBeNull();
+
+    const all404Provider = new PikalyticsProvider({
+      cache: new MemoryCacheStore(),
+      fetchImpl: async (input) => {
+        const path = new URL(String(input)).pathname;
+        if (path.endsWith("/gen9championsvgc2026regmd")) {
+          return textResponse(PIKALYTICS_INDEX_MD);
+        }
+        return textResponse("not found", 404);
+      },
+    });
+    await expect(all404Provider.getUsage({ regulationId: "m-d" })).rejects.toThrow(UpstreamError);
+
+    const species500Provider = new PikalyticsProvider({
+      cache: new MemoryCacheStore(),
+      fetchImpl: async (input) => {
+        const path = new URL(String(input)).pathname;
+        if (path.endsWith("/gen9championsvgc2026regmd")) {
+          return textResponse(PIKALYTICS_INDEX_MD);
+        }
+        if (path.endsWith("/Garchomp")) {
+          return textResponse("server error", 500);
+        }
+        return textResponse(PIKALYTICS_NO_NATURE_MD);
+      },
+    });
+    await expect(species500Provider.getUsage({ regulationId: "m-d" })).rejects.toThrow(
+      UpstreamError,
+    );
   });
 });
 
