@@ -175,8 +175,9 @@ export default function CounterMatrixView({
       {/* Per-threat counter cards */}
       <div className="space-y-4">
         {filteredReports.map(({ report, counters }) => {
-          const isExpanded = hasActiveFilter || expandedThreats.has(report.threatSpeciesId);
-          const visibleCounters = isExpanded ? counters : counters.slice(0, 10);
+          const defaultLimit = hasActiveFilter ? 25 : 10;
+          const isExpanded = expandedThreats.has(report.threatSpeciesId);
+          const visibleCounters = isExpanded ? counters : counters.slice(0, defaultLimit);
           const hiddenCount = counters.length - visibleCounters.length;
 
           return (
@@ -209,23 +210,23 @@ export default function CounterMatrixView({
                 </p>
               ) : (
                 <div className="space-y-2">
-                  {visibleCounters.map((counter) => (
+                  {visibleCounters.map((counter, idx) => (
                     <CounterRow
-                      key={`${report.threatSpeciesId}-${counter.pokemon.speciesId}-${counter.pokemon.item}`}
+                      key={`${report.threatSpeciesId}-${counter.pokemon.speciesId}-${counter.pokemon.item}-${idx}`}
                       counter={counter}
                       alreadyOnTeam={draftSpeciesIds.has(counter.pokemon.speciesId)}
                       onAddToTeam={onAddToTeam}
                     />
                   ))}
-                  {!hasActiveFilter && counters.length > 10 && (
+                  {counters.length > defaultLimit && (
                     <button
                       type="button"
                       onClick={() => toggleExpanded(report.threatSpeciesId)}
                       className="w-full rounded-lg border border-slate-800 bg-slate-950/60 py-1.5 text-xs font-medium text-sky-300 hover:border-slate-600 hover:text-sky-200"
                     >
                       {isExpanded
-                        ? "Show top 10 counters"
-                        : `Show all ${counters.length} counters (+${hiddenCount} filter-coverage picks)`}
+                        ? `Show top ${defaultLimit} counters`
+                        : `Show all ${counters.length} counters (+${hiddenCount} more)`}
                     </button>
                   )}
                 </div>
