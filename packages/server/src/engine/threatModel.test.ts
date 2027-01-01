@@ -464,6 +464,48 @@ describe("threatModel engine", () => {
     ).toBe(false);
   });
 
+  it("preserves marginal nature metadata when converting UsageProfile spreads to CommonSpread", () => {
+    const model = buildThreatModelFromUsage(
+      {
+        rillaboom: {
+          species: "Rillaboom",
+          speciesId: "rillaboom",
+          usagePercent: 28.5,
+          abilities: { "Grassy Surge": 100 },
+          items: { "Assault Vest": 62.3 },
+          moves: { "Fake Out": 98.1, "Grassy Glide": 97.4 },
+          teammates: { Incineroar: 45.2 },
+          natures: { Adamant: 89.3 },
+          spreads: [
+            {
+              nature: "Adamant",
+              sps: { hp: 32, atk: 32, def: 0, spa: 0, spd: 0, spe: 2 },
+              percent: 7.2,
+              naturePercent: 89.3,
+              isMarginal: true,
+            },
+          ],
+        },
+      },
+      {
+        regulationId: DEFAULT_REG,
+        totalTeams: 1000,
+        generatedAt: FIXED_TIME,
+      },
+    );
+
+    expect(() => ThreatModelSchema.parse(model)).not.toThrow();
+    expect(model.threats[0]!.commonSpreads).toEqual([
+      {
+        nature: "Adamant",
+        sps: { hp: 32, atk: 32, def: 0, spa: 0, spd: 0, spe: 2 },
+        percent: 7.2,
+        naturePercent: 89.3,
+        isMarginal: true,
+      },
+    ]);
+  });
+
   it("builds a complete ThreatModel in Usage-Stats Mode directly from mocked Smogon chaos JSON", () => {
     const chaos: SmogonChaosFile = {
       info: {

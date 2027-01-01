@@ -8,8 +8,11 @@ import {
   getSpecies as defaultGetSpecies,
   normalizeId,
   type DexFacade,
+  type NatureName,
   type PokemonSet,
   type RegulationId,
+  type StatKey,
+  type StatLine,
   type Team,
 } from "@poke-meta-analyzer/shared";
 import {
@@ -32,6 +35,7 @@ import {
   fnv1aHash,
   parseEvOrSpSpread,
   sortAndLimitRecord,
+  spreadKey,
   type GetUsageOptions,
   type ListTopTeamsOptions,
   type MetaProvider,
@@ -55,6 +59,29 @@ export interface PikalyticsTopPokemonRow {
   rank: number;
   name: string;
 }
+
+export interface PikalyticsTopOnLadder {
+  nature: NatureName | "";
+  naturePercent?: number;
+  sps?: StatLine;
+  spreadPercent?: number;
+}
+
+const STAT_LABEL_MAP: Readonly<Record<string, StatKey>> = {
+  hp: "hp",
+  atk: "atk",
+  attack: "atk",
+  def: "def",
+  defense: "def",
+  spa: "spa",
+  spatk: "spa",
+  specialattack: "spa",
+  spd: "spd",
+  spdef: "spd",
+  specialdefense: "spd",
+  spe: "spe",
+  speed: "spe",
+};
 
 /**
  * Convert a Pokémon species name to its Pikalytics URL slug using `@pkmn/dex`
@@ -86,6 +113,119 @@ function extractSection(doc: string, title: string): string {
   return lines.join("\n");
 }
 
+function extractFaqSection(doc: string): string {
+  const lines: string[] = [];
+  let active = false;
+  for (const rawLine of doc.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line.startsWith("## ")) {
+      const heading = line.slice(3).trim();
+      active = heading === "FAQ" || heading.startsWith("FAQ ");
+      continue;
+    }
+    if (active) {
+      lines.push(line);
+    }
+  }
+  return lines.join("\n");
+}
+
+/**
+ * Parse a labeled spread such as `"32 HP / 32 Atk / 2 Spe"` or `"252 HP / 4 Atk / 252 Spe"`,
+ * reusing `parseEvOrSpSpread` so native Champions SPs are preserved losslessly and genuine
+ * EV spreads are converted with the shared `evToSp` helper.
+ */
+function parseLabeledStatSpread(
+  raw: string,
+): { sps: StatLine; convertedFromEvs: boolean } | null {
+  const cleaned = raw.replace(/\b(?:SP|EV)(?:\s+spread)?\b/gi, "").trim();
+  if (!cleaned) return null;
+
+  const line = emptyStatLine();
+  const seen = new Set<StatKey>();
+  const parts = cleaned.split("/");
+  if (parts.length === 0) return null;
+
+  for (const part of parts) {
+    const match = /^\s*(\d+)\s+([A-Za-z. ]+?)\s*$/.exec(part);
+    if (!match?.[1] || !match[2]) return null;
+    const statKey = STAT_LABEL_MAP[normalizeId(match[2])];
+    if (!statKey || seen.has(statKey)) return null;
+    seen.add(statKey);
+    line[statKey] = Number.parseInt(match[1], 10);
+  }
+
+  return parseEvOrSpSpread(
+    `${line.hp}/${line.atk}/${line.def}/${line.spa}/${line.spd}/${line.spe}`,
+  );
+}
+
+function parseSpreadValue(raw: string): { sps: StatLine; convertedFromEvs: boolean } | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  return parseEvOrSpSpread(trimmed) ?? parseLabeledStatSpread(trimmed);
+}
+
+/**
+ * Parse the independent marginal nature and SP/EV spread summary line found on current
+ * Pikalytics markdown pages, e.g.:
+ * `Top on ladder: Adamant nature (89.3%), 32 HP / 32 Atk / 2 Spe SP spread (7.2%)`
+ *
+ * Placeholder natures such as `**** nature` resolve to `""` and are never inferred.
+ */
+export function parsePikalyticsTopOnLadder(doc: string): PikalyticsTopOnLadder | null {
+  for (const rawLine of doc.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    const match =
+      /^(?:-\s*)?(?:\*\*top\s+on\s+ladder:\*\*|\*\*top\s+on\s+ladder\*\*\s*:|top\s+on\s+ladder\s*:)\s*(.+)$/i.exec(
+        line,
+      );
+    if (!match?.[1]) continue;
+
+    const body = match[1];
+    let nature: NatureName | "" = "";
+    let naturePercent: number | undefined;
+    let sps: StatLine | undefined;
+    let spreadPercent: number | undefined;
+
+    const natureMatch = /\*{0,2}([A-Za-z]+)\*{0,2}\s+nature(?:\s*\(([\d.]+)%\))?/i.exec(body);
+    if (natureMatch?.[1]) {
+      const canonical = canonicalizeNature(natureMatch[1]);
+      if (canonical) {
+        nature = canonical;
+        if (natureMatch[2]) {
+          naturePercent = clampPercent(Number.parseFloat(natureMatch[2]));
+        }
+      }
+    }
+
+    const spreadMatch =
+      /\*{0,2}(\d+\s*(?:HP|Attack|Atk|Defense|Def|Sp\.?\s*Atk|SpA|Sp\.?\s*Def|SpD|Speed|Spe)\b(?:\s*\/\s*\d+\s*(?:HP|Attack|Atk|Defense|Def|Sp\.?\s*Atk|SpA|Sp\.?\s*Def|SpD|Speed|Spe)\b)*|\d+(?:\s*\/\s*\d+){5})\*{0,2}(?:\s+(?:SP|EV)(?:\s+spread)?)?\*{0,2}(?:\s*\(([\d.]+)%\))?/i.exec(
+        body,
+      );
+    if (spreadMatch?.[1]) {
+      const parsed = parseSpreadValue(spreadMatch[1]);
+      if (parsed) {
+        sps = parsed.sps;
+        if (spreadMatch[2]) {
+          spreadPercent = clampPercent(Number.parseFloat(spreadMatch[2]));
+        }
+      }
+    }
+
+    if (!nature && !sps) continue;
+
+    return {
+      nature,
+      ...(naturePercent !== undefined ? { naturePercent } : {}),
+      ...(sps ? { sps } : {}),
+      ...(spreadPercent !== undefined ? { spreadPercent } : {}),
+    };
+  }
+
+  return null;
+}
+
 export function parsePikalyticsUsagePercent(doc: string): number {
   const match = /\*\*Usage\*\*\s*\|\s*([\d.]+)%/.exec(doc);
   if (!match?.[1]) return 0;
@@ -109,50 +249,116 @@ export function parsePikalyticsPercentList(
   return sortAndLimitRecord(out);
 }
 
+function withMarginalNature(
+  spread: UsageSpread,
+  topOnLadder: PikalyticsTopOnLadder,
+): UsageSpread {
+  return {
+    ...spread,
+    nature: topOnLadder.nature,
+    ...(topOnLadder.naturePercent !== undefined
+      ? { naturePercent: topOnLadder.naturePercent }
+      : {}),
+    isMarginal: true,
+  };
+}
+
 /**
  * Parse Pikalytics EV/SP spreads from `## Common Spreads` / `## Common EV Spreads`
- * (when present) and the `## FAQ` section. Automatically converts legacy EV spreads
- * into Champions native SP spreads.
+ * / `## Common SP Spreads` (when present), the `Top on ladder:` marginal summary line,
+ * and the `## FAQ` section.
+ *
+ * - Native Champions SPs are preserved exactly; genuine EV spreads are converted via
+ *   the shared `parseEvOrSpSpread` helper.
+ * - Explicit valid natures are never overwritten by empty/placeholder FAQ values.
+ * - When an independently reported `Top on ladder` nature is combined with a spread
+ *   for a representative entry, `isMarginal: true` (and `naturePercent`, when present)
+ *   are recorded to distinguish it from a proven observed joint spread.
+ * - Never infers a nature from species defaults when the source omits one.
  */
 export function parsePikalyticsSpreads(doc: string): UsageSpread[] {
+  const topOnLadder = parsePikalyticsTopOnLadder(doc);
   const spreads: UsageSpread[] = [];
 
   const spreadsSection =
-    extractSection(doc, "Common Spreads") || extractSection(doc, "Common EV Spreads");
+    extractSection(doc, "Common Spreads") ||
+    extractSection(doc, "Common EV Spreads") ||
+    extractSection(doc, "Common SP Spreads");
   if (spreadsSection) {
     for (const rawLine of spreadsSection.split(/\r?\n/)) {
-      // e.g. `- **Adamant 2/32/0/0/0/32**: 32.7%` or `- **2/32/0/0/0/32**: 32.7%`
-      const match = /^-\s*\*\*(?:([A-Za-z]+)\s+)?(\d+(?:\s*\/\s*\d+){5})\*\*:\s*([\d.]+)%/.exec(
-        rawLine.trim(),
-      );
-      if (!match?.[2] || !match[3]) continue;
-      const parsed = parseEvOrSpSpread(match[2]);
+      // e.g. `- **Adamant 2/32/0/0/0/32**: 32.7%`, `- **2/32/0/0/0/32**: 32.7%`,
+      // or `- **Adamant 32 HP / 32 Atk / 2 Spe**: 7.2%`
+      const match = /^-\s*\*\*(.+?)\*\*:\s*([\d.]+)%/.exec(rawLine.trim());
+      if (!match?.[1] || !match[2]) continue;
+      const label = match[1].trim();
+      if (!label || label.toLowerCase() === "other") continue;
+
+      let nature: NatureName | "" = "";
+      let spreadPart = label;
+      const leadingToken = /^([A-Za-z]+)\s+(.+)$/.exec(label);
+      if (leadingToken?.[1] && leadingToken[2]) {
+        const maybeNature = canonicalizeNature(leadingToken[1]);
+        if (maybeNature) {
+          nature = maybeNature;
+          spreadPart = leadingToken[2];
+        }
+      }
+
+      const parsed = parseSpreadValue(spreadPart);
       if (!parsed) continue;
       spreads.push({
-        nature: canonicalizeNature(match[1]),
+        nature,
         sps: parsed.sps,
-        percent: clampPercent(Number.parseFloat(match[3])),
+        percent: clampPercent(Number.parseFloat(match[2])),
       });
     }
   }
 
   if (spreads.length > 0) {
-    return spreads.sort((a, b) => b.percent - a.percent);
+    spreads.sort(
+      (a, b) =>
+        b.percent - a.percent ||
+        spreadKey(a.nature, a.sps).localeCompare(spreadKey(b.nature, b.sps)),
+    );
+    if (!spreads[0]!.nature && topOnLadder?.nature) {
+      spreads[0] = withMarginalNature(spreads[0]!, topOnLadder);
+    }
+    return spreads;
   }
 
-  const faqText = extractSection(doc, "FAQ") || doc;
-  const spreadMatch = /(?:EV|SP)\s+spread\s+of\s+`([^`]+)`/i.exec(faqText);
-  if (spreadMatch?.[1]) {
-    const parsed = parseEvOrSpSpread(spreadMatch[1]);
-    if (parsed) {
-      const pctMatch = /accounts\s+for\s+([\d.]+)%\s+of\s+competitive\s+builds/i.exec(faqText);
-      const natureMatch = /features\s+a\s+\*{0,2}([A-Za-z]*)\*{0,2}\s+nature/i.exec(faqText);
-      spreads.push({
-        nature: canonicalizeNature(natureMatch?.[1]),
-        sps: parsed.sps,
-        percent: pctMatch?.[1] ? clampPercent(Number.parseFloat(pctMatch[1])) : 0,
-      });
+  const faqText = extractFaqSection(doc) || doc;
+  const spreadMatch =
+    /(?:EV|SP)\s+spread\s+of\s+`([^`]+)`/i.exec(faqText) ??
+    /(?:EV|SP)\s+spread\s+of\s+([^,.\n]+?)(?=\s*(?:\.|,|\)|$|\s+This\b))/i.exec(faqText);
+  const faqParsed = spreadMatch?.[1] ? parseSpreadValue(spreadMatch[1]) : null;
+  const pctMatch = /accounts\s+for\s+([\d.]+)%\s+of\s+competitive\s+builds/i.exec(faqText);
+  const natureMatch = /features\s+an?\s+\*{0,2}([A-Za-z]*)\*{0,2}\s+nature/i.exec(faqText);
+  const faqNature = canonicalizeNature(natureMatch?.[1]);
+
+  if (faqParsed) {
+    const percent = pctMatch?.[1]
+      ? clampPercent(Number.parseFloat(pctMatch[1]))
+      : (topOnLadder?.spreadPercent ?? 0);
+
+    if (faqNature) {
+      return [{ nature: faqNature, sps: faqParsed.sps, percent }];
     }
+
+    const baseSpread: UsageSpread = {
+      nature: "",
+      sps: faqParsed.sps,
+      percent,
+    };
+    return [topOnLadder?.nature ? withMarginalNature(baseSpread, topOnLadder) : baseSpread];
+  }
+
+  if (topOnLadder?.sps) {
+    const baseSpread: UsageSpread = {
+      nature: "",
+      sps: topOnLadder.sps,
+      percent: topOnLadder.spreadPercent ?? 0,
+    };
+    return [topOnLadder.nature ? withMarginalNature(baseSpread, topOnLadder) : baseSpread];
   }
 
   return spreads;
@@ -172,6 +378,11 @@ export function parsePikalyticsPokemonDoc(
   const resolved = getSpecies(speciesName, regulationId);
   const species = resolved ? resolved.name : speciesName.trim();
   const speciesId = resolved ? resolved.id : normalizeId(speciesName);
+  const topOnLadder = parsePikalyticsTopOnLadder(doc);
+  const natures =
+    topOnLadder?.nature && topOnLadder.naturePercent !== undefined
+      ? { [topOnLadder.nature]: topOnLadder.naturePercent }
+      : undefined;
 
   return {
     species,
@@ -194,6 +405,7 @@ export function parsePikalyticsPokemonDoc(
       (name) => getSpecies(name, regulationId)?.name ?? name,
     ),
     spreads: parsePikalyticsSpreads(doc),
+    ...(natures ? { natures } : {}),
   };
 }
 
@@ -278,7 +490,10 @@ function buildPokemonSetFromUsage(
   const item = profile ? (Object.keys(profile.items)[0] ?? "") : "";
   const moves = profile ? Object.keys(profile.moves).slice(0, 4) : [];
   const topSpread = profile?.spreads[0];
-  const nature = topSpread?.nature ?? "";
+  const topMarginalNature = profile?.natures
+    ? canonicalizeNature(Object.keys(profile.natures)[0])
+    : "";
+  const nature = topSpread?.nature || topMarginalNature;
   const sps = topSpread ? { ...topSpread.sps } : emptyStatLine();
   const isMega = deriveIsMega(species, item);
 

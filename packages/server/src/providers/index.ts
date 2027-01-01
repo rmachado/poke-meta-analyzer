@@ -90,10 +90,12 @@ export {
   parsePikalyticsPokemonDoc,
   parsePikalyticsRecentTeams,
   parsePikalyticsSpreads,
+  parsePikalyticsTopOnLadder,
   parsePikalyticsTopPokemon,
   parsePikalyticsUsagePercent,
   toPikalyticsSlug,
   type PikalyticsRecentTeamRow,
+  type PikalyticsTopOnLadder,
   type PikalyticsTopPokemonRow,
 } from "./pikalytics.js";
 export {

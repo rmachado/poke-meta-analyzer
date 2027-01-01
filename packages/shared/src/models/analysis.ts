@@ -11,6 +11,10 @@ export const CommonSpreadSchema = z.object({
   nature: z.union([NatureNameSchema, z.literal("")]),
   sps: SpSpreadSchema,
   percent: PercentSchema,
+  /** Marginal usage % (0..100) for `nature` when reported independently from `sps`. */
+  naturePercent: PercentSchema.optional(),
+  /** True when `nature` and `sps` were reported independently rather than as a joint spread. */
+  isMarginal: z.boolean().optional(),
 });
 export type CommonSpread = z.infer<typeof CommonSpreadSchema>;
 

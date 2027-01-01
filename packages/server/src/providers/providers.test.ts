@@ -1,4 +1,9 @@
-import { getRegulation, type Team } from "@poke-meta-analyzer/shared";
+import {
+  getRegulation,
+  parsePokepaste,
+  renderPokepaste,
+  type Team,
+} from "@poke-meta-analyzer/shared";
 import { describe, expect, it } from "vitest";
 import {
   LabMausProvider,
@@ -24,6 +29,7 @@ import {
   parsePikalyticsPokemonDoc,
   parsePikalyticsRecentTeams,
   parsePikalyticsSpreads,
+  parsePikalyticsTopOnLadder,
   parseSmogonChaos,
   toLabMausRegulationParam,
   toPikalyticsSlug,
@@ -176,6 +182,38 @@ const PIKALYTICS_NO_NATURE_MD = `
 
 ## FAQ
 The top build for Farigiraf features a **** nature with an EV spread of \`252/0/140/0/116/0\`. This configuration accounts for 18.4% of competitive builds.
+`;
+
+const PIKALYTICS_RILLABOOM_MD_MARGINAL = `
+# Rillaboom - Best Builds, Moves and Teams
+
+| Property | Value |
+|----------|-------|
+| **Format** | gen9championsvgc2026regmd |
+| **Usage** | 28.5% |
+
+Top on ladder: Adamant nature (89.3%), 32 HP / 32 Atk / 2 Spe SP spread (7.2%)
+
+## Common Moves
+- **Fake Out**: 98.1%
+- **Grassy Glide**: 97.4%
+- **Wood Hammer**: 82.0%
+- **U-turn**: 64.5%
+
+## Common Abilities
+- **Grassy Surge**: 100%
+
+## Common Items
+- **Assault Vest**: 62.3%
+- **Miracle Seed**: 18.4%
+
+## Common Teammates
+- **Incineroar**: 45.2%
+
+## FAQ for Rillaboom
+
+### What is the most common EV Spread and Nature for Rillaboom?
+The top build for Rillaboom features a **** nature with an EV spread of \`32/32/0/0/0/2\`. This configuration accounts for 7.2% of competitive builds.
 `;
 
 const PIKALYTICS_INDEX_MD = `
@@ -1158,6 +1196,225 @@ describe("PikalyticsProvider", () => {
 `);
     expect(multiSpreads[0]?.nature).toBe("Jolly");
     expect(multiSpreads[0]?.percent).toBe(51.2);
+    expect(multiSpreads[0]?.isMarginal).toBeUndefined();
+    expect(multiSpreads[0]?.naturePercent).toBeUndefined();
+  });
+
+  it("preserves Top on ladder nature and native SPs when FAQ nature is empty/placeholder and marks marginal metadata", () => {
+    expect(parsePikalyticsTopOnLadder(PIKALYTICS_RILLABOOM_MD_MARGINAL)).toEqual({
+      nature: "Adamant",
+      naturePercent: 89.3,
+      sps: { hp: 32, atk: 32, def: 0, spa: 0, spd: 0, spe: 2 },
+      spreadPercent: 7.2,
+    });
+
+    const rillaboom = parsePikalyticsPokemonDoc(
+      PIKALYTICS_RILLABOOM_MD_MARGINAL,
+      "Rillaboom",
+      "m-d",
+    );
+    expect(rillaboom.natures).toEqual({ Adamant: 89.3 });
+    expect(rillaboom.spreads).toEqual([
+      {
+        nature: "Adamant",
+        sps: { hp: 32, atk: 32, def: 0, spa: 0, spd: 0, spe: 2 },
+        percent: 7.2,
+        naturePercent: 89.3,
+        isMarginal: true,
+      },
+    ]);
+
+    // Native SP spread round-trips losslessly through renderPokepaste -> parsePokepaste
+    const rendered = renderPokepaste(
+      {
+        id: "test-rillaboom",
+        name: "Rillaboom SP Check",
+        regulationId: "m-d",
+        pokemon: [
+          {
+            species: "Rillaboom",
+            speciesId: "rillaboom",
+            dexNum: 812,
+            item: "Assault Vest",
+            ability: "Grassy Surge",
+            level: 50,
+            nature: rillaboom.spreads[0]!.nature,
+            sps: rillaboom.spreads[0]!.sps,
+            moves: ["Fake Out", "Grassy Glide", "Wood Hammer", "U-turn"],
+            isMega: false,
+          },
+        ],
+      },
+      { label: "SPs" },
+    );
+    const reparsed = parsePokepaste(rendered, { regulationId: "m-d", spreadMode: "sp" });
+    expect(reparsed.pokemon[0]?.nature).toBe("Adamant");
+    expect(reparsed.pokemon[0]?.sps).toEqual({ hp: 32, atk: 32, def: 0, spa: 0, spd: 0, spe: 2 });
+
+    // Bolded Top on ladder variant and missing FAQ percentage fallback
+    expect(
+      parsePikalyticsSpreads(`
+**Top on ladder:** **Adamant** nature (89.3%), **32 HP / 32 Atk / 2 Spe SP spread** (7.2%)
+
+## FAQ for Rillaboom
+The top build for Rillaboom features a **** nature with an SP spread of \`32/32/0/0/0/2\`.
+`),
+    ).toEqual([
+      {
+        nature: "Adamant",
+        sps: { hp: 32, atk: 32, def: 0, spa: 0, spd: 0, spe: 2 },
+        percent: 7.2,
+        naturePercent: 89.3,
+        isMarginal: true,
+      },
+    ]);
+
+    // Top on ladder-only (no FAQ, no Common Spreads)
+    expect(
+      parsePikalyticsSpreads(
+        "Top on ladder: Jolly nature (62.5%), 252 HP / 4 Atk / 252 Spe EV spread (18.1%)",
+      ),
+    ).toEqual([
+      {
+        nature: "Jolly",
+        sps: { hp: 32, atk: 1, def: 0, spa: 0, spd: 0, spe: 32 },
+        percent: 18.1,
+        naturePercent: 62.5,
+        isMarginal: true,
+      },
+    ]);
+
+    // Never infers nature from species defaults when both Top on ladder and FAQ omit it
+    expect(
+      parsePikalyticsSpreads(`
+Top on ladder: **** nature (89.3%), 32 HP / 32 Atk / 2 Spe SP spread (7.2%)
+
+## FAQ for Rillaboom
+The top build for Rillaboom features a **** nature with an SP spread of \`32/32/0/0/0/2\`. This configuration accounts for 7.2% of competitive builds.
+`),
+    ).toEqual([
+      {
+        nature: "",
+        sps: { hp: 32, atk: 32, def: 0, spa: 0, spd: 0, spe: 2 },
+        percent: 7.2,
+      },
+    ]);
+
+    // Explicit valid FAQ nature (including "an **Adamant**") is never overwritten by marginal Top on ladder nature
+    expect(
+      parsePikalyticsSpreads(`
+Top on ladder: Jolly nature (60.0%), 32 HP / 32 Atk / 2 Spe SP spread (7.2%)
+
+## Notes
+Unrelated text mentioning features a **Bold** nature and EV spread of \`252/252/0/0/0/0\`.
+
+## FAQ for Rillaboom
+The top build for Rillaboom features an **Adamant** nature with an SP spread of 32 HP / 32 Atk / 2 Spe. This configuration accounts for 14.5% of competitive builds.
+`),
+    ).toEqual([
+      {
+        nature: "Adamant",
+        sps: { hp: 32, atk: 32, def: 0, spa: 0, spd: 0, spe: 2 },
+        percent: 14.5,
+      },
+    ]);
+
+    // Explicit Common Spreads (labeled SP & EV formats) and marginal fill only on natureless top row
+    expect(
+      parsePikalyticsSpreads(`
+Top on ladder: Adamant nature (89.3%)
+
+## Common Spreads
+- **Adamant 32 HP / 32 Atk / 2 Spe**: 19.4%
+- **252/4/0/0/0/252**: 11.2%
+`),
+    ).toEqual([
+      {
+        nature: "Adamant",
+        sps: { hp: 32, atk: 32, def: 0, spa: 0, spd: 0, spe: 2 },
+        percent: 19.4,
+      },
+      {
+        nature: "",
+        sps: { hp: 32, atk: 1, def: 0, spa: 0, spd: 0, spe: 32 },
+        percent: 11.2,
+      },
+    ]);
+
+    expect(
+      parsePikalyticsSpreads(`
+Top on ladder: Adamant nature (89.3%)
+
+## Common SP Spreads
+- **32 HP / 32 Atk / 2 Spe**: 7.2%
+- **2 HP / 32 Atk / 32 Spe**: 5.1%
+`),
+    ).toEqual([
+      {
+        nature: "Adamant",
+        sps: { hp: 32, atk: 32, def: 0, spa: 0, spd: 0, spe: 2 },
+        percent: 7.2,
+        naturePercent: 89.3,
+        isMarginal: true,
+      },
+      {
+        nature: "",
+        sps: { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 },
+        percent: 5.1,
+      },
+    ]);
+
+    // Unrecognized/duplicate labeled stat tokens are rejected
+    expect(
+      parsePikalyticsTopOnLadder("Top on ladder: Adamant nature (89.3%), 32 Atk / 32 Atk SP spread (7.2%)"),
+    ).toEqual({
+      nature: "Adamant",
+      naturePercent: 89.3,
+    });
+    expect(
+      parsePikalyticsTopOnLadder("Top on ladder: NotANature nature (89.3%), 4 Defiant"),
+    ).toBeNull();
+  });
+
+  it("propagates parsed Top on ladder nature and SP spread into listTopTeams() inline sets", async () => {
+    const mdIndex = `
+## Recent Top Teams
+
+| Rank | Author | Record | Tournament | Pokemon |
+|------|--------|--------|------------|---------|
+| 1 | rillafan | 14-1 | Reg M-D Cup | Rillaboom, Incineroar, Garchomp, Farigiraf, Kingambit, Pelipper |
+`;
+
+    const incinNatureOnlyMd = `
+# Incineroar
+| **Usage** | 30.0% |
+Top on ladder: Careful nature (74.2%)
+## Common Abilities
+- **Intimidate**: 100%
+`;
+
+    const fetchImpl: FetchLike = async (input) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/gen9championsvgc2026regmd")) return textResponse(mdIndex);
+      if (path.endsWith("/Rillaboom")) return textResponse(PIKALYTICS_RILLABOOM_MD_MARGINAL);
+      if (path.endsWith("/Incineroar")) return textResponse(incinNatureOnlyMd);
+      return textResponse("not found", 404);
+    };
+
+    const provider = new PikalyticsProvider({ fetchImpl, cache: new MemoryCacheStore() });
+    const teams = await provider.listTopTeams({ regulationId: "m-d", limit: 5 });
+
+    expect(teams).toHaveLength(1);
+    const rillaboom = teams[0]!.pokemon.find((p) => p.species === "Rillaboom")!;
+    expect(rillaboom.nature).toBe("Adamant");
+    expect(rillaboom.sps).toEqual({ hp: 32, atk: 32, def: 0, spa: 0, spd: 0, spe: 2 });
+    expect(rillaboom.ability).toBe("Grassy Surge");
+    expect(rillaboom.item).toBe("Assault Vest");
+    expect(rillaboom.moves).toEqual(["Fake Out", "Grassy Glide", "Wood Hammer", "U-turn"]);
+
+    const incin = teams[0]!.pokemon.find((p) => p.species === "Incineroar")!;
+    expect(incin.nature).toBe("Careful");
+    expect(incin.sps).toEqual({ hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 });
   });
 
   it("unescapes tournament pipes, assigns unique team IDs, and populates inline spreads", async () => {
