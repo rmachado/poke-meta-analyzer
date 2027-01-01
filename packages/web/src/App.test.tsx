@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { listRegulations } from "@poke-meta-analyzer/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
-import { REGULATION_STORAGE_KEY } from "./state";
+import { AppStateProvider, REGULATION_STORAGE_KEY, useAppState } from "./state";
 
 const MOCK_PROVIDERS = [
   { id: "smogon", name: "Smogon Usage Stats", supportsTeams: false, supportsUsage: true, authRequired: false, configured: true },
@@ -89,5 +89,60 @@ describe("App shell", () => {
 
     const pasteToggle = screen.getByRole("checkbox", { name: "Custom pokepastes (1)" });
     expect(pasteToggle.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("rejects mismatched-regulation snapshots in AppStateContext", async () => {
+    vi.stubGlobal("fetch", mockStartupFetch());
+
+    function Probe() {
+      const { activeSnapshot, regulationId, setActiveSnapshot, setRegulationId } = useAppState();
+      return (
+        <div>
+          <span data-testid="reg">{regulationId}</span>
+          <span data-testid="snap">{activeSnapshot?.threatModel.sourceSummary ?? "none"}</span>
+          <button type="button" onClick={() => setRegulationId("m-c")}>
+            switch-mc
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setActiveSnapshot({
+                regulationId: "m-d",
+                threatModel: {
+                  regulationId: "m-d",
+                  sourceSummary: "M-D snapshot",
+                  totalTeams: 1,
+                  threats: [],
+                  cores: [],
+                  archetypes: [],
+                  speedLadder: [],
+                  generatedAt: "2027-01-01T00:00:00.000Z",
+                },
+                counterMatrix: {
+                  regulationId: "m-d",
+                  poolSize: 0,
+                  threats: [],
+                  generatedAt: "2027-01-01T00:00:00.000Z",
+                },
+              })
+            }
+          >
+            apply-md
+          </button>
+        </div>
+      );
+    }
+
+    render(
+      <AppStateProvider initialRegulationId="m-d">
+        <Probe />
+      </AppStateProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "switch-mc" }));
+    expect(screen.getByTestId("reg").textContent).toBe("m-c");
+
+    fireEvent.click(screen.getByRole("button", { name: "apply-md" }));
+    expect(screen.getByTestId("snap").textContent).toBe("none");
   });
 });

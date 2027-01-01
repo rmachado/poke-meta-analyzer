@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { parsePokepasteWithMeta } from "@poke-meta-analyzer/shared";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, CheckSquare, Eye, Loader2, Sparkles, Square, Trophy, X } from "lucide-react";
 import { analyzeMeta, fetchProviderTeams } from "../api";
 import { useAppState } from "../state";
@@ -31,6 +32,21 @@ function hostOf(url: string | undefined): string {
 
 function tooltipOf(mon: Team["pokemon"][number]): string {
   return mon.item ? `${mon.species} · ${mon.item}` : mon.species;
+}
+
+function isAbortError(err: unknown): boolean {
+  return err instanceof DOMException
+    ? err.name === "AbortError"
+    : typeof err === "object" && err !== null && (err as { name?: string }).name === "AbortError";
+}
+
+interface ParsedPasteEntry {
+  index: number;
+  raw: string;
+  team: Team | null;
+  warnings: string[];
+  convertedFromEvs: boolean;
+  error: string | null;
 }
 
 export default function TeamPicker() {
@@ -68,6 +84,13 @@ export default function TeamPicker() {
   const [warnings, setWarnings] = useState<string[]>([]);
   const [detailTeam, setDetailTeam] = useState<Team | null>(null);
 
+  // Track in-flight team-list and analysis requests so late responses from an
+  // earlier regulation, provider, or superseded click are aborted and ignored.
+  const teamsAbortRef = useRef<AbortController | null>(null);
+  const teamsGenRef = useRef<number>(0);
+  const analyzeAbortRef = useRef<AbortController | null>(null);
+  const analyzeGenRef = useRef<number>(0);
+
   // Pick a valid provider automatically once GET /api/providers resolves.
   useEffect(() => {
     if (providers.length === 0) return;
@@ -83,13 +106,35 @@ export default function TeamPicker() {
     }
   }, [providers, selectedProviderId]);
 
-  // Clear regulation-scoped provider listings when regulation changes so teams
-  // from a previous regulation cannot leak into queries for the new one.
+  // Abort and clear regulation-scoped team listings when regulation or provider changes.
   useEffect(() => {
+    teamsGenRef.current += 1;
+    teamsAbortRef.current?.abort();
+    teamsAbortRef.current = null;
+    setLoadingTeams(false);
     setFetchedTeams([]);
     setWarnings([]);
     setError("");
+  }, [regulationId, selectedProviderId]);
+
+  // Abort any in-flight analysis when switching regulations so old-regulation
+  // snapshots cannot overwrite the newly selected regulation state.
+  useEffect(() => {
+    analyzeGenRef.current += 1;
+    analyzeAbortRef.current?.abort();
+    analyzeAbortRef.current = null;
+    setAnalyzing(false);
   }, [regulationId]);
+
+  // Cancel any outstanding requests on unmount.
+  useEffect(() => {
+    return () => {
+      teamsGenRef.current += 1;
+      teamsAbortRef.current?.abort();
+      analyzeGenRef.current += 1;
+      analyzeAbortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -112,6 +157,41 @@ export default function TeamPicker() {
     [providers, selectedProviderId],
   );
 
+  // Parse custom pokepastes synchronously using the shared lossless parser so
+  // users can inspect sprites, sets, SPs, and Level-50 stats in TeamDetailsModal.
+  const parsedPastes = useMemo<ParsedPasteEntry[]>(() => {
+    return customPastes.map((raw, index) => {
+      try {
+        const result = parsePokepasteWithMeta(raw, {
+          regulationId,
+          teamId: `pokepaste:local-${index + 1}`,
+          teamName: `Custom paste ${index + 1}`,
+          sourceProvider: "pokepaste",
+        });
+        return {
+          index,
+          raw,
+          team: {
+            ...result.team,
+            name: result.team.name || `Custom paste ${index + 1}`,
+          },
+          warnings: result.warnings,
+          convertedFromEvs: result.convertedFromEvs,
+          error: null,
+        };
+      } catch (err: unknown) {
+        return {
+          index,
+          raw,
+          team: null,
+          warnings: [],
+          convertedFromEvs: false,
+          error: err instanceof Error ? err.message : String(err),
+        };
+      }
+    });
+  }, [customPastes, regulationId]);
+
   // Only teams matching the active regulation count as active provider team inputs.
   const matchingSelectedTeams = useMemo(
     () => selectedTeams.filter((t) => t.regulationId === regulationId),
@@ -128,23 +208,38 @@ export default function TeamPicker() {
 
   async function handleLoadTeams() {
     if (!activeProvider || !canFetchTeamList) return;
+
+    teamsAbortRef.current?.abort();
+    const controller = new AbortController();
+    teamsAbortRef.current = controller;
+    const requestGen = ++teamsGenRef.current;
+
     setLoadingTeams(true);
     setError("");
     setWarnings([]);
     try {
-      const res = await fetchProviderTeams({
-        provider: activeProvider.id,
-        regulationId,
-        dateRange: dateRange.trim() || undefined,
-        eloCutoff: activeProvider.supportsUsage ? eloCutoff : undefined,
-        limit,
-      });
+      const res = await fetchProviderTeams(
+        {
+          provider: activeProvider.id,
+          regulationId,
+          dateRange: dateRange.trim() || undefined,
+          eloCutoff: activeProvider.supportsUsage ? eloCutoff : undefined,
+          limit,
+        },
+        controller.signal,
+      );
+      if (requestGen !== teamsGenRef.current || controller.signal.aborted) return;
       setFetchedTeams(res.teams);
       setWarnings(res.warnings);
     } catch (err: unknown) {
+      if (requestGen !== teamsGenRef.current || controller.signal.aborted || isAbortError(err)) {
+        return;
+      }
       setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setLoadingTeams(false);
+      if (requestGen === teamsGenRef.current && !controller.signal.aborted) {
+        setLoadingTeams(false);
+      }
     }
   }
 
@@ -153,21 +248,41 @@ export default function TeamPicker() {
     if (exists) {
       setSelectedTeams((prev) => prev.filter((item) => item.id !== team.id));
     } else {
-      setSelectedTeams((prev) => (prev.some((item) => item.id === team.id) ? prev : [...prev, team]));
+      setSelectedTeams((prev) =>
+        prev.some((item) => item.id === team.id) ? prev : [...prev, team],
+      );
       setIncludeProviderTeams(true);
+    }
+  }
+
+  function removeCustomPaste(index: number) {
+    const next = customPastes.filter((_, i) => i !== index);
+    setCustomPastes(next);
+    if (next.length === 0) {
+      setIncludeCustomPastes(false);
     }
   }
 
   const activeTeamInputs = includeProviderTeams ? matchingSelectedTeams : [];
   const activePasteInputs = includeCustomPastes ? customPastes : [];
   const useLiveUsage =
-    includeUsageProvider && isUsageProvider && activeTeamInputs.length === 0 && activePasteInputs.length === 0;
+    includeUsageProvider &&
+    isUsageProvider &&
+    !providerNeedsAuth &&
+    activeTeamInputs.length === 0 &&
+    activePasteInputs.length === 0;
 
   const hasValidAnalysisSource =
     activeTeamInputs.length > 0 || activePasteInputs.length > 0 || useLiveUsage;
 
   async function handleAnalyze() {
     if (!hasValidAnalysisSource) return;
+
+    analyzeAbortRef.current?.abort();
+    const controller = new AbortController();
+    analyzeAbortRef.current = controller;
+    const requestGen = ++analyzeGenRef.current;
+
     setAnalyzing(true);
     setError("");
 
@@ -191,12 +306,18 @@ export default function TeamPicker() {
     }
 
     try {
-      const snapshot = await analyzeMeta(req);
+      const snapshot = await analyzeMeta(req, controller.signal);
+      if (requestGen !== analyzeGenRef.current || controller.signal.aborted) return;
       setActiveSnapshot(snapshot);
     } catch (err: unknown) {
+      if (requestGen !== analyzeGenRef.current || controller.signal.aborted || isAbortError(err)) {
+        return;
+      }
       setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setAnalyzing(false);
+      if (requestGen === analyzeGenRef.current && !controller.signal.aborted) {
+        setAnalyzing(false);
+      }
     }
   }
 
@@ -214,9 +335,6 @@ export default function TeamPicker() {
               disabled={configLoading || providers.length === 0}
               onChange={(e) => {
                 setSelectedProviderId(e.target.value as ProviderId);
-                setFetchedTeams([]);
-                setError("");
-                setWarnings([]);
               }}
             >
               {providers.length === 0 && (
@@ -358,8 +476,8 @@ export default function TeamPicker() {
         <div className="flex flex-wrap gap-2">
           {isUsageProvider && (
             <SourcePill
-              checked={includeUsageProvider}
-              disabled={activeTeamInputs.length > 0 || activePasteInputs.length > 0}
+              checked={includeUsageProvider && !providerNeedsAuth}
+              disabled={providerNeedsAuth || activeTeamInputs.length > 0 || activePasteInputs.length > 0}
               label={`${activeProvider?.name ?? "Usage"} live stats (${eloCutoff}+)`}
               onToggle={() => setIncludeUsageProvider((v) => !v)}
             />
@@ -383,21 +501,97 @@ export default function TeamPicker() {
         </p>
       </div>
 
-      {/* Custom Pokepaste input */}
+      {/* Custom Pokepaste input & parsed preview cards */}
       {isPokepaste && (
-        <PasteArea
-          pasted={customPastes}
-          onChange={(nextPastes) => {
-            setCustomPastes(nextPastes);
-            if (nextPastes.length > 0) {
-              setIncludeCustomPastes(true);
-            }
-          }}
-          onClear={() => {
-            setCustomPastes([]);
-            setIncludeCustomPastes(false);
-          }}
-        />
+        <div className="space-y-4">
+          <PasteArea
+            pasted={customPastes}
+            onChange={(nextPastes) => {
+              setCustomPastes(nextPastes);
+              if (nextPastes.length > 0) {
+                setIncludeCustomPastes(true);
+              }
+            }}
+            onClear={() => {
+              setCustomPastes([]);
+              setIncludeCustomPastes(false);
+            }}
+          />
+
+          {parsedPastes.length > 0 && (
+            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold">
+                  Imported pokepastes{" "}
+                  <span className="text-slate-500">({parsedPastes.length})</span>
+                </h2>
+              </div>
+              <div className="space-y-2">
+                {parsedPastes.map((entry) => {
+                  const team = entry.team;
+                  const label = team?.name || `Custom paste ${entry.index + 1}`;
+                  return (
+                    <div
+                      key={`paste-${entry.index}`}
+                      className="flex items-center gap-3 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
+                    >
+                      {team && team.pokemon.length > 0 && (
+                        <div className="flex items-center shrink-0">
+                          {team.pokemon.slice(0, 6).map((p, idx) => (
+                            <Sprite
+                              key={`paste-${entry.index}-${p.speciesId}-${idx}`}
+                              info={p}
+                              size={30}
+                              title={tooltipOf(p)}
+                              className="-ml-1 rounded-full bg-slate-800/80 ring-1 ring-slate-700 first:ml-0"
+                            />
+                          ))}
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-sm font-semibold">{label}</div>
+                        <div className="truncate text-xs text-slate-400">
+                          {entry.error
+                            ? `Parse error: ${entry.error}`
+                            : [
+                                `${team?.pokemon.length ?? 0} mons`,
+                                "pokepaste",
+                                entry.convertedFromEvs ? "converted from EVs" : "",
+                                entry.warnings.length > 0
+                                  ? `${entry.warnings.length} warning(s)`
+                                  : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                        </div>
+                      </div>
+                      {team && team.pokemon.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setDetailTeam(team)}
+                          title="View team details"
+                          aria-label={`View details for ${label}`}
+                          className="rounded-lg border border-slate-700 p-1.5 text-slate-400 hover:bg-slate-800 hover:text-sky-300"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => removeCustomPaste(entry.index)}
+                        title="Remove"
+                        aria-label={`Remove ${label}`}
+                        className="p-1 text-slate-500 hover:text-red-400"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       {/* Provider team grid */}
@@ -647,7 +841,7 @@ function PasteArea({
         value={text}
         onChange={(e) => setText(e.target.value)}
         placeholder={
-          "Garchomp @ Life Orb\nAbility: Rough Skin\nLevel: 50\nEVs: 2 HP / 32 Atk / 32 Spe\nJolly Nature\n- Earthquake\n- Dragon Claw\n- Rock Slide\n- Protect\n\n---\n\n..."
+          "Garchomp @ Life Orb\nAbility: Rough Skin\nLevel: 50\nSPs: 2 HP / 32 Atk / 32 Spe\nJolly Nature\n- Earthquake\n- Dragon Claw\n- Rock Slide\n- Protect\n\n---\n\n..."
         }
       />
       <div className="flex flex-wrap items-center gap-2">
