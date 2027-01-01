@@ -561,6 +561,10 @@ function convertUsageSpreadsToCommon(
     nature: canonicalizeNature(spread.nature),
     sps: clampToChampionsSps(spread.sps),
     percent: clampPercent1(spread.percent),
+    ...(spread.naturePercent !== undefined
+      ? { naturePercent: clampPercent1(spread.naturePercent) }
+      : {}),
+    ...(spread.isMarginal ? { isMarginal: true } : {}),
   }));
 }
 

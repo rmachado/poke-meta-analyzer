@@ -23,6 +23,10 @@ export interface UsageSpread {
   nature: NatureName | "";
   sps: StatLine;
   percent: number;
+  /** Marginal usage % (0..100) for `nature` when reported independently from `sps`. */
+  naturePercent?: number;
+  /** True when `nature` and `sps` were reported independently rather than as a joint spread. */
+  isMarginal?: boolean;
 }
 
 export interface UsageProfile {
@@ -34,6 +38,8 @@ export interface UsageProfile {
   moves: Record<string, number>; // move -> % (0..100)
   teammates: Record<string, number>; // species -> % (0..100)
   spreads: UsageSpread[];
+  /** Independent marginal nature usage % (0..100), when reported separately from spreads. */
+  natures?: Record<string, number>;
   leadsPercent?: number;
 }
 
