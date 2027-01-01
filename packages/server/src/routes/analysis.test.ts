@@ -822,4 +822,133 @@ ${moves.map((m) => `- **${m}**: 90%`).join("\n")}
     expect(body.code).toBe("UPSTREAM_ERROR");
     expect(body.error).toMatch(/Cloudflare challenge/i);
   });
+
+  it("POST /api/analyze rejects mismatched Pikalytics format during auto fallback instead of substituting older regulation", async () => {
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === `${SMOGON_STATS_BASE}/`) {
+        return new Response('<a href="2026-11/">2026-11/</a>', { status: 200 });
+      }
+      if (url.includes("smogon.com/stats/")) {
+        return new Response("not found", { status: 404 });
+      }
+      if (url.endsWith("/ai/pokedex/gen9championsvgc2026regmd")) {
+        return new Response(
+          `## Best 50 Pokemon by Usage\n| Rank | Pokemon |\n| --- | --- |\n| 1 | **Garchomp** |\n`,
+          { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" } },
+        );
+      }
+      // Stale Reg M-B body served at the Reg M-D URL
+      return new Response(
+        `# Garchomp\n| Property | Value |\n| --- | --- |\n| **Format** | gen9championsvgc2026regmb |\n| **Usage** | 41% |\n## Common Moves\n- **Earthquake**: 90%\n`,
+        { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" } },
+      );
+    };
+
+    const app = createApp(undefined, {
+      providerDeps: { fetchImpl: mockFetch, cache: new MemoryCacheStore() },
+    });
+
+    const res = await app.request("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ regulationId: "m-d" }),
+    });
+    expect(res.status).toBe(502);
+    const body = (await res.json()) as { code?: string; error?: string };
+    expect(body.code).toBe("UPSTREAM_CONTRACT_ERROR");
+    expect(body.error).toContain("gen9championsvgc2026regmb");
+    expect(body.error).toContain("gen9championsvgc2026regmd");
+  });
+
+  it("POST /api/analyze fails with 502 instead of returning an empty M-D threat model when Pikalytics index is unparseable or species fail", async () => {
+    const smogon404 = (url: string): Response | null => {
+      if (url === `${SMOGON_STATS_BASE}/`) {
+        return new Response('<a href="2026-11/">2026-11/</a>', { status: 200 });
+      }
+      if (url.includes("smogon.com/stats/")) {
+        return new Response("not found", { status: 404 });
+      }
+      return null;
+    };
+
+    const unparseableApp = createApp(undefined, {
+      providerDeps: {
+        cache: new MemoryCacheStore(),
+        fetchImpl: async (input) => {
+          const url = String(input);
+          return (
+            smogon404(url) ??
+            new Response("# Unrecognized index\n", {
+              status: 200,
+              headers: { "Content-Type": "text/plain; charset=utf-8" },
+            })
+          );
+        },
+      },
+    });
+    const unparseableRes = await unparseableApp.request("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ regulationId: "m-d" }),
+    });
+    expect(unparseableRes.status).toBe(502);
+    expect((await unparseableRes.json()) as { code?: string }).toMatchObject({
+      code: "UPSTREAM_CONTRACT_ERROR",
+    });
+
+    const speciesFailApp = createApp(undefined, {
+      providerDeps: {
+        cache: new MemoryCacheStore(),
+        fetchImpl: async (input) => {
+          const url = String(input);
+          const sm = smogon404(url);
+          if (sm) return sm;
+          if (url.endsWith("/ai/pokedex/gen9championsvgc2026regmd")) {
+            return new Response(
+              `## Best 50 Pokemon by Usage\n| Rank | Pokemon |\n| --- | --- |\n| 1 | **Garchomp** |\n`,
+              { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" } },
+            );
+          }
+          return new Response("upstream failure", { status: 500 });
+        },
+      },
+    });
+    const speciesFailRes = await speciesFailApp.request("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ regulationId: "m-d" }),
+    });
+    expect(speciesFailRes.status).toBe(502);
+    expect((await speciesFailRes.json()) as { code?: string }).toMatchObject({
+      code: "UPSTREAM_ERROR",
+    });
+
+    const all404App = createApp(undefined, {
+      providerDeps: {
+        cache: new MemoryCacheStore(),
+        fetchImpl: async (input) => {
+          const url = String(input);
+          const sm = smogon404(url);
+          if (sm) return sm;
+          if (url.endsWith("/ai/pokedex/gen9championsvgc2026regmd")) {
+            return new Response(
+              `## Best 50 Pokemon by Usage\n| Rank | Pokemon |\n| --- | --- |\n| 1 | **Garchomp** |\n`,
+              { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" } },
+            );
+          }
+          return new Response("not found", { status: 404 });
+        },
+      },
+    });
+    const all404Res = await all404App.request("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ regulationId: "m-d" }),
+    });
+    expect(all404Res.status).toBe(502);
+    expect((await all404Res.json()) as { code?: string }).toMatchObject({
+      code: "UPSTREAM_ERROR",
+    });
+  });
 });

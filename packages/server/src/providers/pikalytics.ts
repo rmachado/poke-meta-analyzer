@@ -22,6 +22,7 @@ import {
 } from "./cache.js";
 import {
   DEFAULT_MAX_CONCURRENCY,
+  UpstreamContractError,
   UpstreamError,
   fetchText,
   mapWithConcurrency,
@@ -555,6 +556,18 @@ export function isCloudflareChallengePage(body: string, headers?: Headers): bool
   return hasCloudflareChallengeMarker(body, headers) || looksLikeHtmlDocument(body, headers);
 }
 
+/**
+ * Extract the declared format identifier from a Pikalytics markdown table row
+ * such as `| **Format** | gen9championsvgc2026regmb |`.
+ */
+export function parsePikalyticsDeclaredFormat(doc: string): string | null {
+  const match = /^\|\s*\*\*Format\*\*\s*\|\s*([^|\r\n]+?)\s*\|/im.exec(doc);
+  const raw = match?.[1]?.trim();
+  if (!raw) return null;
+  const cleaned = raw.replace(/^`|`$/g, "").trim();
+  return cleaned || null;
+}
+
 export class PikalyticsProvider implements MetaProvider {
   readonly id = "pikalytics" as const;
   readonly name = "Pikalytics (usage stats + featured teams)";
@@ -573,11 +586,40 @@ export class PikalyticsProvider implements MetaProvider {
     this.dexFacade = deps?.dexFacade;
   }
 
-  private async fetchMarkdown(path: string, allow404 = false): Promise<string | null> {
+  private assertDeclaredFormat(
+    doc: string,
+    expectedFormatId: string | undefined,
+    path: string,
+    url: string,
+    status?: number,
+  ): void {
+    if (!expectedFormatId) return;
+    const declaredFormat = parsePikalyticsDeclaredFormat(doc);
+    if (declaredFormat && normalizeId(declaredFormat) !== normalizeId(expectedFormatId)) {
+      throw new UpstreamContractError(
+        `Pikalytics returned format "${declaredFormat}" for requested format "${expectedFormatId}" (${path}). Refusing to substitute a mismatched regulation.`,
+        { provider: this.id, url, status },
+      );
+    }
+  }
+
+  private async fetchMarkdown(
+    path: string,
+    options?: {
+      allow404?: boolean;
+      expectedFormatId?: string;
+      validate?: (doc: string) => void;
+    },
+  ): Promise<string | null> {
+    const allow404 = options?.allow404 ?? false;
     const url = `${PIKALYTICS_BASE}${path}`;
     const cacheKey = `pikalytics:md:${path}`;
     const cached = await this.cache.get(cacheKey);
-    if (cached !== null) return cached;
+    if (cached !== null) {
+      this.assertDeclaredFormat(cached, options?.expectedFormatId, path, url);
+      options?.validate?.(cached);
+      return cached;
+    }
 
     const res = await fetchText(url, {
       fetchImpl: this.fetchImpl,
@@ -611,6 +653,9 @@ export class PikalyticsProvider implements MetaProvider {
       );
     }
 
+    this.assertDeclaredFormat(res.text, options?.expectedFormatId, path, url, res.status);
+    options?.validate?.(res.text);
+
     await this.cache.set(cacheKey, res.text, PIKALYTICS_TTL_SECONDS);
     return res.text;
   }
@@ -622,16 +667,12 @@ export class PikalyticsProvider implements MetaProvider {
   ): Promise<UsageProfile | null> {
     const slug = toPikalyticsSlug(speciesName, regulationId, this.dexFacade);
     if (!slug) return null;
-    try {
-      const doc = await this.fetchMarkdown(`/ai/pokedex/${formatId}/${slug}`, true);
-      if (!doc) return null;
-      return parsePikalyticsPokemonDoc(doc, speciesName, regulationId, this.dexFacade);
-    } catch (err) {
-      if (err instanceof PikalyticsChallengeError) {
-        throw err;
-      }
-      return null;
-    }
+    const doc = await this.fetchMarkdown(`/ai/pokedex/${formatId}/${slug}`, {
+      allow404: true,
+      expectedFormatId: formatId,
+    });
+    if (!doc) return null;
+    return parsePikalyticsPokemonDoc(doc, speciesName, regulationId, this.dexFacade);
   }
 
   async getUsage(opts: GetUsageOptions): Promise<Record<string, UsageProfile>> {
@@ -647,15 +688,28 @@ export class PikalyticsProvider implements MetaProvider {
       return profile ? { [profile.speciesId]: profile } : {};
     }
 
-    const indexDoc = await this.fetchMarkdown(`/ai/pokedex/${formatId}`);
+    const indexPath = `/ai/pokedex/${formatId}`;
+    const indexUrl = `${PIKALYTICS_AI_POKEDEX}/${formatId}`;
+    let topRows: PikalyticsTopPokemonRow[] = [];
+    const indexDoc = await this.fetchMarkdown(indexPath, {
+      expectedFormatId: formatId,
+      validate: (doc) => {
+        topRows = parsePikalyticsTopPokemon(doc);
+        if (topRows.length === 0) {
+          throw new UpstreamContractError(
+            `Pikalytics index for ${formatId} contained no parseable "Best 50 Pokemon by Usage" rows.`,
+            { provider: this.id, url: indexUrl },
+          );
+        }
+      },
+    });
     if (indexDoc === null) {
       throw new UpstreamError(`Missing Pikalytics index for ${formatId}.`, {
-        url: `${PIKALYTICS_AI_POKEDEX}/${formatId}`,
+        url: indexUrl,
         status: 404,
       });
     }
 
-    const topRows = parsePikalyticsTopPokemon(indexDoc);
     const selectedRows =
       opts.limit !== undefined && Number.isFinite(opts.limit) && opts.limit > 0
         ? topRows.slice(0, Math.floor(opts.limit))
@@ -672,6 +726,12 @@ export class PikalyticsProvider implements MetaProvider {
         table[profile.speciesId] = profile;
       }
     }
+    if (Object.keys(table).length === 0) {
+      throw new UpstreamError(
+        `Pikalytics returned zero usable species profiles for ${formatId} (attempted ${selectedRows.length} species).`,
+        { url: indexUrl },
+      );
+    }
     return table;
   }
 
@@ -680,7 +740,9 @@ export class PikalyticsProvider implements MetaProvider {
     const formatId = reg.pikalyticsFormatId;
     const limit = Math.max(1, Math.min(opts.limit ?? 30, 100));
 
-    const indexDoc = await this.fetchMarkdown(`/ai/pokedex/${formatId}`);
+    const indexDoc = await this.fetchMarkdown(`/ai/pokedex/${formatId}`, {
+      expectedFormatId: formatId,
+    });
     if (!indexDoc) return [];
 
     const rows = parsePikalyticsRecentTeams(indexDoc);
