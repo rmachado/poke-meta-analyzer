@@ -2,6 +2,7 @@ import { z } from "zod";
 import { RegulationIdSchema } from "../formats/registry.js";
 import { PokemonSetSchema, TeamSchema } from "./domain.js";
 import { CHAMPIONS_MAX_STAT_SP, NatureNameSchema, SpSpreadSchema } from "./stats.js";
+import { ValidationResultSchema } from "./validation.js";
 
 export const PercentSchema = z.number().min(0).max(100);
 export const PercentDistributionSchema = z.record(z.string(), PercentSchema);
@@ -69,3 +70,225 @@ export const ThreatModelSchema = z.object({
   generatedAt: z.string().min(1),
 });
 export type ThreatModel = z.infer<typeof ThreatModelSchema>;
+
+export const CounterRoleSchema = z.enum([
+  "ohko-check",
+  "bulky-check",
+  "speed-control",
+  "redirector",
+  "fake-out-pivot",
+  "weather-setter",
+]);
+export type CounterRole = z.infer<typeof CounterRoleSchema>;
+
+export const SpeedRelationSchema = z.enum(["outspeeds", "slower", "tie"]);
+export type SpeedRelation = z.infer<typeof SpeedRelationSchema>;
+
+export const SurviveVerdictSchema = z.enum(["always", "roll", "never"]);
+export type SurviveVerdict = z.infer<typeof SurviveVerdictSchema>;
+
+export const MatchupVerdictSchema = z.enum(["favored", "even", "unfavored"]);
+export type MatchupVerdict = z.infer<typeof MatchupVerdictSchema>;
+
+export const KoChanceSummarySchema = z.object({
+  n: z.number().int().min(0).max(4),
+  chance: z.number().min(0).max(1),
+  text: z.string(),
+});
+
+export const DamageCalcSummarySchema = z.object({
+  move: z.string(),
+  moveType: z.string(),
+  category: z.enum(["Physical", "Special", "Status"]),
+  rolls: z.array(z.number()),
+  minDamage: z.number(),
+  maxDamage: z.number(),
+  minPercent: z.number(),
+  maxPercent: z.number(),
+  defenderHp: z.number(),
+  effectiveness: z.number(),
+  koChance: KoChanceSummarySchema,
+  desc: z.string(),
+});
+
+export const CounterCandidateSchema = z.object({
+  pokemon: PokemonSetSchema,
+  threatSpecies: z.string().min(1),
+  threatSpeciesId: z.string().min(1),
+  bestAttack: DamageCalcSummarySchema,
+  threatReturn: DamageCalcSummarySchema,
+  surviveVerdict: SurviveVerdictSchema,
+  survivesTwoHits: z.boolean(),
+  speedNormal: SpeedRelationSchema,
+  speedTailwind: SpeedRelationSchema,
+  speedTrickRoom: SpeedRelationSchema,
+  roles: z.array(CounterRoleSchema),
+  matchupTier: z.number().int().min(0).max(4),
+  surviveTier: z.number().int().min(0).max(3),
+  speedTier: z.number().int().min(0).max(2),
+  usagePercent: PercentSchema,
+  score: z.number(),
+  isFromUsage: z.boolean(),
+});
+export type CounterCandidate = z.infer<typeof CounterCandidateSchema>;
+
+export const ThreatCounterReportSchema = z.object({
+  threatSpecies: z.string().min(1),
+  threatSpeciesId: z.string().min(1),
+  usagePercent: PercentSchema,
+  threatPokemon: PokemonSetSchema,
+  counters: z.array(CounterCandidateSchema),
+});
+export type ThreatCounterReport = z.infer<typeof ThreatCounterReportSchema>;
+
+export const CounterMatrixSchema = z.object({
+  regulationId: RegulationIdSchema,
+  poolSize: z.number().int().nonnegative(),
+  threats: z.array(ThreatCounterReportSchema),
+  generatedAt: z.string().min(1),
+});
+export type CounterMatrix = z.infer<typeof CounterMatrixSchema>;
+
+export const PlaystyleTagSchema = z.enum([
+  "rain",
+  "sun",
+  "sand",
+  "snow",
+  "trick-room",
+  "tailwind",
+  "screens",
+  "hyper-offense",
+  "balance",
+]);
+export type PlaystyleTag = z.infer<typeof PlaystyleTagSchema>;
+
+export const PlaystyleDetailsSchema = z.object({
+  weatherSetters: z.array(
+    z.object({
+      species: z.string(),
+      weather: z.enum(["Rain", "Sun", "Sand", "Snow"]),
+      via: z.string(),
+    }),
+  ),
+  trickRoomSetters: z.array(z.string()),
+  slowPokemon: z.array(
+    z.object({
+      species: z.string(),
+      baseSpeed: z.number().int().nonnegative(),
+      effectiveSpeed: z.number().int().nonnegative(),
+    }),
+  ),
+  tailwindSetters: z.array(z.string()),
+  screenSetters: z.array(
+    z.object({
+      species: z.string(),
+      moves: z.array(z.string()),
+    }),
+  ),
+  offensivePokemonCount: z.number().int().nonnegative(),
+});
+export type PlaystyleDetails = z.infer<typeof PlaystyleDetailsSchema>;
+
+export const PlaystyleDetectionResultSchema = z.object({
+  primary: PlaystyleTagSchema,
+  styles: z.array(PlaystyleTagSchema),
+  scores: z.record(z.string(), z.number()),
+  reasons: z.array(z.string()),
+  details: PlaystyleDetailsSchema,
+});
+export type PlaystyleDetectionResult = z.infer<typeof PlaystyleDetectionResultSchema>;
+
+export const DefensiveTypeEntrySchema = z.object({
+  type: z.string().min(1),
+  weakCount: z.number().int().nonnegative(),
+  quadWeakCount: z.number().int().nonnegative(),
+  resistCount: z.number().int().nonnegative(),
+  immuneCount: z.number().int().nonnegative(),
+  weakPokemon: z.array(z.string()),
+  resistPokemon: z.array(z.string()),
+  immunePokemon: z.array(z.string()),
+  metaThreatCount: z.number().int().nonnegative(),
+  metaPrevalencePercent: PercentSchema,
+  isRedFlag: z.boolean(),
+});
+export type DefensiveTypeEntry = z.infer<typeof DefensiveTypeEntrySchema>;
+
+export const DefensiveRedFlagSchema = z.object({
+  type: z.string().min(1),
+  weakCount: z.number().int().nonnegative(),
+  metaThreatCount: z.number().int().nonnegative(),
+  metaPrevalencePercent: PercentSchema,
+  weakPokemon: z.array(z.string()),
+  reason: z.string(),
+});
+export type DefensiveRedFlag = z.infer<typeof DefensiveRedFlagSchema>;
+
+export const DefensiveProfileSchema = z.object({
+  types: z.array(DefensiveTypeEntrySchema),
+  redFlags: z.array(DefensiveRedFlagSchema),
+});
+export type DefensiveProfile = z.infer<typeof DefensiveProfileSchema>;
+
+export const OffensiveCoverageEntrySchema = z.object({
+  threatSpecies: z.string().min(1),
+  threatSpeciesId: z.string().min(1),
+  usagePercent: PercentSchema,
+  bestAttackerSlot: z.number().int().nonnegative(),
+  bestAttackerSpecies: z.string(),
+  bestMove: z.string(),
+  maxEffectiveness: z.number(),
+  bestCalc: DamageCalcSummarySchema,
+  hasOhkoAnswer: z.boolean(),
+  has2hkoAnswer: z.boolean(),
+  hasSuperEffective: z.boolean(),
+  isCoverageGap: z.boolean(),
+});
+export type OffensiveCoverageEntry = z.infer<typeof OffensiveCoverageEntrySchema>;
+
+export const OffensiveCoverageSchema = z.object({
+  threats: z.array(OffensiveCoverageEntrySchema),
+  coverageGaps: z.array(OffensiveCoverageEntrySchema),
+});
+export type OffensiveCoverage = z.infer<typeof OffensiveCoverageSchema>;
+
+export const MatchupCellSchema = z.object({
+  teamSlot: z.number().int().nonnegative(),
+  teamSpecies: z.string(),
+  threatIndex: z.number().int().nonnegative(),
+  threatSpecies: z.string(),
+  threatSpeciesId: z.string(),
+  bestAttack: DamageCalcSummarySchema,
+  threatReturn: DamageCalcSummarySchema,
+  surviveVerdict: SurviveVerdictSchema,
+  speedNormal: SpeedRelationSchema,
+  speedTailwind: SpeedRelationSchema,
+  speedTrickRoom: SpeedRelationSchema,
+  verdict: MatchupVerdictSchema,
+});
+export type MatchupCell = z.infer<typeof MatchupCellSchema>;
+
+export const MatchupMatrixSchema = z.object({
+  teamSpecies: z.array(z.string()),
+  threatSpecies: z.array(z.string()),
+  cells: z.array(z.array(MatchupCellSchema)),
+});
+export type MatchupMatrix = z.infer<typeof MatchupMatrixSchema>;
+
+export const InterleavedSpeedEntrySchema = SpeedLadderEntrySchema.extend({
+  source: z.enum(["team", "meta"]),
+  teamSlot: z.number().int().nonnegative().optional(),
+});
+export type InterleavedSpeedEntry = z.infer<typeof InterleavedSpeedEntrySchema>;
+
+export const TeamEvaluationSchema = z.object({
+  regulationId: RegulationIdSchema,
+  team: TeamSchema,
+  validation: ValidationResultSchema,
+  playstyle: PlaystyleDetectionResultSchema,
+  defensiveProfile: DefensiveProfileSchema,
+  offensiveCoverage: OffensiveCoverageSchema,
+  matchupMatrix: MatchupMatrixSchema,
+  interleavedSpeedLadder: z.array(InterleavedSpeedEntrySchema),
+  generatedAt: z.string().min(1),
+});
+export type TeamEvaluation = z.infer<typeof TeamEvaluationSchema>;

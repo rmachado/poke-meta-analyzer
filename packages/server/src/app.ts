@@ -39,6 +39,7 @@ import {
 } from "./env.js";
 import { AppError, type AppErrorStatus } from "./errors.js";
 import { createProviders, type ProviderDeps } from "./providers/index.js";
+import { registerAnalysisRoutes } from "./routes/analysis.js";
 import { registerProviderRoutes } from "./routes/providers.js";
 
 export { AppError, type AppErrorStatus };
@@ -247,6 +248,7 @@ export function createApp(
   });
 
   registerProviderRoutes(app, providers, defaults);
+  registerAnalysisRoutes(app, providers, defaults);
 
   app.notFound((c) => {
     const body: ApiErrorResponse = {
