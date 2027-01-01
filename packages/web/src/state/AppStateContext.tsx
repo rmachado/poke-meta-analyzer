@@ -122,24 +122,11 @@ function writeStoredSnapshot(snapshot: AnalyzeResponse | null): void {
     try {
       sessionStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(snapshot));
     } catch {
-      // Full legal-roster counter matrices can exceed sessionStorage's ~5MB quota.
-      // Fall back to keeping the full ThreatModel + top 10 counters per threat so
-      // reloads still preserve the active snapshot while React state retains all rows.
-      const compact: AnalyzeResponse = {
-        ...snapshot,
-        counterMatrix: {
-          ...snapshot.counterMatrix,
-          threats: snapshot.counterMatrix.threats.map((threat) => ({
-            ...threat,
-            counters: threat.counters.slice(0, 10),
-          })),
-        },
-      };
-      try {
-        sessionStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(compact));
-      } catch {
-        sessionStorage.removeItem(SNAPSHOT_STORAGE_KEY);
-      }
+      // Never persist a truncated matrix as though it were complete (which would
+      // silently break client-side counter filters after reload). Remove any stale
+      // snapshot so reload cleanly prompts for reanalysis while React state keeps
+      // the full snapshot during the current session.
+      sessionStorage.removeItem(SNAPSHOT_STORAGE_KEY);
     }
   } catch {
     // ignore storage quota/privacy mode failures
