@@ -29,6 +29,7 @@ import {
 
 interface SpSpreadEditorProps {
   teamId: string;
+  teamEpoch: number;
   slotIndex: number;
   pokemon: PokemonSet;
   baseStats: StatLine;
@@ -39,6 +40,7 @@ interface SpSpreadEditorProps {
     teamId: string,
     slotIndex: number,
     expectedSpeciesId: string,
+    expectedEpoch: number,
     updater: (current: PokemonSet) => PokemonSet,
   ) => void;
   onNotify: (message: string, tone?: "success" | "info" | "warning" | "error") => void;
@@ -48,6 +50,7 @@ interface SpSpreadEditorProps {
 
 export default function SpSpreadEditor({
   teamId,
+  teamEpoch,
   slotIndex,
   pokemon,
   baseStats,
@@ -66,12 +69,14 @@ export default function SpSpreadEditor({
   const spreadReqSeqRef = useRef(0);
   const spreadContextRef = useRef({
     teamId,
+    teamEpoch,
     slotIndex,
     speciesId: pokemon.speciesId,
     regulationId,
   });
   spreadContextRef.current = {
     teamId,
+    teamEpoch,
     slotIndex,
     speciesId: pokemon.speciesId,
     regulationId,
@@ -84,7 +89,7 @@ export default function SpSpreadEditor({
     setLoadingSpread(false);
   }
 
-  // Cancel any in-flight spread fetch when switching team, slot, species, or regulation, or unmounting.
+  // Cancel any in-flight spread fetch when switching team, replacement epoch, slot, species, or regulation, or unmounting.
   useEffect(() => {
     cancelPendingSpreadImport();
     return () => {
@@ -92,7 +97,7 @@ export default function SpSpreadEditor({
       spreadAbortRef.current?.abort();
       spreadAbortRef.current = null;
     };
-  }, [teamId, slotIndex, pokemon.speciesId, regulationId]);
+  }, [teamId, teamEpoch, slotIndex, pokemon.speciesId, regulationId]);
 
   const usedSp = totalSp(pokemon.sps);
   const remaining = CHAMPIONS_MAX_TOTAL_SP - usedSp;
@@ -199,6 +204,7 @@ export default function SpSpreadEditor({
     const reqSeq = ++spreadReqSeqRef.current;
     const requestContext = {
       teamId,
+      teamEpoch,
       slotIndex,
       speciesId: pokemon.speciesId,
       species: pokemon.species,
@@ -210,6 +216,7 @@ export default function SpSpreadEditor({
       const cur = spreadContextRef.current;
       return (
         cur.teamId === requestContext.teamId &&
+        cur.teamEpoch === requestContext.teamEpoch &&
         cur.slotIndex === requestContext.slotIndex &&
         cur.speciesId === requestContext.speciesId &&
         cur.regulationId === requestContext.regulationId
@@ -230,12 +237,13 @@ export default function SpSpreadEditor({
         onNotify(`No meta spread found for ${requestContext.species}.`, "info");
         return;
       }
-      // Merge ONLY the fetched nature/SP spread into the latest authoritative set so
-      // intervening item, ability, or move edits made while fetching are never reverted.
+      // Merge ONLY the fetched nature/SP spread into the latest authoritative set matching
+      // the exact replacement epoch so intervening edits or replaced teams are never reverted.
       onPatchSlot(
         requestContext.teamId,
         requestContext.slotIndex,
         requestContext.speciesId,
+        requestContext.teamEpoch,
         (current) => ({
           ...current,
           ...(top.nature ? { nature: top.nature } : {}),

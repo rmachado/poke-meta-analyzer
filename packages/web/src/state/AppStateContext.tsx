@@ -300,6 +300,8 @@ export interface AppStateContextValue {
   teams: Team[];
   /** Currently selected team for the active regulation. */
   activeTeam: Team;
+  /** Monotonic revision incremented on in-place team replacement or slot removal/shift. */
+  activeTeamEpoch: number;
   createTeam: (name?: string) => Team;
   duplicateTeam: (teamId: string) => Team | null;
   renameTeam: (teamId: string, name: string) => void;
@@ -312,6 +314,7 @@ export interface AppStateContextValue {
     teamId: string,
     slotIndex: number,
     expectedSpeciesId: string,
+    expectedEpoch: number,
     updater: (current: PokemonSet) => PokemonSet,
   ) => void;
   removeTeamSlot: (slotIndex: number) => void;
@@ -365,6 +368,8 @@ export function AppStateProvider({
     const startReg = initialRegulationId ?? readStoredRegulationId() ?? DEFAULT_REGULATION;
     return readStoredWorkspace(startReg);
   });
+  const [teamEpochById, setTeamEpochById] = useState<Record<string, number>>({});
+  const teamEpochRef = useRef<Record<string, number>>({});
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [configLoading, setConfigLoading] = useState<boolean>(true);
   const [configError, setConfigError] = useState<string>("");
@@ -575,28 +580,33 @@ export function AppStateProvider({
     [commitWorkspace],
   );
 
+  const bumpTeamEpoch = useCallback((teamId: string) => {
+    const next = (teamEpochRef.current[teamId] ?? 0) + 1;
+    teamEpochRef.current = { ...teamEpochRef.current, [teamId]: next };
+    setTeamEpochById(teamEpochRef.current);
+  }, []);
+
   const replaceActiveTeamPokemon = useCallback(
     (pokemon: PokemonSet[], opts?: { name?: string }) => {
       const regId = regulationIdRef.current;
       const sliced = pokemon.slice(0, MAX_TEAM_SIZE);
-      commitWorkspace((prev) => {
-        const ensured = ensureRegulationHasTeam(prev, regId);
-        const activeId = ensured.activeTeamIdByReg[regId]!;
-        return {
-          ...ensured,
-          teams: ensured.teams.map((t) =>
-            t.id === activeId
-              ? {
-                  ...t,
-                  pokemon: sliced,
-                  ...(opts?.name?.trim() ? { name: opts.name.trim() } : {}),
-                }
-              : t,
-          ),
-        };
-      });
+      const ensured = ensureRegulationHasTeam(workspaceRef.current, regId);
+      const activeId = ensured.activeTeamIdByReg[regId]!;
+      bumpTeamEpoch(activeId);
+      commitWorkspace(() => ({
+        ...ensured,
+        teams: ensured.teams.map((t) =>
+          t.id === activeId
+            ? {
+                ...t,
+                pokemon: sliced,
+                ...(opts?.name?.trim() ? { name: opts.name.trim() } : {}),
+              }
+            : t,
+        ),
+      }));
     },
-    [commitWorkspace],
+    [bumpTeamEpoch, commitWorkspace],
   );
 
   const importTeamAsNew = useCallback(
@@ -649,9 +659,12 @@ export function AppStateProvider({
       teamId: string,
       slotIndex: number,
       expectedSpeciesId: string,
+      expectedEpoch: number,
       updater: (current: PokemonSet) => PokemonSet,
     ) => {
       if (slotIndex < 0 || slotIndex >= MAX_TEAM_SIZE) return;
+      const currentEpoch = teamEpochRef.current[teamId] ?? 0;
+      if (currentEpoch !== expectedEpoch) return;
       commitWorkspace((prev) => ({
         ...prev,
         teams: prev.teams.map((t) => {
@@ -670,20 +683,19 @@ export function AppStateProvider({
   const removeTeamSlot = useCallback(
     (slotIndex: number) => {
       const regId = regulationIdRef.current;
-      commitWorkspace((prev) => {
-        const ensured = ensureRegulationHasTeam(prev, regId);
-        const activeId = ensured.activeTeamIdByReg[regId]!;
-        return {
-          ...ensured,
-          teams: ensured.teams.map((t) =>
-            t.id === activeId
-              ? { ...t, pokemon: t.pokemon.filter((_, idx) => idx !== slotIndex) }
-              : t,
-          ),
-        };
-      });
+      const ensured = ensureRegulationHasTeam(workspaceRef.current, regId);
+      const activeId = ensured.activeTeamIdByReg[regId]!;
+      bumpTeamEpoch(activeId);
+      commitWorkspace(() => ({
+        ...ensured,
+        teams: ensured.teams.map((t) =>
+          t.id === activeId
+            ? { ...t, pokemon: t.pokemon.filter((_, idx) => idx !== slotIndex) }
+            : t,
+        ),
+      }));
     },
-    [commitWorkspace],
+    [bumpTeamEpoch, commitWorkspace],
   );
 
   const addPokemonToTeam = useCallback(
@@ -765,6 +777,8 @@ export function AppStateProvider({
     [workspace, regulationId],
   );
 
+  const activeTeamEpoch = teamEpochById[activeTeam.id] ?? 0;
+
   const draftTeam = activeTeam.pokemon;
 
   const value = useMemo<AppStateContextValue>(
@@ -780,6 +794,7 @@ export function AppStateProvider({
       setActiveSnapshot,
       teams,
       activeTeam,
+      activeTeamEpoch,
       createTeam,
       duplicateTeam,
       renameTeam,
@@ -812,6 +827,7 @@ export function AppStateProvider({
       setActiveSnapshot,
       teams,
       activeTeam,
+      activeTeamEpoch,
       createTeam,
       duplicateTeam,
       renameTeam,
