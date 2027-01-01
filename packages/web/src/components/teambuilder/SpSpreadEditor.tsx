@@ -22,6 +22,7 @@ import { Badge, Button, Input, Label, NativeSelect, Progress } from "../ui";
 import {
   STAT_LABELS,
   applySpreadPreset,
+  buildUsageByIdMap,
   clampIvInput,
   clampSpInput,
   formatNatureOption,
@@ -108,6 +109,25 @@ export default function SpSpreadEditor({
 
   const natureMod = pokemon.nature ? NATURE_MODIFIERS[pokemon.nature] : {};
 
+  const sortedNatures = useMemo(() => {
+    const usageById = buildUsageByIdMap(metaUsage?.natureDistribution);
+    const hasNatureUsage = usageById.size > 0;
+    return [...NATURE_NAMES]
+      .map((nature) => {
+        const key = nature.toLowerCase();
+        const usagePercent = usageById.get(key) ?? 0;
+        return {
+          nature,
+          usagePercent,
+          showPercent: hasNatureUsage && usagePercent > 0,
+        };
+      })
+      .sort((a, b) => {
+        if (b.usagePercent !== a.usagePercent) return b.usagePercent - a.usagePercent;
+        return a.nature.localeCompare(b.nature);
+      });
+  }, [metaUsage?.natureDistribution]);
+
   const { rawStats, effectiveNotes } = useMemo(() => {
     const raw = calcStats(baseStats, pokemon.sps, pokemon.nature, {
       ivs: pokemon.ivs,
@@ -175,6 +195,47 @@ export default function SpSpreadEditor({
     onChange(rest);
   }
 
+  const sortedSpreads = useMemo(() => {
+    const spreads = metaUsage?.commonSpreads ?? [];
+    return [...spreads].sort((a, b) => b.percent - a.percent);
+  }, [metaUsage?.commonSpreads]);
+
+  const matchedSpreadIndex = useMemo(() => {
+    const idx = sortedSpreads.findIndex(
+      (s) =>
+        (!s.nature || s.nature === pokemon.nature) &&
+        STAT_KEYS.every((k) => s.sps[k] === pokemon.sps[k]),
+    );
+    return idx >= 0 ? String(idx) : "";
+  }, [sortedSpreads, pokemon.nature, pokemon.sps]);
+
+  function handleSelectMetaSpread(indexValue: string) {
+    const idx = Number.parseInt(indexValue, 10);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= sortedSpreads.length) return;
+    const spread = sortedSpreads[idx];
+    if (!spread) return;
+    cancelPendingSpreadImport();
+    onChange({
+      ...pokemon,
+      ...(spread.nature ? { nature: spread.nature } : {}),
+      sps: { ...spread.sps },
+    });
+    onNotify(
+      `Applied meta spread for ${pokemon.species} (${spread.percent.toFixed(1)}% usage).`,
+      "success",
+    );
+  }
+
+  function formatSpreadOptionLabel(spread: (typeof sortedSpreads)[number]): string {
+    const parts = STAT_KEYS.filter((k) => spread.sps[k] > 0).map(
+      (k) => `${spread.sps[k]} ${STAT_LABELS[k]}`,
+    );
+    const spreadText = parts.length > 0 ? parts.join(" / ") : "0 SP";
+    const natureLabel = spread.nature || "Neutral";
+    const marginal = spread.isMarginal ? " · marginal" : "";
+    return `${natureLabel} · ${spreadText} · ${spread.percent.toFixed(1)}%${marginal}`;
+  }
+
   function handlePreset(preset: SpreadPresetId) {
     cancelPendingSpreadImport();
     onChange({
@@ -184,7 +245,7 @@ export default function SpSpreadEditor({
   }
 
   async function handleImportTopMetaSpread() {
-    const localSpread = metaUsage?.commonSpreads[0];
+    const localSpread = sortedSpreads[0];
     if (localSpread) {
       cancelPendingSpreadImport();
       onChange({
@@ -312,16 +373,17 @@ export default function SpSpreadEditor({
             ref={natureSelectRef}
             aria-label="Nature"
             value={pokemon.nature}
-            wrapperClassName="w-44"
+            wrapperClassName="w-52"
             onChange={(e) => {
               cancelPendingSpreadImport();
               onChange({ ...pokemon, nature: e.target.value as NatureName | "" });
             }}
           >
             <option value="">None</option>
-            {NATURE_NAMES.map((nature) => (
+            {sortedNatures.map(({ nature, usagePercent, showPercent }) => (
               <option key={nature} value={nature}>
                 {formatNatureOption(nature)}
+                {showPercent ? ` · ${usagePercent.toFixed(1)}%` : ""}
               </option>
             ))}
           </NativeSelect>
@@ -343,46 +405,49 @@ export default function SpSpreadEditor({
         <Progress value={barPercent} className="mt-2 h-2.5" indicatorClassName={budgetTone.bar} />
       </div>
 
-      {/* One-click spread presets */}
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          onClick={() => handlePreset("max-offense-speed")}
+      {/* Meta SP spread selector (sorted by usage) & actions */}
+      <div className="flex flex-wrap items-center gap-2">
+        <NativeSelect
+          aria-label="Meta SP spread"
+          value={matchedSpreadIndex}
+          disabled={sortedSpreads.length === 0}
+          onChange={(e) => handleSelectMetaSpread(e.target.value)}
+          className="h-9 text-xs"
+          wrapperClassName="min-w-[230px] flex-1"
         >
-          Max Offense + Speed
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          onClick={() => handlePreset("bulky-offense")}
-        >
-          Bulky Offense
-        </Button>
+          <option value="">
+            {sortedSpreads.length > 0
+              ? `Meta SP spreads (${sortedSpreads.length})`
+              : "No meta spreads loaded"}
+          </option>
+          {sortedSpreads.map((spread, idx) => (
+            <option key={`${spread.nature}-${idx}-${spread.percent}`} value={String(idx)}>
+              {formatSpreadOptionLabel(spread)}
+            </option>
+          ))}
+        </NativeSelect>
         <Button
           type="button"
           variant="primary-soft"
-          size="xs"
+          size="sm"
           onClick={handleImportTopMetaSpread}
           disabled={loadingSpread}
         >
           {loadingSpread ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
-            <Download className="h-3.5 w-3.5" />
+            <Download className="h-4 w-4" />
           )}
           Import Top Meta Spread
         </Button>
         <Button
           type="button"
           variant="outline"
-          size="xs"
+          size="sm"
           onClick={() => handlePreset("reset")}
           className="text-muted-foreground hover:border-rose-500/50 hover:text-rose-200"
         >
-          <RotateCcw className="h-3.5 w-3.5" />
+          <RotateCcw className="h-4 w-4" />
           Reset (0 SP)
         </Button>
       </div>

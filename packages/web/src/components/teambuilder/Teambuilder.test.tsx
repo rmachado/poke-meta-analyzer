@@ -81,6 +81,11 @@ function makeSnapshotWithIncinUsage(): AnalyzeResponse {
           teammates: { Rillaboom: 54.0 },
           commonSpreads: [
             {
+              nature: "Adamant",
+              sps: { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 },
+              percent: 18.5,
+            },
+            {
               nature: "Careful",
               sps: { hp: 32, atk: 0, def: 16, spa: 0, spd: 18, spe: 0 },
               percent: 42.3,
@@ -177,6 +182,28 @@ describe("Interactive Champions Teambuilder", () => {
     fireEvent.change(speciesInput, { target: { value: "Incineroar" } });
     fireEvent.mouseDown(await screen.findByRole("option", { name: /Incineroar/ }));
 
+    // 1b. Verify held items, abilities, and natures are sorted by usage % first
+    const itemPicker = screen.getByTestId("item-picker");
+    fireEvent.focus(itemPicker);
+    const itemListbox = await screen.findByRole("listbox", { name: "Item options" });
+    const firstItemOption = within(itemListbox).getAllByRole("option")[0];
+    expect(firstItemOption?.textContent).toContain("Sitrus Berry");
+    expect(firstItemOption?.textContent).toContain("64.0%");
+    fireEvent.keyDown(itemPicker, { key: "Escape" });
+
+    const incinAbilityPicker = screen.getByTestId("ability-picker");
+    fireEvent.focus(incinAbilityPicker);
+    const incinAbilityListbox = await screen.findByRole("listbox", { name: "Ability options" });
+    const firstAbilityOpt = within(incinAbilityListbox).getAllByRole("option")[0];
+    expect(firstAbilityOpt?.textContent).toContain("Intimidate");
+    expect(firstAbilityOpt?.textContent).toContain("99.0%");
+    expect(firstAbilityOpt?.textContent).toMatch(/attack/i);
+    fireEvent.keyDown(incinAbilityPicker, { key: "Escape" });
+
+    const incinNatureSelect = screen.getByLabelText("Nature") as HTMLSelectElement;
+    expect(incinNatureSelect.options[1]?.textContent).toContain("Careful");
+    expect(incinNatureSelect.options[1]?.textContent).toContain("42.3%");
+
     // 2. Verify ranked moves (Fake Out 96.4% first) & duplicate prevention
     const move0 = screen.getByTestId("move-picker-0");
     fireEvent.focus(move0);
@@ -204,10 +231,15 @@ describe("Interactive Champions Teambuilder", () => {
     fireEvent.mouseDown(await screen.findByRole("option", { name: /Charizard-Mega-X/ }));
 
     expect((screen.getByTestId("item-picker") as HTMLInputElement).value).toBe("Charizardite X");
-    const abilitySelect = screen.getByLabelText("Ability") as HTMLSelectElement;
-    const abilityLabels = Array.from(abilitySelect.options).map((o) => o.textContent);
+    const abilityPicker = screen.getByTestId("ability-picker");
+    fireEvent.focus(abilityPicker);
+    const abilityListbox = await screen.findByRole("listbox", { name: "Ability options" });
+    const abilityLabels = within(abilityListbox)
+      .getAllByRole("option")
+      .map((o) => o.textContent);
     expect(abilityLabels.some((t) => t?.includes("Blaze") && t.includes("Pre-Mega"))).toBe(true);
     expect(abilityLabels.some((t) => t?.includes("Tough Claws") && t.includes("Mega"))).toBe(true);
+    fireEvent.keyDown(abilityPicker, { key: "Escape" });
 
     // 4. Pick Basculegion in Slot 3 -> exposes ♂ / ♀ toggle
     fireEvent.click(screen.getByTestId("team-slot-2"));
@@ -271,8 +303,14 @@ describe("Interactive Champions Teambuilder", () => {
     fireEvent.change(screen.getByLabelText("Nature"), { target: { value: "Adamant" } });
     expect(screen.getByTestId("final-stat-atk").textContent).toBe("183");
 
-    // Preset: Max Offense + Speed -> 32 Atk / 32 Spe / 2 HP (full 66/66)
-    fireEvent.click(screen.getByRole("button", { name: "Max Offense + Speed" }));
+    // Meta SP spread selector is sorted by usage % descending and applies selected spread
+    const spreadSelect = screen.getByLabelText("Meta SP spread") as HTMLSelectElement;
+    expect(spreadSelect.options[1]?.textContent).toContain("Careful");
+    expect(spreadSelect.options[1]?.textContent).toContain("42.3%");
+    expect(spreadSelect.options[2]?.textContent).toContain("Adamant");
+    expect(spreadSelect.options[2]?.textContent).toContain("18.5%");
+
+    fireEvent.change(spreadSelect, { target: { value: "1" } });
     expect(screen.getByTestId("sp-budget-bar").getAttribute("data-state")).toBe("full");
     expect((screen.getByLabelText("HP SP") as HTMLInputElement).value).toBe("2");
     expect((screen.getByLabelText("Atk SP") as HTMLInputElement).value).toBe("32");

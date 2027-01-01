@@ -17,13 +17,15 @@ import {
 import { cn } from "../../lib/utils";
 import type { PokemonSet, RegulationId, ValidationField } from "../../types";
 import { TYPE_BADGE_CLASSES } from "../meta/metaUtils";
+import ItemSprite from "../ItemSprite";
 import Sprite from "../Sprite";
-import { Alert, AlertDescription, AlertTitle, Badge, Card, Label, NativeSelect } from "../ui";
+import { Alert, AlertDescription, AlertTitle, Badge, Card, Label } from "../ui";
 import SearchableCombobox, { type ComboboxOption } from "./SearchableCombobox";
 import SpSpreadEditor from "./SpSpreadEditor";
 import {
   buildDefaultPokemonSet,
   buildRankedMoveOptions,
+  buildUsageByIdMap,
   filterMovesByLearnsetIds,
   getCachedLearnset,
   getCachedLearnsetIdsSync,
@@ -114,7 +116,7 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
   ) {
     const speciesInputRef = useRef<HTMLInputElement | null>(null);
     const itemInputRef = useRef<HTMLInputElement | null>(null);
-    const abilitySelectRef = useRef<HTMLSelectElement | null>(null);
+    const abilityInputRef = useRef<HTMLInputElement | null>(null);
     const movesInputRef = useRef<HTMLInputElement | null>(null);
     const natureSelectRef = useRef<HTMLSelectElement | null>(null);
     const spsSectionRef = useRef<HTMLDivElement | null>(null);
@@ -150,7 +152,7 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
             : field === "item"
               ? itemInputRef.current
               : field === "ability"
-                ? abilitySelectRef.current
+                ? abilityInputRef.current
                 : field === "moves"
                   ? movesInputRef.current
                   : field === "nature"
@@ -225,10 +227,28 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
       return getGenderFormPair(pokemon.species, regulationId);
     }, [pokemon, regulationId]);
 
+    const itemUsageById = useMemo(
+      () => buildUsageByIdMap(currentMetaUsage?.itemDistribution),
+      [currentMetaUsage?.itemDistribution],
+    );
+
+    const abilityUsageById = useMemo(
+      () => buildUsageByIdMap(currentMetaUsage?.abilityDistribution),
+      [currentMetaUsage?.abilityDistribution],
+    );
+
     const abilityOptions = useMemo(() => {
       if (!pokemon) return [];
-      return getSpeciesAbilityOptions(pokemon.species, regulationId);
-    }, [pokemon, regulationId]);
+      const base = getSpeciesAbilityOptions(pokemon.species, regulationId).map((opt) => ({
+        ...opt,
+        usagePercent: abilityUsageById.get(normalizeId(opt.name)) ?? 0,
+      }));
+      base.sort((a, b) => {
+        if (b.usagePercent !== a.usagePercent) return b.usagePercent - a.usagePercent;
+        return 0;
+      });
+      return base;
+    }, [pokemon, regulationId, abilityUsageById]);
 
     const baseStats = useMemo<StatLine>(() => {
       if (!pokemon) return { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
@@ -249,27 +269,37 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
     }, [teamPokemon, slotIndex]);
 
     const itemOptions = useMemo<
-      ComboboxOption<LegalItemEntry & { isOwnMegaStone: boolean; heldBySlot?: number }>[]
+      ComboboxOption<
+        LegalItemEntry & {
+          isOwnMegaStone: boolean;
+          heldBySlot?: number;
+          usagePercent: number;
+        }
+      >[]
     >(() => {
       const ownSet = new Set(ownMegaStones.map((name) => normalizeId(name)));
       const enriched = legalItems.map((item) => {
         const isOwn = ownSet.has(item.id);
         const heldBySlot = heldItemsByOtherSlot.get(item.id);
+        const usagePercent = itemUsageById.get(item.id) ?? 0;
         return {
           key: item.id,
           label: item.name,
           searchText: `${item.name} ${item.shortDesc} ${isOwn ? "mega stone" : ""}`,
-          data: { ...item, isOwnMegaStone: isOwn, heldBySlot },
+          data: { ...item, isOwnMegaStone: isOwn, heldBySlot, usagePercent },
         };
       });
       enriched.sort((a, b) => {
         if (a.data.isOwnMegaStone !== b.data.isOwnMegaStone) {
           return a.data.isOwnMegaStone ? -1 : 1;
         }
+        if (b.data.usagePercent !== a.data.usagePercent) {
+          return b.data.usagePercent - a.data.usagePercent;
+        }
         return a.label.localeCompare(b.label);
       });
       return enriched;
-    }, [legalItems, ownMegaStones, heldItemsByOtherSlot]);
+    }, [legalItems, ownMegaStones, heldItemsByOtherSlot, itemUsageById]);
 
     const rankedMoves = useMemo(
       () =>
@@ -280,6 +310,47 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
         ),
       [learnsetMoves, currentMetaUsage?.moveDistribution, regulationId],
     );
+
+    const abilityComboboxOptions = useMemo<
+      ComboboxOption<{
+        name: string;
+        slotLabel: string;
+        shortDesc: string;
+        usagePercent: number;
+        isIllegal?: boolean;
+      }>[]
+    >(() => {
+      const list: ComboboxOption<{
+        name: string;
+        slotLabel: string;
+        shortDesc: string;
+        usagePercent: number;
+        isIllegal?: boolean;
+      }>[] = abilityOptions.map((opt) => ({
+        key: normalizeId(opt.name),
+        label: opt.name,
+        searchText: `${opt.name} ${opt.slotLabel} ${opt.shortDesc}`,
+        data: opt,
+      }));
+      if (
+        pokemon?.ability &&
+        !abilityOptions.some((a) => normalizeId(a.name) === normalizeId(pokemon.ability))
+      ) {
+        list.unshift({
+          key: `illegal-${normalizeId(pokemon.ability)}`,
+          label: pokemon.ability,
+          searchText: `${pokemon.ability} illegal current`,
+          data: {
+            name: pokemon.ability,
+            slotLabel: "Illegal",
+            shortDesc: "Not normally legal for this species.",
+            usagePercent: 0,
+            isIllegal: true,
+          },
+        });
+      }
+      return list;
+    }, [abilityOptions, pokemon?.ability]);
 
     if (!roster) {
       return (
@@ -587,10 +658,13 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
           <div className="grid gap-5 lg:grid-cols-2">
             {/* Left column: Item, Ability, 4 Moves */}
             <div className="space-y-4">
-              <div className="grid gap-3.5 sm:grid-cols-2">
+              <div className="grid items-start gap-3.5 sm:grid-cols-2">
                 {/* Item Picker */}
                 <div className="space-y-1.5">
-                  <Label className="block uppercase tracking-wider">Held Item</Label>
+                  <Label className="flex h-5 items-center gap-1.5 uppercase tracking-wider">
+                    <span>Held Item</span>
+                    {pokemon.item && <ItemSprite name={pokemon.item} size={16} />}
+                  </Label>
                   <SearchableCombobox
                     label="Item"
                     testId="item-picker"
@@ -602,20 +676,33 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
                     onClear={() => handleSelectItem("")}
                     renderOption={(opt) => (
                       <div className="flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="truncate text-sm font-medium">{opt.data.name}</span>
-                            {opt.data.isOwnMegaStone && (
-                              <Badge variant="violet" className="px-1.5 py-0 text-[10px]">
-                                Own Mega Stone
-                              </Badge>
+                        <div className="flex min-w-0 items-center gap-2">
+                          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border/60 bg-muted/60">
+                            <ItemSprite name={opt.data.name} size={22} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="truncate text-sm font-medium">{opt.data.name}</span>
+                              {opt.data.usagePercent > 0 && (
+                                <Badge
+                                  variant="default"
+                                  className="px-1.5 py-0 font-mono text-[10px] tabular-nums"
+                                >
+                                  {opt.data.usagePercent.toFixed(1)}%
+                                </Badge>
+                              )}
+                              {opt.data.isOwnMegaStone && (
+                                <Badge variant="violet" className="px-1.5 py-0 text-[10px]">
+                                  Own Mega Stone
+                                </Badge>
+                              )}
+                            </div>
+                            {opt.data.shortDesc && (
+                              <div className="truncate text-[11px] text-muted-foreground">
+                                {opt.data.shortDesc}
+                              </div>
                             )}
                           </div>
-                          {opt.data.shortDesc && (
-                            <div className="truncate text-[11px] text-muted-foreground">
-                              {opt.data.shortDesc}
-                            </div>
-                          )}
                         </div>
                         {opt.data.heldBySlot && (
                           <Badge variant="warning" className="shrink-0">
@@ -635,36 +722,46 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
 
                 {/* Ability Picker */}
                 <div className="space-y-1.5">
-                  <Label
-                    htmlFor={`ability-select-${slotIndex}`}
-                    className="block uppercase tracking-wider"
-                  >
-                    Ability
+                  <Label className="flex h-5 items-center gap-1.5 uppercase tracking-wider">
+                    <span>Ability</span>
                   </Label>
-                  <NativeSelect
-                    id={`ability-select-${slotIndex}`}
-                    ref={abilitySelectRef}
-                    aria-label="Ability"
-                    wrapperClassName="w-full"
+                  <SearchableCombobox
+                    label="Ability"
+                    testId="ability-picker"
+                    inputRef={abilityInputRef}
                     value={pokemon.ability}
-                    onChange={(e) =>
-                      onUpdateSlot(slotIndex, { ...pokemon, ability: e.target.value })
+                    placeholder="Select ability…"
+                    options={abilityComboboxOptions}
+                    onSelect={(opt) =>
+                      onUpdateSlot(slotIndex, { ...pokemon, ability: opt.data.name })
                     }
-                  >
-                    {pokemon.ability &&
-                      !abilityOptions.some(
-                        (a) => normalizeId(a.name) === normalizeId(pokemon.ability),
-                      ) && (
-                        <option value={pokemon.ability}>
-                          {pokemon.ability} (Current / illegal)
-                        </option>
-                      )}
-                    {abilityOptions.map((opt) => (
-                      <option key={opt.name} value={opt.name}>
-                        {opt.name} ({opt.slotLabel})
-                      </option>
-                    ))}
-                  </NativeSelect>
+                    renderOption={(opt) => (
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="truncate text-sm font-medium">{opt.data.name}</span>
+                          {opt.data.usagePercent > 0 && (
+                            <Badge
+                              variant="default"
+                              className="px-1.5 py-0 font-mono text-[10px] tabular-nums"
+                            >
+                              {opt.data.usagePercent.toFixed(1)}%
+                            </Badge>
+                          )}
+                          <Badge
+                            variant={opt.data.isIllegal ? "destructive" : "secondary"}
+                            className="px-1.5 py-0 text-[10px]"
+                          >
+                            {opt.data.slotLabel}
+                          </Badge>
+                        </div>
+                        {opt.data.shortDesc && (
+                          <div className="text-[11px] leading-snug text-muted-foreground">
+                            {opt.data.shortDesc}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  />
                   {pokemon.isMega && (
                     <p className="text-xs text-muted-foreground">
                       Shows both pre-Mega base ability and post-Mega ability.

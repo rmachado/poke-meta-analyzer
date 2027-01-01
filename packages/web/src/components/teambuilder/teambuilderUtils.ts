@@ -52,6 +52,7 @@ export interface LegalItemEntry {
 export interface AbilityOption {
   name: string;
   slotLabel: string;
+  shortDesc: string;
   isPreMega: boolean;
   isMegaAbility: boolean;
   isHidden: boolean;
@@ -74,6 +75,9 @@ export interface GenderFormPair {
 
 export interface SpeciesMetaUsage {
   usagePercent: number;
+  itemDistribution: Record<string, number>;
+  abilityDistribution: Record<string, number>;
+  natureDistribution: Record<string, number>;
   moveDistribution: Record<string, number>;
   commonSpreads: CommonSpread[];
 }
@@ -230,6 +234,7 @@ export function getGenderFormPair(
 function collectAbilityEntries(
   abilities: Readonly<{ "0": string; "1"?: string; H?: string; S?: string }>,
   meta: { isPreMega: boolean; isMegaAbility: boolean },
+  getDesc: (name: string) => string = () => "",
 ): AbilityOption[] {
   const options: AbilityOption[] = [];
   const slotOrder: readonly ("0" | "1" | "H" | "S")[] = ["0", "1", "H", "S"];
@@ -246,6 +251,7 @@ function collectAbilityEntries(
     options.push({
       name,
       slotLabel,
+      shortDesc: getDesc(name),
       isPreMega: meta.isPreMega,
       isMegaAbility: meta.isMegaAbility,
       isHidden,
@@ -288,29 +294,46 @@ export function getSpeciesAbilityOptions(
     }
   };
 
+  const getAbilityDesc = (name: string): string => {
+    const dexAbility = modDex.abilities.get(name);
+    return dexAbility.exists ? dexAbility.shortDesc || "" : "";
+  };
+
   if (isMega) {
     const preMegaName = dexSpecies.changesFrom || dexSpecies.baseSpecies;
     const preMegaSpecies = modDex.species.get(preMegaName);
     if (preMegaSpecies.exists) {
       pushUnique(
-        collectAbilityEntries(preMegaSpecies.abilities, {
-          isPreMega: true,
-          isMegaAbility: false,
-        }),
+        collectAbilityEntries(
+          preMegaSpecies.abilities,
+          {
+            isPreMega: true,
+            isMegaAbility: false,
+          },
+          getAbilityDesc,
+        ),
       );
     }
     pushUnique(
-      collectAbilityEntries(dexSpecies.abilities, {
-        isPreMega: false,
-        isMegaAbility: true,
-      }),
+      collectAbilityEntries(
+        dexSpecies.abilities,
+        {
+          isPreMega: false,
+          isMegaAbility: true,
+        },
+        getAbilityDesc,
+      ),
     );
   } else {
     pushUnique(
-      collectAbilityEntries(dexSpecies.abilities, {
-        isPreMega: false,
-        isMegaAbility: false,
-      }),
+      collectAbilityEntries(
+        dexSpecies.abilities,
+        {
+          isPreMega: false,
+          isMegaAbility: false,
+        },
+        getAbilityDesc,
+      ),
     );
   }
 
@@ -476,6 +499,20 @@ export function buildRankedMoveOptions(
   return options;
 }
 
+/** Look up a normalized usage % from a distribution record. */
+export function buildUsageByIdMap(
+  distribution: Readonly<Record<string, number>> | undefined,
+): Map<string, number> {
+  const map = new Map<string, number>();
+  if (!distribution) return map;
+  for (const [key, pct] of Object.entries(distribution)) {
+    if (typeof pct === "number" && Number.isFinite(pct) && pct > 0) {
+      map.set(normalizeId(key), pct);
+    }
+  }
+  return map;
+}
+
 /** Look up meta usage metadata for a species from the active Meta Explorer snapshot. */
 export function getSpeciesMetaUsageMap(
   snapshot: AnalyzeResponse | null,
@@ -484,8 +521,24 @@ export function getSpeciesMetaUsageMap(
   if (!snapshot) return map;
 
   for (const threat of snapshot.threatModel.threats) {
+    const natureDistribution: Record<string, number> = {};
+    const rawNatureDist = (threat as { natureDistribution?: Record<string, number> })
+      .natureDistribution;
+    if (rawNatureDist && Object.keys(rawNatureDist).length > 0) {
+      Object.assign(natureDistribution, rawNatureDist);
+    } else {
+      for (const spread of threat.commonSpreads) {
+        const nature = spread.nature?.trim();
+        if (!nature || !Number.isFinite(spread.percent) || spread.percent <= 0) continue;
+        natureDistribution[nature] = (natureDistribution[nature] ?? 0) + spread.percent;
+      }
+    }
+
     map.set(threat.pokemon.speciesId, {
       usagePercent: threat.usagePercent,
+      itemDistribution: threat.itemDistribution,
+      abilityDistribution: threat.abilityDistribution,
+      natureDistribution,
       moveDistribution: threat.moveDistribution,
       commonSpreads: threat.commonSpreads,
     });
