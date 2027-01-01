@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../../App";
 import { SNAPSHOT_STORAGE_KEY, TEAMBUILDER_STORAGE_KEY } from "../../state";
 import type { AnalyzeResponse, Team, ValidationResult } from "../../types";
+import * as teambuilderUtils from "./teambuilderUtils";
 
 const MOCK_PROVIDERS = [
   { id: "smogon", name: "Smogon Usage Stats", supportsTeams: false, supportsUsage: true, authRequired: false, configured: true },
@@ -811,5 +812,206 @@ describe("Interactive Champions Teambuilder", () => {
         delete (URL as unknown as Record<string, unknown>).revokeObjectURL;
       }
     }
+  });
+
+  it("preserves newer SP, item, and nature edits when a delayed form-switch learnset resolves", async () => {
+    let resolveAlolaLearnset!: (moves: string[]) => void;
+    const alolaLearnsetPromise = new Promise<string[]>((resolve) => {
+      resolveAlolaLearnset = resolve;
+    });
+
+    const syncSpy = vi
+      .spyOn(teambuilderUtils, "getCachedLearnsetIdsSync")
+      .mockReturnValue(null);
+    const asyncSpy = vi
+      .spyOn(teambuilderUtils, "getCachedLearnset")
+      .mockImplementation((speciesName) => {
+        if (speciesName === "Ninetales-Alola") {
+          return alolaLearnsetPromise;
+        }
+        return Promise.resolve(["Flamethrower", "Protect", "Will-O-Wisp"]);
+      });
+
+    const initialTeam: Team = {
+      id: "team-form-race",
+      name: "Form Race",
+      regulationId: "m-d",
+      pokemon: [
+        {
+          species: "Ninetales",
+          speciesId: "ninetales",
+          dexNum: 38,
+          item: "Heat Rock",
+          ability: "Drought",
+          level: 50,
+          nature: "Hardy",
+          sps: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+          moves: ["Flamethrower", "Protect"],
+          isMega: false,
+          types: ["Fire"],
+        },
+      ],
+    };
+    localStorage.setItem(
+      TEAMBUILDER_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        teams: [initialTeam],
+        activeTeamIdByReg: { "m-d": "team-form-race" },
+      }),
+    );
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const cfg = mockStartup(url);
+        if (cfg) return cfg;
+        if (url === "/api/validate") {
+          const body = JSON.parse(String(init?.body ?? "{}")) as { team?: Team };
+          return new Response(
+            JSON.stringify(makeItemClauseValidation(body.team?.pokemon ?? [])),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(JSON.stringify({ error: "unexpected " + url }), { status: 404 });
+      }),
+    );
+
+    try {
+      render(<App />);
+      fireEvent.click(screen.getByRole("button", { name: "Teambuilder" }));
+
+      // Switch to Ninetales-Alola while its learnset request stays pending
+      const spSwitch = screen.getByTestId("species-picker");
+      fireEvent.focus(spSwitch);
+      fireEvent.change(spSwitch, { target: { value: "Ninetales-Alola" } });
+      const alolaList = await screen.findByRole("listbox", { name: "Species options" });
+      fireEvent.mouseDown(within(alolaList).getByRole("option", { name: /Ninetales-Alola/ }));
+
+      // Make newer edits to item, nature, and HP SP before the learnset resolves
+      const itemInput = screen.getByTestId("item-picker");
+      fireEvent.focus(itemInput);
+      fireEvent.change(itemInput, { target: { value: "Light Clay" } });
+      const itemList = await screen.findByRole("listbox", { name: "Item options" });
+      fireEvent.mouseDown(within(itemList).getByRole("option", { name: /Light Clay/ }));
+
+      fireEvent.change(screen.getByLabelText("Nature"), { target: { value: "Timid" } });
+      fireEvent.change(screen.getByLabelText("HP SP"), { target: { value: "32" } });
+
+      // Now resolve the delayed Ninetales-Alola learnset
+      resolveAlolaLearnset(["Aurora Veil", "Blizzard", "Protect"]);
+
+      await waitFor(() => {
+        expect((screen.getByTestId("move-picker-0") as HTMLInputElement).value).toBe("Protect");
+      });
+      expect((screen.getByTestId("move-picker-1") as HTMLInputElement).value).toBe("");
+      expect((screen.getByTestId("item-picker") as HTMLInputElement).value).toBe("Light Clay");
+      expect((screen.getByLabelText("Nature") as HTMLSelectElement).value).toBe("Timid");
+      expect((screen.getByLabelText("HP SP") as HTMLInputElement).value).toBe("32");
+    } finally {
+      syncSpy.mockRestore();
+      asyncSpy.mockRestore();
+    }
+  });
+
+  it("preserves newer held item edits when a delayed top meta spread resolves in the same slot", async () => {
+    let resolveSpread!: (res: Response) => void;
+    const delayedSpreadPromise = new Promise<Response>((resolve) => {
+      resolveSpread = resolve;
+    });
+
+    const team: Team = {
+      id: "team-spread-merge",
+      name: "Spread Merge",
+      regulationId: "m-d",
+      pokemon: [
+        {
+          species: "Incineroar",
+          speciesId: "incineroar",
+          dexNum: 727,
+          item: "Sitrus Berry",
+          ability: "Intimidate",
+          level: 50,
+          nature: "Hardy",
+          sps: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+          moves: ["Fake Out"],
+          isMega: false,
+          types: ["Fire", "Dark"],
+        },
+      ],
+    };
+    localStorage.setItem(
+      TEAMBUILDER_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        teams: [team],
+        activeTeamIdByReg: { "m-d": "team-spread-merge" },
+      }),
+    );
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const cfg = mockStartup(url);
+        if (cfg) return cfg;
+        if (url.startsWith("/api/providers/usage")) {
+          return delayedSpreadPromise;
+        }
+        if (url === "/api/validate") {
+          const body = JSON.parse(String(init?.body ?? "{}")) as { team?: Team };
+          return new Response(
+            JSON.stringify(makeItemClauseValidation(body.team?.pokemon ?? [])),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(JSON.stringify({ error: "unexpected " + url }), { status: 404 });
+      }),
+    );
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Teambuilder" }));
+
+    // Start delayed spread fetch
+    fireEvent.click(screen.getByRole("button", { name: "Import Top Meta Spread" }));
+
+    // Edit held item while the spread request is in flight (use a legal Reg M-D item)
+    const itemInput = screen.getByTestId("item-picker");
+    fireEvent.focus(itemInput);
+    fireEvent.change(itemInput, { target: { value: "Assault Vest" } });
+    const itemList = await screen.findByRole("listbox", { name: "Item options" });
+    fireEvent.mouseDown(within(itemList).getByRole("option", { name: /Assault Vest/ }));
+
+    // Resolve the delayed spread response -> nature/SPs apply AND Assault Vest is preserved
+    resolveSpread(
+      new Response(
+        JSON.stringify({
+          species: "Incineroar",
+          speciesId: "incineroar",
+          usagePercent: 48,
+          abilities: {},
+          items: {},
+          moves: {},
+          teammates: {},
+          spreads: [
+            {
+              nature: "Careful",
+              sps: { hp: 32, atk: 0, def: 16, spa: 0, spd: 18, spe: 0 },
+              percent: 42.3,
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    await waitFor(() => {
+      expect((screen.getByLabelText("Nature") as HTMLSelectElement).value).toBe("Careful");
+    });
+    expect((screen.getByLabelText("HP SP") as HTMLInputElement).value).toBe("32");
+    expect((screen.getByLabelText("Def SP") as HTMLInputElement).value).toBe("16");
+    expect((screen.getByLabelText("SpD SP") as HTMLInputElement).value).toBe("18");
+    expect((screen.getByTestId("item-picker") as HTMLInputElement).value).toBe("Assault Vest");
   });
 });

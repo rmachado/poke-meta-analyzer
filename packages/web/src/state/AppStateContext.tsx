@@ -308,6 +308,12 @@ export interface AppStateContextValue {
   replaceActiveTeamPokemon: (pokemon: PokemonSet[], opts?: { name?: string }) => void;
   importTeamAsNew: (name: string, pokemon: PokemonSet[]) => Team;
   updateTeamSlot: (slotIndex: number, pokemon: PokemonSet) => void;
+  patchTeamSlot: (
+    teamId: string,
+    slotIndex: number,
+    expectedSpeciesId: string,
+    updater: (current: PokemonSet) => PokemonSet,
+  ) => void;
   removeTeamSlot: (slotIndex: number) => void;
   /** Convenience alias kept in sync with `activeTeam.pokemon`. */
   draftTeam: PokemonSet[];
@@ -638,6 +644,29 @@ export function AppStateProvider({
     [commitWorkspace],
   );
 
+  const patchTeamSlot = useCallback(
+    (
+      teamId: string,
+      slotIndex: number,
+      expectedSpeciesId: string,
+      updater: (current: PokemonSet) => PokemonSet,
+    ) => {
+      if (slotIndex < 0 || slotIndex >= MAX_TEAM_SIZE) return;
+      commitWorkspace((prev) => ({
+        ...prev,
+        teams: prev.teams.map((t) => {
+          if (t.id !== teamId) return t;
+          const current = t.pokemon[slotIndex];
+          if (!current || current.speciesId !== expectedSpeciesId) return t;
+          const nextPokemon = [...t.pokemon];
+          nextPokemon[slotIndex] = updater(current);
+          return { ...t, pokemon: nextPokemon };
+        }),
+      }));
+    },
+    [commitWorkspace],
+  );
+
   const removeTeamSlot = useCallback(
     (slotIndex: number) => {
       const regId = regulationIdRef.current;
@@ -759,6 +788,7 @@ export function AppStateProvider({
       replaceActiveTeamPokemon,
       importTeamAsNew,
       updateTeamSlot,
+      patchTeamSlot,
       removeTeamSlot,
       draftTeam,
       addPokemonToTeam,
@@ -790,6 +820,7 @@ export function AppStateProvider({
       replaceActiveTeamPokemon,
       importTeamAsNew,
       updateTeamSlot,
+      patchTeamSlot,
       removeTeamSlot,
       draftTeam,
       addPokemonToTeam,

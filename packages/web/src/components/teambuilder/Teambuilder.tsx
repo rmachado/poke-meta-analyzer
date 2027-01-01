@@ -56,6 +56,7 @@ export default function Teambuilder() {
     replaceActiveTeamPokemon,
     importTeamAsNew,
     updateTeamSlot,
+    patchTeamSlot,
     removeTeamSlot,
     showToast,
   } = useAppState();
@@ -371,6 +372,7 @@ export default function Teambuilder() {
         regulationName={activeRegulation.name}
         metaUsageMap={metaUsageMap}
         onUpdateSlot={updateTeamSlot}
+        onPatchSlot={patchTeamSlot}
         onNotify={showToast}
       />
 

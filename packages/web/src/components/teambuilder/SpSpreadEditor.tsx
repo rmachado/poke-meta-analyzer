@@ -35,6 +35,12 @@ interface SpSpreadEditorProps {
   regulationId: RegulationId;
   metaUsage?: SpeciesMetaUsage;
   onChange: (next: PokemonSet) => void;
+  onPatchSlot: (
+    teamId: string,
+    slotIndex: number,
+    expectedSpeciesId: string,
+    updater: (current: PokemonSet) => PokemonSet,
+  ) => void;
   onNotify: (message: string, tone?: "success" | "info" | "warning" | "error") => void;
   natureSelectRef?: RefObject<HTMLSelectElement>;
   spsSectionRef?: RefObject<HTMLDivElement>;
@@ -48,6 +54,7 @@ export default function SpSpreadEditor({
   regulationId,
   metaUsage,
   onChange,
+  onPatchSlot,
   onNotify,
   natureSelectRef,
   spsSectionRef,
@@ -197,7 +204,6 @@ export default function SpSpreadEditor({
       species: pokemon.species,
       regulationId,
     };
-    const snapshotPokemon = pokemon;
 
     const isStillCurrent = () => {
       if (controller.signal.aborted || reqSeq !== spreadReqSeqRef.current) return false;
@@ -224,11 +230,18 @@ export default function SpSpreadEditor({
         onNotify(`No meta spread found for ${requestContext.species}.`, "info");
         return;
       }
-      onChange({
-        ...snapshotPokemon,
-        ...(top.nature ? { nature: top.nature } : {}),
-        sps: { ...top.sps },
-      });
+      // Merge ONLY the fetched nature/SP spread into the latest authoritative set so
+      // intervening item, ability, or move edits made while fetching are never reverted.
+      onPatchSlot(
+        requestContext.teamId,
+        requestContext.slotIndex,
+        requestContext.speciesId,
+        (current) => ({
+          ...current,
+          ...(top.nature ? { nature: top.nature } : {}),
+          sps: { ...top.sps },
+        }),
+      );
       onNotify(
         `Imported top Smogon spread for ${requestContext.species} (${top.percent.toFixed(1)}% usage).`,
         "success",
