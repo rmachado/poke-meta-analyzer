@@ -14,7 +14,7 @@ import {
   type StatLine,
 } from "@poke-meta-analyzer/shared";
 import { ChevronDown, ChevronRight, Download, Loader2, RotateCcw } from "lucide-react";
-import { useMemo, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { fetchSpeciesUsage } from "../../api";
 import type { PokemonSet, RegulationId } from "../../types";
 import {
@@ -28,6 +28,8 @@ import {
 } from "./teambuilderUtils";
 
 interface SpSpreadEditorProps {
+  teamId: string;
+  slotIndex: number;
   pokemon: PokemonSet;
   baseStats: StatLine;
   regulationId: RegulationId;
@@ -39,6 +41,8 @@ interface SpSpreadEditorProps {
 }
 
 export default function SpSpreadEditor({
+  teamId,
+  slotIndex,
   pokemon,
   baseStats,
   regulationId,
@@ -50,6 +54,38 @@ export default function SpSpreadEditor({
 }: SpSpreadEditorProps) {
   const [ivsOpen, setIvsOpen] = useState(false);
   const [loadingSpread, setLoadingSpread] = useState(false);
+
+  const spreadAbortRef = useRef<AbortController | null>(null);
+  const spreadReqSeqRef = useRef(0);
+  const spreadContextRef = useRef({
+    teamId,
+    slotIndex,
+    speciesId: pokemon.speciesId,
+    regulationId,
+  });
+  spreadContextRef.current = {
+    teamId,
+    slotIndex,
+    speciesId: pokemon.speciesId,
+    regulationId,
+  };
+
+  function cancelPendingSpreadImport() {
+    spreadReqSeqRef.current += 1;
+    spreadAbortRef.current?.abort();
+    spreadAbortRef.current = null;
+    setLoadingSpread(false);
+  }
+
+  // Cancel any in-flight spread fetch when switching team, slot, species, or regulation, or unmounting.
+  useEffect(() => {
+    cancelPendingSpreadImport();
+    return () => {
+      spreadReqSeqRef.current += 1;
+      spreadAbortRef.current?.abort();
+      spreadAbortRef.current = null;
+    };
+  }, [teamId, slotIndex, pokemon.speciesId, regulationId]);
 
   const usedSp = totalSp(pokemon.sps);
   const remaining = CHAMPIONS_MAX_TOTAL_SP - usedSp;
@@ -96,6 +132,7 @@ export default function SpSpreadEditor({
   }, [pokemon.ivs]);
 
   function setStatSp(stat: StatKey, rawValue: string | number) {
+    cancelPendingSpreadImport();
     const clamped = clampSpInput(rawValue);
     onChange({
       ...pokemon,
@@ -104,6 +141,7 @@ export default function SpSpreadEditor({
   }
 
   function setStatIv(stat: StatKey, rawValue: string | number) {
+    cancelPendingSpreadImport();
     const clamped = clampIvInput(rawValue);
     const nextIvs: Partial<StatLine> = { ...(pokemon.ivs ?? {}) };
     if (clamped === CHAMPIONS_FIXED_IV) {
@@ -119,11 +157,13 @@ export default function SpSpreadEditor({
   }
 
   function resetIvs() {
+    cancelPendingSpreadImport();
     const { ivs: _removed, ...rest } = pokemon;
     onChange(rest);
   }
 
   function handlePreset(preset: SpreadPresetId) {
+    cancelPendingSpreadImport();
     onChange({
       ...pokemon,
       sps: applySpreadPreset(preset, baseStats),
@@ -133,6 +173,7 @@ export default function SpSpreadEditor({
   async function handleImportTopMetaSpread() {
     const localSpread = metaUsage?.commonSpreads[0];
     if (localSpread) {
+      cancelPendingSpreadImport();
       onChange({
         ...pokemon,
         ...(localSpread.nature ? { nature: localSpread.nature } : {}),
@@ -145,27 +186,64 @@ export default function SpSpreadEditor({
       return;
     }
 
+    spreadAbortRef.current?.abort();
+    const controller = new AbortController();
+    spreadAbortRef.current = controller;
+    const reqSeq = ++spreadReqSeqRef.current;
+    const requestContext = {
+      teamId,
+      slotIndex,
+      speciesId: pokemon.speciesId,
+      species: pokemon.species,
+      regulationId,
+    };
+    const snapshotPokemon = pokemon;
+
+    const isStillCurrent = () => {
+      if (controller.signal.aborted || reqSeq !== spreadReqSeqRef.current) return false;
+      const cur = spreadContextRef.current;
+      return (
+        cur.teamId === requestContext.teamId &&
+        cur.slotIndex === requestContext.slotIndex &&
+        cur.speciesId === requestContext.speciesId &&
+        cur.regulationId === requestContext.regulationId
+      );
+    };
+
     setLoadingSpread(true);
     try {
-      const profile = await fetchSpeciesUsage(pokemon.species, regulationId, "smogon");
+      const profile = await fetchSpeciesUsage(
+        requestContext.species,
+        requestContext.regulationId,
+        "smogon",
+        controller.signal,
+      );
+      if (!isStillCurrent()) return;
       const top = profile.spreads[0];
       if (!top) {
-        onNotify(`No meta spread found for ${pokemon.species}.`, "info");
+        onNotify(`No meta spread found for ${requestContext.species}.`, "info");
         return;
       }
       onChange({
-        ...pokemon,
+        ...snapshotPokemon,
         ...(top.nature ? { nature: top.nature } : {}),
         sps: { ...top.sps },
       });
       onNotify(
-        `Imported top Smogon spread for ${pokemon.species} (${top.percent.toFixed(1)}% usage).`,
+        `Imported top Smogon spread for ${requestContext.species} (${top.percent.toFixed(1)}% usage).`,
         "success",
       );
     } catch {
-      onNotify(`No Smogon spread available for ${pokemon.species} in ${regulationId.toUpperCase()}.`, "warning");
+      if (!isStillCurrent()) return;
+      onNotify(
+        `No Smogon spread available for ${requestContext.species} in ${requestContext.regulationId.toUpperCase()}.`,
+        "warning",
+      );
     } finally {
-      setLoadingSpread(false);
+      if (reqSeq === spreadReqSeqRef.current) {
+        spreadAbortRef.current = null;
+        setLoadingSpread(false);
+      }
     }
   }
 
@@ -213,9 +291,10 @@ export default function SpSpreadEditor({
             ref={natureSelectRef}
             aria-label="Nature"
             value={pokemon.nature}
-            onChange={(e) =>
-              onChange({ ...pokemon, nature: e.target.value as NatureName | "" })
-            }
+            onChange={(e) => {
+              cancelPendingSpreadImport();
+              onChange({ ...pokemon, nature: e.target.value as NatureName | "" });
+            }}
             className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
           >
             <option value="">None</option>

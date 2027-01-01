@@ -29,6 +29,7 @@ import type {
   PokemonSet,
   RegulationId,
   Team,
+  ValidationIssue,
   ValidationResult,
 } from "../../types";
 
@@ -123,6 +124,7 @@ export const PLAYSTYLE_META: Readonly<
 const rosterCache = new Map<RegulationId, RosterEntry[]>();
 const legalItemsCache = new Map<RegulationId, LegalItemEntry[]>();
 const learnsetCache = new Map<string, Promise<string[]>>();
+const resolvedLearnsetIdCache = new Map<string, Set<string>>();
 
 /** Return the cached authoritative legal roster for a regulation, or null if unsupported. */
 export function safeGetLegalRoster(regulationId: RegulationId): RosterEntry[] | null {
@@ -326,12 +328,98 @@ export function getCachedLearnset(
   const cached = learnsetCache.get(cacheKey);
   if (cached) return cached;
 
-  const promise = getLearnset(speciesName, regulationId).catch((err) => {
-    learnsetCache.delete(cacheKey);
-    throw err;
-  });
+  const promise = getLearnset(speciesName, regulationId)
+    .then((moves) => {
+      resolvedLearnsetIdCache.set(
+        cacheKey,
+        new Set(moves.map((m) => normalizeId(m)).filter(Boolean)),
+      );
+      return moves;
+    })
+    .catch((err) => {
+      learnsetCache.delete(cacheKey);
+      throw err;
+    });
   learnsetCache.set(cacheKey, promise);
   return promise;
+}
+
+/** Return cached legal move IDs synchronously if already resolved for this form. */
+export function getCachedLearnsetIdsSync(
+  speciesName: string,
+  regulationId: RegulationId,
+): Set<string> | null {
+  const id = normalizeId(speciesName);
+  if (!id) return null;
+  return resolvedLearnsetIdCache.get(`${regulationId}:${id}`) ?? null;
+}
+
+/** Filter moves strictly to those present in the provided legal learnset ID set. */
+export function filterMovesByLearnsetIds(
+  moves: readonly string[],
+  legalMoveIds: ReadonlySet<string>,
+): string[] {
+  return moves.filter((move) => {
+    const id = normalizeId(move);
+    return Boolean(id && legalMoveIds.has(id));
+  });
+}
+
+const SLOTS_LIST_RE = /\(slots\s+([0-9,\s]+)\)/i;
+
+/**
+ * Resolve the 0-indexed team slot(s) affected by a `ValidationIssue`.
+ *
+ * The authoritative server `validateTeam` reports `ITEM_CLAUSE` and `SPECIES_CLAUSE`
+ * inside `teamIssues` without a `slot` field (formatted as `"(slots 1, 2)"`), so we
+ * parse those slot numbers and fall back to inspecting the team directly.
+ */
+export function resolveIssueSlots(issue: ValidationIssue, team: Team): number[] {
+  if (issue.slot !== undefined && issue.slot >= 0 && issue.slot < team.pokemon.length) {
+    return [issue.slot];
+  }
+
+  if (issue.code === "ITEM_CLAUSE" || issue.code === "SPECIES_CLAUSE") {
+    const match = SLOTS_LIST_RE.exec(issue.message);
+    if (match?.[1]) {
+      const parsed = match[1]
+        .split(",")
+        .map((part) => Number.parseInt(part.trim(), 10) - 1)
+        .filter((idx) => Number.isInteger(idx) && idx >= 0 && idx < team.pokemon.length);
+      if (parsed.length > 0) {
+        return [...new Set(parsed)].sort((a, b) => a - b);
+      }
+    }
+
+    // Fallback: locate duplicate item or base-species slots directly from team state.
+    const groups = new Map<string, number[]>();
+    for (let idx = 0; idx < team.pokemon.length; idx++) {
+      const mon = team.pokemon[idx]!;
+      let key = "";
+      if (issue.code === "ITEM_CLAUSE") {
+        key = normalizeId(mon.item);
+      } else {
+        const resolved = getSpecies(mon.species, team.regulationId);
+        key = normalizeId(resolved?.baseSpecies ?? mon.species);
+      }
+      if (!key) continue;
+      const list = groups.get(key) ?? [];
+      list.push(idx);
+      groups.set(key, list);
+    }
+
+    const dupes = new Set<number>();
+    for (const slots of groups.values()) {
+      if (slots.length > 1) {
+        for (const s of slots) dupes.add(s);
+      }
+    }
+    if (dupes.size > 0) {
+      return [...dupes].sort((a, b) => a - b);
+    }
+  }
+
+  return [];
 }
 
 /** Enrich legal learnset move names with Dex metadata and sort by active meta usage % first. */
