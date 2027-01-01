@@ -11,6 +11,7 @@ import type {
   RegulationId,
   ThreatCounterReport,
 } from "../../types";
+import ItemSprite from "../ItemSprite";
 import Sprite from "../Sprite";
 import {
   Badge,
@@ -103,6 +104,7 @@ export default function ThreatInspectorDrawer({
               entries={items}
               barClass="bg-amber-400"
               maxHeightClass="max-h-56"
+              showItemSprite
             />
             <DistributionSection
               title="Abilities"
@@ -262,11 +264,13 @@ function DistributionSection({
   entries,
   barClass,
   maxHeightClass = "max-h-56",
+  showItemSprite = false,
 }: {
   title: string;
   entries: Array<[string, number]>;
   barClass: string;
   maxHeightClass?: string;
+  showItemSprite?: boolean;
 }) {
   return (
     <section className="space-y-2.5">
@@ -283,7 +287,10 @@ function DistributionSection({
           {entries.map(([name, pct]) => (
             <div key={name} className="space-y-1">
               <div className="flex items-center justify-between text-xs">
-                <span className="truncate text-foreground/95">{name}</span>
+                <span className="flex min-w-0 items-center gap-1.5 truncate text-foreground/95">
+                  {showItemSprite && <ItemSprite name={name} size={18} />}
+                  <span className="truncate">{name}</span>
+                </span>
                 <span className="ml-2 shrink-0 font-mono text-muted-foreground tabular-nums">
                   {pct.toFixed(1)}%
                 </span>

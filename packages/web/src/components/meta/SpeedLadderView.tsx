@@ -1,6 +1,7 @@
 import { CloudRain, CloudSnow, Sun, Wind } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { ThreatModel } from "../../types";
+import ItemSprite from "../ItemSprite";
 import Sprite from "../Sprite";
 import {
   Badge,
@@ -205,10 +206,13 @@ export default function SpeedLadderView({ threatModel }: SpeedLadderViewProps) {
                             <Badge variant="violet">Fastest in TR</Badge>
                           )}
                         </div>
-                        <div className="truncate text-xs text-muted-foreground">
-                          {[row.entry.item || "No item", row.entry.ability]
-                            .filter(Boolean)
-                            .join(" · ")}
+                        <div className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+                          {row.entry.item && <ItemSprite name={row.entry.item} size={16} />}
+                          <span className="truncate">
+                            {[row.entry.item || "No item", row.entry.ability]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
                         </div>
                       </div>
                     </div>

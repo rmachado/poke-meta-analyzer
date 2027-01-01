@@ -33,6 +33,7 @@ import {
   formatSpSummaryWithTotal,
   surviveMeta,
 } from "../meta/metaUtils";
+import ItemSprite from "../ItemSprite";
 import Sprite from "../Sprite";
 import {
   Badge,
@@ -172,10 +173,13 @@ export default function InlineCalcDrawer({
               </div>
               <div className="min-w-0">
                 <div className="text-base font-bold text-sky-200">{teamMon.species}</div>
-                <div className="truncate text-xs text-muted-foreground">
-                  {[teamMon.item || "No item", teamMon.ability, teamMon.nature || "Neutral"]
-                    .filter(Boolean)
-                    .join(" · ")}
+                <div className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+                  {teamMon.item && <ItemSprite name={teamMon.item} size={15} />}
+                  <span className="truncate">
+                    {[teamMon.item || "No item", teamMon.ability, teamMon.nature || "Neutral"]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
                 </div>
               </div>
             </div>
@@ -190,10 +194,13 @@ export default function InlineCalcDrawer({
               </div>
               <div className="min-w-0">
                 <div className="text-base font-bold text-foreground">{threatMon.species}</div>
-                <div className="truncate text-xs text-muted-foreground">
-                  {[threatMon.item || "No item", threatMon.ability, threatMon.nature || "Neutral"]
-                    .filter(Boolean)
-                    .join(" · ")}
+                <div className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+                  {threatMon.item && <ItemSprite name={threatMon.item} size={15} />}
+                  <span className="truncate">
+                    {[threatMon.item || "No item", threatMon.ability, threatMon.nature || "Neutral"]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
                 </div>
                 <div className="font-mono text-[11px] text-muted-foreground tabular-nums">
                   {formatSpSummaryWithTotal(threatMon.sps)}

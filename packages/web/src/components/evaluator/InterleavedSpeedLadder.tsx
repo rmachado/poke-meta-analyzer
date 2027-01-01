@@ -1,6 +1,7 @@
 import { CloudRain, CloudSnow, Gauge, Sun, Wind, Zap } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { CalcWeather, PokemonSet, RegulationId, ThreatModel } from "../../types";
+import ItemSprite from "../ItemSprite";
 import Sprite from "../Sprite";
 import {
   Badge,
@@ -299,8 +300,11 @@ export default function InterleavedSpeedLadder({
                             <Badge variant="violet">Fastest in TR</Badge>
                           )}
                         </div>
-                        <div className="truncate text-xs text-muted-foreground">
-                          {[row.item || "No item", row.ability].filter(Boolean).join(" · ")}
+                        <div className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+                          {row.item && <ItemSprite name={row.item} size={16} />}
+                          <span className="truncate">
+                            {[row.item || "No item", row.ability].filter(Boolean).join(" · ")}
+                          </span>
                         </div>
                       </div>
                     </div>

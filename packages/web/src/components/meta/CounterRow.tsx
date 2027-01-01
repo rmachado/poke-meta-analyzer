@@ -1,5 +1,6 @@
 import { Check, Plus } from "lucide-react";
 import type { CounterCandidate } from "../../types";
+import ItemSprite from "../ItemSprite";
 import Sprite from "../Sprite";
 import { Button } from "../ui";
 import {
@@ -42,10 +43,13 @@ export default function CounterRow({
               {counter.usagePercent.toFixed(1)}%
             </span>
           </div>
-          <div className="truncate text-xs text-muted-foreground">
-            {[counter.pokemon.item || "No item", counter.pokemon.ability]
-              .filter(Boolean)
-              .join(" · ")}
+          <div className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+            {counter.pokemon.item && <ItemSprite name={counter.pokemon.item} size={16} />}
+            <span className="truncate">
+              {[counter.pokemon.item || "No item", counter.pokemon.ability]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
           </div>
         </div>
       </div>

@@ -3,6 +3,7 @@ import { AlertTriangle, Link2, Loader2, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { fetchPasteDetails, parsePaste } from "../../api";
 import type { ParsePasteResponse, RegulationId, Team } from "../../types";
+import ItemSprite from "../ItemSprite";
 import Sprite from "../Sprite";
 import {
   Alert,
@@ -278,12 +279,11 @@ export default function ImportPasteModal({
                         <Sprite info={mon} size={36} />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="truncate font-semibold text-foreground">
-                          {mon.species}
+                        <div className="flex items-center gap-1 truncate font-semibold text-foreground">
+                          <span className="truncate">{mon.species}</span>
                           {mon.item ? (
-                            <span className="font-normal text-muted-foreground">
-                              {" "}
-                              @ {mon.item}
+                            <span className="inline-flex items-center gap-1 font-normal text-muted-foreground">
+                              @ <ItemSprite name={mon.item} size={15} /> {mon.item}
                             </span>
                           ) : null}
                         </div>

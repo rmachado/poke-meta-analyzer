@@ -7,6 +7,8 @@ import {
 } from "@poke-meta-analyzer/shared";
 
 const SEREBII_HOME_SMALL_BASE = "https://www.serebii.net/pokemonhome/pokemon/small";
+const POKEAPI_ITEMS_BASE =
+  "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items";
 const SAFE_ID_RE = /^[0-9a-z-]+$/;
 
 /**
@@ -173,4 +175,20 @@ export function spriteUrl(p: SpriteInfo): string | undefined {
   }
 
   return `${SEREBII_HOME_SMALL_BASE}/${rawId}.png`;
+}
+
+/**
+ * Build a PokéAPI held-item sprite URL using a normalized lowercase kebab-case slug.
+ * Returns `undefined` for empty or sentinel values like `"No item"`.
+ */
+export function itemSpriteUrl(itemName: string | undefined | null): string | undefined {
+  const raw = itemName?.trim();
+  if (!raw || raw.toLowerCase() === "no item") return undefined;
+  const slug = raw
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  if (!slug || !SAFE_ID_RE.test(slug)) return undefined;
+  return `${POKEAPI_ITEMS_BASE}/${slug}.png`;
 }

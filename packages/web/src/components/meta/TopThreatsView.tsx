@@ -1,6 +1,7 @@
 import { Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { MetaThreat } from "../../types";
+import ItemSprite from "../ItemSprite";
 import Sprite from "../Sprite";
 import { Badge, Button, Card, Input, NativeSelect, Progress } from "../ui";
 import {
@@ -171,7 +172,10 @@ export default function TopThreatsView({
                     <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                       Item
                     </div>
-                    <div className="truncate font-medium text-foreground/95">{itemLabel}</div>
+                    <div className="flex items-center gap-1.5 truncate font-medium text-foreground/95">
+                      <ItemSprite name={topItem?.[0] ?? threat.pokemon.item} size={18} />
+                      <span className="truncate">{itemLabel}</span>
+                    </div>
                   </div>
                   <div className="surface-inset min-w-0 px-2.5 py-2">
                     <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">

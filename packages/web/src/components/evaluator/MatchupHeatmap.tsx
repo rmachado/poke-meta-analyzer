@@ -8,6 +8,7 @@ import type {
   RegulationId,
 } from "../../types";
 import { surviveMeta } from "../meta/metaUtils";
+import ItemSprite from "../ItemSprite";
 import Sprite from "../Sprite";
 import { Badge, Button, Card } from "../ui";
 import {
@@ -278,8 +279,9 @@ export default function MatchupHeatmap({
                     <span className="max-w-[110px] truncate text-xs font-bold text-foreground">
                       {mon.species}
                     </span>
-                    <span className="max-w-[110px] truncate text-[11px] font-normal text-muted-foreground">
-                      {mon.item || "No item"}
+                    <span className="inline-flex max-w-[118px] items-center gap-1 truncate text-[11px] font-normal text-muted-foreground">
+                      {mon.item && <ItemSprite name={mon.item} size={14} />}
+                      <span className="truncate">{mon.item || "No item"}</span>
                     </span>
                   </div>
                 </th>

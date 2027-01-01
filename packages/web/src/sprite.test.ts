@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { spriteUrl } from "./sprite";
+import { itemSpriteUrl, spriteUrl } from "./sprite";
 
 const BASE = "https://www.serebii.net/pokemonhome/pokemon/small";
 
@@ -64,5 +64,17 @@ describe("spriteUrl", () => {
     expect(spriteUrl({})).toBeUndefined();
     expect(spriteUrl({ id: "../etc/passwd" })).toBeUndefined();
     expect(spriteUrl({ id: "INVALID_ID" })).toBeUndefined();
+  });
+});
+
+describe("itemSpriteUrl", () => {
+  it("builds kebab-case PokeAPI item sprite URLs and ignores empty values", () => {
+    const itemBase = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items";
+    expect(itemSpriteUrl("Choice Specs")).toBe(`${itemBase}/choice-specs.png`);
+    expect(itemSpriteUrl("Sitrus Berry")).toBe(`${itemBase}/sitrus-berry.png`);
+    expect(itemSpriteUrl("King's Rock")).toBe(`${itemBase}/kings-rock.png`);
+    expect(itemSpriteUrl("Charizardite X")).toBe(`${itemBase}/charizardite-x.png`);
+    expect(itemSpriteUrl("")).toBeUndefined();
+    expect(itemSpriteUrl("No item")).toBeUndefined();
   });
 });

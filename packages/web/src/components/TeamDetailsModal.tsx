@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import { fetchPasteDetails } from "../api";
 import type { PokemonSet, RegulationId, StatKey, Team } from "../types";
 import { TYPE_BADGE_CLASSES } from "./meta/metaUtils";
+import ItemSprite from "./ItemSprite";
 import Sprite from "./Sprite";
 import {
   Alert,
@@ -199,7 +200,8 @@ export default function TeamDetailsModal({ team, regulationId, onClose }: Props)
                           {genderSymbol}
                         </span>
                         {p.item && (
-                          <span className="text-sm font-medium text-foreground/85">
+                          <span className="inline-flex items-center gap-1 text-sm font-medium text-foreground/85">
+                            <ItemSprite name={p.item} size={18} />
                             @ {p.item}
                           </span>
                         )}
