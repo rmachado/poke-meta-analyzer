@@ -672,4 +672,83 @@ describe("Meta Explorer Dashboard", () => {
     });
     expect(screen.queryByLabelText("Active Meta Snapshot")).toBeNull();
   });
+
+  it("clears sessionStorage instead of persisting a truncated snapshot when storage quota is exceeded", async () => {
+    const staleSnapshot = makeRichSnapshot();
+    sessionStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(staleSnapshot));
+
+    const freshSnapshot = makeRichSnapshot();
+    const baseCounter = freshSnapshot.counterMatrix.threats[0]!.counters[0]!;
+    freshSnapshot.counterMatrix.threats[0]!.counters = [
+      ...Array.from({ length: 12 }, (_, idx) => ({
+        ...baseCounter,
+        pokemon: {
+          ...baseCounter.pokemon,
+          species: `Counter${idx + 1}`,
+          speciesId: `counter${idx + 1}`,
+        },
+        roles: ["redirector" as const],
+        surviveVerdict: "never" as const,
+        isFromUsage: false,
+        usagePercent: 0,
+      })),
+    ];
+
+    const originalSetItem = Storage.prototype.setItem;
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (this === sessionStorage && key === SNAPSHOT_STORAGE_KEY) {
+        throw new DOMException("QuotaExceededError", "QuotaExceededError");
+      }
+      return originalSetItem.call(this, key, value);
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        const cfg = mockConfig(url);
+        if (cfg) return cfg;
+        if (url === "/api/analyze") {
+          return new Response(JSON.stringify(freshSnapshot), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify({ error: "unexpected " + url }), { status: 404 });
+      }),
+    );
+
+    const view = render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "1760+" })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "1760+" }));
+
+    // In-session React state still retains ALL 12 counters
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Counter Matrix" })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole("tab", { name: "Counter Matrix" }));
+    fireEvent.click(screen.getByRole("button", { name: "Redirector" }));
+    expect(screen.getByText("Counter12")).toBeTruthy();
+
+    // No truncated or stale snapshot remains in sessionStorage
+    expect(sessionStorage.getItem(SNAPSHOT_STORAGE_KEY)).toBeNull();
+
+    // Simulated reload starts cleanly with no truncated snapshot restored
+    setItemSpy.mockRestore();
+    view.unmount();
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("active-regulation-label").textContent).toBe("Regulation M-D");
+    });
+    expect(screen.queryByLabelText("Active Meta Snapshot")).toBeNull();
+  });
 });
