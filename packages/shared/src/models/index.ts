@@ -28,12 +28,14 @@ export {
   PartialIvsSchema,
   PokemonSetSchema,
   RuntimeNameSchema,
+  SpreadSourceMetadataSchema,
   TeamSchema,
   deriveIsMega,
   type ApiErrorResponse,
   type HealthResponse,
   type PokemonSet,
   type RuntimeName,
+  type SpreadSourceMetadata,
   type Team,
 } from "./domain.js";
 

@@ -1374,6 +1374,46 @@ Top on ladder: Adamant nature (89.3%)
     expect(
       parsePikalyticsTopOnLadder("Top on ladder: NotANature nature (89.3%), 4 Defiant"),
     ).toBeNull();
+
+    // Special-stat labels ("Sp. Atk", "Sp. Def", "Sp Atk", "Sp Def") must never be corrupted by trailing "SP spread" cleanup
+    expect(
+      parsePikalyticsTopOnLadder(
+        "Top on ladder: Modest nature (70%), 32 HP / 32 Sp. Atk / 2 Spe SP spread (8%)",
+      ),
+    ).toEqual({
+      nature: "Modest",
+      naturePercent: 70,
+      sps: { hp: 32, atk: 0, def: 0, spa: 32, spd: 0, spe: 2 },
+      spreadPercent: 8,
+    });
+    expect(
+      parsePikalyticsTopOnLadder(
+        "Top on ladder: Calm nature (55.5%), 32 HP / 32 Sp. Def / 2 Sp. Atk SP spread (9.5%)",
+      ),
+    ).toEqual({
+      nature: "Calm",
+      naturePercent: 55.5,
+      sps: { hp: 32, atk: 0, def: 0, spa: 2, spd: 32, spe: 0 },
+      spreadPercent: 9.5,
+    });
+    expect(
+      parsePikalyticsSpreads(`
+## Common Spreads
+- **Modest 32 HP / 32 Sp Atk / 2 Sp Def SP**: 12.4%
+- **Calm 32 HP / 32 Special Defense / 2 Special Attack EV spread**: 6.1%
+`),
+    ).toEqual([
+      {
+        nature: "Modest",
+        sps: { hp: 32, atk: 0, def: 0, spa: 32, spd: 2, spe: 0 },
+        percent: 12.4,
+      },
+      {
+        nature: "Calm",
+        sps: { hp: 32, atk: 0, def: 0, spa: 2, spd: 32, spe: 0 },
+        percent: 6.1,
+      },
+    ]);
   });
 
   it("propagates parsed Top on ladder nature and SP spread into listTopTeams() inline sets", async () => {
@@ -1411,10 +1451,19 @@ Top on ladder: Careful nature (74.2%)
     expect(rillaboom.ability).toBe("Grassy Surge");
     expect(rillaboom.item).toBe("Assault Vest");
     expect(rillaboom.moves).toEqual(["Fake Out", "Grassy Glide", "Wood Hammer", "U-turn"]);
+    expect(rillaboom.spreadMeta).toEqual({
+      isMarginal: true,
+      naturePercent: 89.3,
+      spreadPercent: 7.2,
+    });
 
     const incin = teams[0]!.pokemon.find((p) => p.species === "Incineroar")!;
     expect(incin.nature).toBe("Careful");
     expect(incin.sps).toEqual({ hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 });
+    expect(incin.spreadMeta).toEqual({
+      isMarginal: true,
+      naturePercent: 74.2,
+    });
   });
 
   it("unescapes tournament pipes, assigns unique team IDs, and populates inline spreads", async () => {
@@ -1445,6 +1494,7 @@ Top on ladder: Careful nature (74.2%)
     expect(garchomp.moves).toEqual(["Earthquake", "Protect", "Rock Slide", "Dragon Claw"]);
     expect(garchomp.nature).toBe("Jolly");
     expect(garchomp.sps).toEqual({ hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 });
+    expect(garchomp.spreadMeta).toBeUndefined();
 
     const raichu = teams[0]!.pokemon.find((p) => p.speciesId === "raichumegay")!;
     expect(raichu.isMega).toBe(true);
