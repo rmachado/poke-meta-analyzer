@@ -341,7 +341,7 @@ afterEach(() => {
 });
 
 describe("Meta Explorer Dashboard", () => {
-  it("runs 1-click Smogon Ladder analysis and renders uncapped move bars + Threat Inspector Drawer", async () => {
+  it("runs Smogon Ladder analysis and renders uncapped move bars + Threat Inspector Drawer", async () => {
     const analyzeCalls: unknown[] = [];
     vi.stubGlobal(
       "fetch",
@@ -363,23 +363,24 @@ describe("Meta Explorer Dashboard", () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "1760+" })).toBeTruthy();
+      expect(screen.getByRole("option", { name: "Smogon Usage Stats" })).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "1760+" }));
+    fireEvent.change(screen.getByLabelText("ELO cutoff"), { target: { value: "1760" } });
+    fireEvent.click(screen.getByRole("button", { name: "Analyze Meta" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("threat-card-incineroar")).toBeTruthy();
     });
 
     expect(analyzeCalls).toEqual([
-      {
+      expect.objectContaining({
         provider: "smogon",
         regulationId: "m-d",
         eloCutoff: 1760,
         topThreats: 20,
         ensureCounterFilterCoverage: true,
-      },
+      }),
     ]);
 
     // Verify snapshot persisted in sessionStorage
@@ -725,10 +726,10 @@ describe("Meta Explorer Dashboard", () => {
     const view = render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "1760+" })).toBeTruthy();
+      expect(screen.getByRole("option", { name: "Smogon Usage Stats" })).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "1760+" }));
+    fireEvent.click(screen.getByRole("button", { name: "Analyze Meta" }));
 
     // In-session React state still retains ALL 12 counters
     await waitFor(() => {

@@ -9,7 +9,6 @@ import {
   Square,
   Trophy,
   X,
-  Zap,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { analyzeMeta, fetchPasteDetails, fetchProviderTeams } from "../api";
@@ -34,13 +33,6 @@ import {
 
 const SEL_KEY = "pma.selected_teams.v2";
 const PASTE_KEY = "pma.pastes.v2";
-
-const SMOGON_ELO_PRESETS: readonly { label: string; value: number }[] = [
-  { label: "1760+", value: 1760 },
-  { label: "1630+", value: 1630 },
-  { label: "1500+", value: 1500 },
-  { label: "All", value: 0 },
-];
 
 const MIN_TOP_THREATS = 10;
 const MAX_TOP_THREATS = 30;
@@ -96,6 +88,7 @@ export default function TeamPicker() {
     activeRegulation,
     providers,
     configLoading,
+    activeSnapshot,
     setActiveSnapshot,
   } = useAppState();
 
@@ -119,7 +112,6 @@ export default function TeamPicker() {
 
   const [loadingTeams, setLoadingTeams] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
-  const [quickAnalyzingElo, setQuickAnalyzingElo] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
   const [detailTeam, setDetailTeam] = useState<Team | null>(null);
@@ -139,7 +131,7 @@ export default function TeamPicker() {
         providers[0];
       return preferred ? preferred.id : prev;
     });
-  }, [providers]);
+  }, [providers, activeSnapshot]);
 
   useEffect(() => {
     teamsGenRef.current += 1;
@@ -156,7 +148,6 @@ export default function TeamPicker() {
     analyzeAbortRef.current?.abort();
     analyzeAbortRef.current = null;
     setAnalyzing(false);
-    setQuickAnalyzingElo(null);
   }, [regulationId]);
 
   useEffect(() => {
@@ -304,22 +295,13 @@ export default function TeamPicker() {
   const hasValidAnalysisSource =
     activeTeamInputs.length > 0 || activePasteInputs.length > 0 || useLiveUsage;
 
-  const smogonProvider = useMemo(
-    () => providers.find((p) => p.id === "smogon") ?? null,
-    [providers],
-  );
-  const canQuickAnalyzeSmogon =
-    Boolean(smogonProvider) &&
-    !(smogonProvider?.authRequired && smogonProvider?.configured === false);
-
-  async function runAnalyzeRequest(req: AnalyzeRequest, quickElo: number | null = null) {
+  async function runAnalyzeRequest(req: AnalyzeRequest) {
     analyzeAbortRef.current?.abort();
     const controller = new AbortController();
     analyzeAbortRef.current = controller;
     const requestGen = ++analyzeGenRef.current;
 
     setAnalyzing(true);
-    setQuickAnalyzingElo(quickElo);
     setError("");
 
     try {
@@ -334,26 +316,8 @@ export default function TeamPicker() {
     } finally {
       if (requestGen === analyzeGenRef.current && !controller.signal.aborted) {
         setAnalyzing(false);
-        setQuickAnalyzingElo(null);
       }
     }
-  }
-
-  async function handleQuickSmogonAnalyze(presetElo: number) {
-    if (!canQuickAnalyzeSmogon) return;
-    setEloCutoff(presetElo);
-    setSelectedProviderId("smogon");
-    setIncludeUsageProvider(true);
-    await runAnalyzeRequest(
-      {
-        provider: "smogon",
-        regulationId,
-        eloCutoff: presetElo,
-        topThreats: clampTopThreats(topThreats),
-        ensureCounterFilterCoverage: true,
-      },
-      presetElo,
-    );
   }
 
   async function handleAnalyze() {
@@ -379,51 +343,11 @@ export default function TeamPicker() {
       req.provider = "pokepaste";
     }
 
-    await runAnalyzeRequest(req, null);
+    await runAnalyzeRequest(req);
   }
 
   return (
     <div className="space-y-4">
-      {/* One-click Smogon Ladder quick-start presets */}
-      {canQuickAnalyzeSmogon && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-gradient-to-r from-sky-950/50 via-card/90 to-indigo-950/35 px-5 py-3.5 shadow-panel">
-          <div className="flex items-center gap-3 text-sm">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/35 bg-primary/15 text-primary">
-              <Zap className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="font-semibold text-sky-100">Smogon Ladder (1-Click)</div>
-              <div className="text-xs text-muted-foreground">
-                Analyze {activeRegulation.name} instantly via chaos usage stats
-              </div>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {SMOGON_ELO_PRESETS.map((preset) => {
-              const isBusy = analyzing && quickAnalyzingElo === preset.value;
-              const isActive = eloCutoff === preset.value && selectedProviderId === "smogon";
-              return (
-                <Button
-                  key={preset.value}
-                  type="button"
-                  size="sm"
-                  variant={isActive ? "primary-soft" : "outline"}
-                  disabled={analyzing}
-                  onClick={() => void handleQuickSmogonAnalyze(preset.value)}
-                  className={cn(
-                    "font-semibold tabular-nums",
-                    isActive && "border-primary/70 ring-1 ring-primary/30",
-                  )}
-                >
-                  {isBusy && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {preset.label}
-                </Button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
       {/* Provider & query controls */}
       <Card>
         <CardContent className="space-y-4 p-5">
