@@ -1,98 +1,140 @@
 # Poke Meta Analyzer
 
-Generate **anti-meta VGC team reports** on demand: pick the teams you want to
-beat (from live tournament stats or your own pokepastes), then get a set of
-built-to-beat-them teams with pokepastes, pilot guides, matchup analysis and
-weaknesses.
+Deterministic **Pokémon Champions VGC** meta analyzer, legality validator, and damage/speed calculator. Inspect tournament teams and usage stats, parse and export lossless Stat Point (SP) pokepastes, validate teams with `@pkmn/sim`, compute threat models and counter matrices, and evaluate teams with Markdown reports.
 
-Built for **Pokémon Champions · Regulation M-B** (doubles, Level 50, Megas,
-no Tera). The data layer is regulation-aware, so adding a future regulation is
-just a data file.
+Built for **Pokémon Champions** (doubles, Level 50, fixed 31 IVs by default, native `0–32` SP per stat / `<= 66` SP total, Megas, no Tera). The default regulation is **Regulation M-D** (`gen9championsvgc2026regmd`), with `M-A`–`M-D` defined declaratively in the format registry.
 
 ## Architecture
 
-A deterministic "facts engine" + an LLM "synthesis" step on top.
+TypeScript npm workspaces monorepo backed by **Hono** and official Pokémon Showdown / Smogon libraries (`@pkmn/dex`, `@pkmn/data`, `@pkmn/sets`, `@pkmn/sim`, `@smogon/calc`). No Python setup, data-bootstrap scripts, or external scrapers are required.
 
 ```
-INPUT  → pick teams (LabMaus / your pokepastes)
-  │
-  ├─ STAGE 1 · Ingest        deterministic — fetch + parse teams & usage
-  ├─ STAGE 2 · Threat model  deterministic — top threats + archetypes
-  ├─ STAGE 3 · Counter matrix deterministic — type/coverage + damage calcs
-  ├─ STAGE 4 · Team builder   pluggable — currently LLM synthesis seeded by Stage 3
-  └─ STAGE 5 · Render         deterministic — pokepaste + markdown report
+packages/
+  shared/   (@poke-meta-analyzer/shared)
+            Zod + TypeScript domain models, Champions format registry,
+            native SP math, @pkmn/dex & @pkmn/data facade, @pkmn/sets
+            parser/renderer, @smogon/calc stat/speed/damage engine,
+            playstyle detector, and Markdown report renderer.
+            Browser- and Cloudflare-Workers-compatible.
+
+  server/   (@poke-meta-analyzer/server)
+            Hono HTTP API (src/app.ts runtime-agnostic core,
+            src/worker.ts Cloudflare Workers entrypoint,
+            src/node.ts local Node dev server on :8145),
+            @pkmn/sim team validator, metagame providers
+            (Smogon, LabMaus, Pikalytics, Pokepaste), and
+            deterministic analysis/evaluation engines.
+
+  web/      (planned in Phase 3.1)
+            Target home for the React + TypeScript + Tailwind + Vite UI
+            currently living in frontend/.
+
+docs/
+  workers-compatibility.md      Cloudflare Workers bundle & import audit
+  vgc_teambuilding_playbook.md  VGC teambuilding playbook preserved for Phase 4
 ```
 
-Every seam is pluggable behind a small interface:
-
-| Seam      | Interface                | Implementations |
-|-----------|--------------------------|-----------------|
-| Meta data | `MetaProvider`           | `LabMausProvider`, `PikalyticsProvider`, `PokepasteProvider` |
-| Team build| `TeamBuilder`            | `LLMTeamBuilder` (+ future solvers) |
-| LLM       | `LLMClient`              | `OpenAICompatClient` (opencode/OpenAI/Ollama/…) |
-| Reference | `RefStore` (data files)  | Showdown snapshot + Serebii Champions scraper + Pikalytics usage snapshot |
+> **Migration status:** The legacy Python `backend/` has been retired. The existing React + Vite app remains in `frontend/` until it moves into `packages/web` (Phase 3.1). AI team-building and refinement endpoints are deferred to Phase 4 (using `docs/vgc_teambuilding_playbook.md`).
 
 ## Getting started
 
-### Backend (FastAPI)
+### Prerequisites
+
+- Node.js 20+ and npm (workspaces)
+
+### Install
 
 ```bash
-cd backend
-python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
-
-# (first time) snapshot reference data — Showdown stats/moves/typechart +
-# Champions mega stats from Serebii + item/move legality lists
-.venv/bin/python -m scripts.snapshot_refs
-.venv/bin/python -m scripts.scrape_serebii
-.venv/bin/python scripts/build_legality_refs.py
-
-# (first time) Pikalytics usage snapshot — per-Pokémon meta usage (moves/
-# abilities/items/EV spread). list_legal_moves ranks by actual usage from this.
-.venv/bin/python -m scripts.snapshot_pikalytics   # default regulation, top 50
-
-# configure your LLM (use your opencode subscription key)
-cp .env.example .env   # set PMA_LLM_BASE_URL / PMA_LLM_API_KEY / PMA_LLM_MODEL
-
-.venv/bin/uvicorn app.main:app --reload --port 8145
+npm ci
 ```
 
-### Frontend (React + Vite)
+### Run the API server (local Node dev server)
+
+Starts the Hono server on `http://127.0.0.1:8145` with watch mode:
+
+```bash
+npm run dev:server
+```
+
+Optional environment variables (configured on Node via env vars or on Cloudflare Workers via `packages/server/wrangler.toml`):
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `PORT` | `8145` | HTTP port for `packages/server/src/node.ts` |
+| `DEFAULT_REGULATION` | `m-d` | Active default Champions regulation (`m-a`–`m-d`) |
+| `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated allowed CORS origins |
+
+### Run the existing frontend (React + Vite)
 
 ```bash
 cd frontend
 npm install
-npm run dev   # http://localhost:5173 (proxies /api to :8145)
+npm run dev   # http://localhost:5173
 ```
 
-### Tests
+## Checks & Tests
+
+All Vitest tests run **offline and deterministically** (no live network calls or bootstrap scripts required):
 
 ```bash
-cd backend && .venv/bin/python -m pytest -q
+npm run typecheck      # TypeScript checks across all workspaces
+npm test               # Run Vitest unit & route tests
+npm run check:worker   # Dry-run Cloudflare Workers bundle (outputs to dist-worker)
 ```
 
-## API
+Run the full verification suite in one command:
 
-| Endpoint | Purpose |
-|----------|---------|
-| `POST /api/providers` | list providers & builders |
-| `POST /api/providers/teams` | top teams from a provider |
-| `POST /api/providers/parse-paste` / `fetch-paste` | parse a pokepaste |
-| `POST /api/analyze` | build threat model + counter matrix (deterministic) |
-| `POST /api/build` | SSE stream → built teams + report |
-| `POST /api/refine/chat` | one turn of the refining chat → revised (legal) team + reply |
-| `GET /api/health` | health check |
+```bash
+npm run typecheck && npm test && npm run check:worker
+```
 
-## Data model
+## Cloudflare Workers deployment
 
-- `Pokemon` / `Team` — structured sets (item/ability/nature/EVs/IVs/moves)
-- `ThreatModel` — top threats × most common sets + archetypes
-- `CounterMatrix` — per-threat ranked counters with justifying calcs
-- `ProposedTeam` — team + pilot guide + leads + matchups + weaknesses
+`packages/server/src/app.ts` and `packages/shared` use Web Standards APIs only and require no `nodejs_compat` flag.
+
+1. Verify the bundle locally:
+   ```bash
+   npm run check:worker
+   ```
+2. Deploy with Wrangler from `packages/server`:
+   ```bash
+   cd packages/server
+   npx wrangler deploy
+   ```
+
+See [docs/workers-compatibility.md](docs/workers-compatibility.md) for measured bundle sizes and the Node-only import audit.
+
+## API Reference
+
+All endpoints accept and return JSON. Validation failures return `422` (`VALIDATION_ERROR`), invalid JSON returns `400` (`BAD_REQUEST`), disallowed remote paste URLs return `400` (`INVALID_PASTE_URL`), and upstream provider errors return `404` (`DATA_UNAVAILABLE`) or `502` (`UPSTREAM_ERROR`).
+
+| Method & Path | Purpose |
+|---------------|---------|
+| `GET /api/health` | Health check returning `healthy`, `runtime`, and `defaultRegulation`. |
+| `GET /api/regulations` | List Champions regulations (`m-a`–`m-d`) with rules and active flag. |
+| `GET /api/providers` | List registered meta providers (`smogon`, `labmaus`, `pikalytics`, `pokepaste`), default regulation, and regulations. |
+| `POST /api/providers/teams` | Fetch teams from a provider and/or combine inline `teams`, `teamUrls`, and `pastes`. |
+| `GET /api/providers/usage` | Fetch usage stats (`?provider=smogon\|pikalytics&regulationId=m-d&elo=1500&species=...`). |
+| `POST /api/providers/fetch-paste` | Fetch and parse a remote paste URL restricted to the host allowlist (`pokepast.es`, `pokepaste.es`, `gist.githubusercontent.com`, `pastebin.com`). |
+| `POST /api/paste/parse` | Parse pokepaste text into a native Champions SP `Team` (`spreadMode`: `auto` \| `sp` \| `ev`). |
+| `POST /api/paste/render` | Render a `Team` back into lossless, Showdown-compatible pokepaste text. |
+| `POST /api/validate` | Authoritatively validate a `team` or `pokepaste` via `@pkmn/sim` (`allowIncomplete` optional). |
+| `POST /api/calc/stats` | Compute raw and effective Level-50 Champions SP stats (`rawStats`, `effectiveStats`, `notes`). |
+| `POST /api/calc/damage` | Compute damage rolls, percentages, effectiveness, KO chance, and description via `@smogon/calc`. |
+| `POST /api/calc/speed` | Compare effective Speed against opponents, honoring active abilities, stat stages, Tailwind, and Trick Room. |
+| `POST /api/analyze` | Build a deterministic `threatModel` and `counterMatrix` from teams, pastes, URLs, or usage stats. |
+| `POST /api/evaluate` | Evaluate a `team` against a `threatModel` and return structured matchups plus rendered `markdown`. |
+
+### Quick smoke check
+
+With `npm run dev:server` running on `:8145`:
+
+```bash
+curl http://127.0.0.1:8145/api/health
+curl http://127.0.0.1:8145/api/regulations
+curl http://127.0.0.1:8145/api/providers
+```
 
 ## Adding a regulation
 
-Add `backend/app/data/regulations/<id>.json` (rules + optional roster) and
-refresh `data/refs/` snapshots. Because the engine reads everything by ID
-(type chart, stats, moves, abilities), new mons/moves/abilities work without
-code changes. Brand-new *mechanics* (e.g. a Dynamax-like rule) need a small
-engine change.
+Add a single entry to `RAW_REGULATION_REGISTRY` in `packages/shared/src/formats/registry.ts` (format IDs, optional `modId`, date window, rules, and optional roster/bans). `RegulationId`, `REGULATION_IDS`, `RegulationIdSchema`, and `CHAMPIONS_REGULATIONS` are derived automatically. Note that `@pkmn/mods@0.11.3` currently ships `champions` (Reg M-C/M-D) and `championsregmb` (Reg M-B), so regulations without a bundled mod omit `modId`.

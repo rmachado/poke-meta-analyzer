@@ -1,10 +1,3 @@
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-*.egg-info/
-.pytest_cache/
-
 # Node
 node_modules/
 dist/
@@ -19,7 +12,3 @@ dist-worker/
 .idea/
 .vscode/
 .DS_Store
-
-# Script-generated files
-backend/app/data
-.pma_llm_dumps/
