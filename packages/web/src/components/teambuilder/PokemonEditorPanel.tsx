@@ -48,6 +48,12 @@ interface PokemonEditorPanelProps {
   regulationName: string;
   metaUsageMap: ReadonlyMap<string, SpeciesMetaUsage>;
   onUpdateSlot: (slotIndex: number, next: PokemonSet) => void;
+  onPatchSlot: (
+    teamId: string,
+    slotIndex: number,
+    expectedSpeciesId: string,
+    updater: (current: PokemonSet) => PokemonSet,
+  ) => void;
   onNotify: (message: string, tone?: "success" | "info" | "warning" | "error") => void;
 }
 
@@ -96,6 +102,7 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
       regulationName,
       metaUsageMap,
       onUpdateSlot,
+      onPatchSlot,
       onNotify,
     },
     ref,
@@ -308,7 +315,12 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
           const legalIds = new Set(legalMoves.map((m) => normalizeId(m)).filter(Boolean));
           const retained = filterMovesByLearnsetIds(candidateMoves, legalIds);
           if (retained.length > 0) {
-            onUpdateSlot(targetSlotIndex, { ...targetSpecies, moves: retained });
+            // Merge ONLY filtered moves into the latest authoritative set so newer
+            // SP, item, ability, nature, or IV edits made while awaiting are never lost.
+            onPatchSlot(targetTeamId, targetSlotIndex, targetSpecies.speciesId, (current) => ({
+              ...current,
+              moves: retained,
+            }));
           }
         })
         .catch(() => {
@@ -760,6 +772,7 @@ const PokemonEditorPanel = forwardRef<PokemonEditorHandle, PokemonEditorPanelPro
               regulationId={regulationId}
               metaUsage={currentMetaUsage}
               onChange={(next) => onUpdateSlot(slotIndex, next)}
+              onPatchSlot={onPatchSlot}
               onNotify={onNotify}
               natureSelectRef={natureSelectRef}
               spsSectionRef={spsSectionRef}
