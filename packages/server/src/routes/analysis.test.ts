@@ -365,6 +365,13 @@ Adamant Nature
 
     const mockFetch: typeof fetch = async (input, init) => {
       const url = String(input);
+      if (url.startsWith("https://labmaus.net/api/all_vgc_regulations")) {
+        expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${testToken}`);
+        return new Response(JSON.stringify(["Regulation Set M-C", "Regulation Set M-D"]), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
       if (url.startsWith("https://labmaus.net/api/top_teams")) {
         expect(new URL(url).searchParams.get("regulation")).toBe("Regulation Set M-D");
         expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${testToken}`);
@@ -429,7 +436,7 @@ Adamant Nature
     expect(okBody.threatModel.sourceSummary).toContain("labmaus");
     expect(okBody.threatModel.threats.length).toBeGreaterThan(0);
 
-    // Unsupported regulation (empty top_teams + absent from catalog) -> 404 DATA_UNAVAILABLE
+    // Unsupported regulation (nonempty top_teams while catalog lacks M-D) -> 404 DATA_UNAVAILABLE
     const unsupportedApp = createApp(
       { LABMAUS_API_TOKEN: testToken },
       {
@@ -438,10 +445,20 @@ Adamant Nature
           fetchImpl: async (input) => {
             const url = new URL(String(input));
             if (url.pathname === "/api/top_teams") {
-              return new Response("[]", {
-                status: 200,
-                headers: { "Content-Type": "application/json" },
-              });
+              return new Response(
+                JSON.stringify([
+                  {
+                    composition: 6,
+                    teams: [
+                      {
+                        score: 100,
+                        teams: [{ team_url: "https://pokepast.es/wrong-reg", name: "Wrong Reg" }],
+                      },
+                    ],
+                  },
+                ]),
+                { status: 200, headers: { "Content-Type": "application/json" } },
+              );
             }
             return new Response(JSON.stringify(["Regulation Set M-C"]), {
               status: 200,
@@ -467,11 +484,19 @@ Adamant Nature
       {
         providerDeps: {
           cache: new MemoryCacheStore(),
-          fetchImpl: async () =>
-            new Response(JSON.stringify({ items: [] }), {
+          fetchImpl: async (input) => {
+            const url = new URL(String(input));
+            if (url.pathname === "/api/all_vgc_regulations") {
+              return new Response(JSON.stringify(["Regulation Set M-D"]), {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+              });
+            }
+            return new Response(JSON.stringify({ items: [] }), {
               status: 200,
               headers: { "Content-Type": "application/json" },
-            }),
+            });
+          },
         },
       },
     );

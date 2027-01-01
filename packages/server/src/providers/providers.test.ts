@@ -675,6 +675,12 @@ describe("SmogonProvider", () => {
 
 describe("LabMausProvider", () => {
   const TEST_TOKEN = "test-labmaus-token-placeholder";
+  const SUPPORTED_REGULATIONS = [
+    "Regulation Set M-A",
+    "Regulation Set M-B",
+    "Regulation Set M-C",
+    "Regulation Set M-D",
+  ];
 
   it("maps M-A through M-D to exact LabMaus Regulation Set identifiers", () => {
     expect(toLabMausRegulationParam("m-a")).toBe("Regulation Set M-A");
@@ -686,7 +692,7 @@ describe("LabMausProvider", () => {
   it("passes regulation, Bearer auth (only to LabMaus), date_range, marks Mega Stone holders, filters illegal mons, and bounds concurrency", async () => {
     const requestedUrls: string[] = [];
     const pasteAuthHeaders: Array<string | null> = [];
-    let labmausAuthHeader: string | null = null;
+    const labmausAuthHeaders: Array<string | null> = [];
     let activePastes = 0;
     let maxActivePastes = 0;
 
@@ -720,6 +726,13 @@ describe("LabMausProvider", () => {
             wins: 80,
             losses: 10,
             teams: [
+              {
+                team_url: null,
+                name: "Missing Paste Variant",
+                record: "9-0",
+                placement: 1,
+                score: 99,
+              },
               {
                 team_url: "https://pokepast.es/legal-1",
                 name: "Top Team",
@@ -765,8 +778,12 @@ describe("LabMausProvider", () => {
       const url = String(input);
       requestedUrls.push(url);
       const headers = new Headers(init?.headers);
+      if (url.startsWith("https://labmaus.net/api/all_vgc_regulations")) {
+        labmausAuthHeaders.push(headers.get("authorization"));
+        return jsonResponse(SUPPORTED_REGULATIONS);
+      }
       if (url.startsWith("https://labmaus.net/api/top_teams")) {
-        labmausAuthHeader = headers.get("authorization");
+        labmausAuthHeaders.push(headers.get("authorization"));
         return jsonResponse(apiResponse);
       }
       pasteAuthHeaders.push(headers.get("authorization"));
@@ -787,15 +804,18 @@ describe("LabMausProvider", () => {
     });
     const teams = await provider.listTopTeams({
       regulationId: "m-d",
-      dateRange: "2026-10-01 to 2026-10-31",
+      dateRange: "2026-12-02 to 2026-12-31",
       limit: 5,
     });
 
-    const apiUrl = new URL(requestedUrls[0]!);
+    const catalogUrl = new URL(requestedUrls[0]!);
+    expect(catalogUrl.pathname).toBe("/api/all_vgc_regulations");
+    const apiUrl = new URL(requestedUrls[1]!);
+    expect(apiUrl.pathname).toBe("/api/top_teams");
     expect(apiUrl.searchParams.get("language")).toBe("en");
     expect(apiUrl.searchParams.get("regulation")).toBe("Regulation Set M-D");
-    expect(apiUrl.searchParams.get("date_range")).toBe("2026-10-01 to 2026-10-31");
-    expect(labmausAuthHeader).toBe(`Bearer ${TEST_TOKEN}`);
+    expect(apiUrl.searchParams.get("date_range")).toBe("2026-12-02 to 2026-12-31");
+    expect(labmausAuthHeaders.every((h) => h === `Bearer ${TEST_TOKEN}`)).toBe(true);
     expect(pasteAuthHeaders.every((h) => h === null)).toBe(true);
 
     expect(maxActivePastes).toBeLessThanOrEqual(6);
@@ -869,18 +889,35 @@ describe("LabMausProvider", () => {
     }
   });
 
-  it("throws UpstreamDataUnavailableError when top_teams is empty and regulation is absent from /api/all_vgc_regulations", async () => {
+  it("rejects both empty and nonempty top_teams responses when regulation is absent from /api/all_vgc_regulations", async () => {
     let topTeamsCalls = 0;
     const cache = new MemoryCacheStore();
     const fetchImpl: FetchLike = async (input) => {
       const url = new URL(String(input));
-      if (url.pathname === "/api/top_teams") {
-        topTeamsCalls++;
-        expect(url.searchParams.get("regulation")).toBe("Regulation Set M-D");
-        return jsonResponse([]);
-      }
       if (url.pathname === "/api/all_vgc_regulations") {
         return jsonResponse(["Regulation Set M-A", "Regulation Set M-B", "Regulation Set M-C"]);
+      }
+      if (url.pathname === "/api/top_teams") {
+        topTeamsCalls++;
+        return jsonResponse([
+          {
+            composition: 6,
+            teams: [
+              {
+                score: 100,
+                teams: [
+                  {
+                    team_url: "https://pokepast.es/wrong-reg",
+                    name: "Substituted Team",
+                    record: "8-0",
+                    placement: 1,
+                    score: 100,
+                  },
+                ],
+              },
+            ],
+          },
+        ]);
       }
       throw new Error(`Unexpected URL: ${url.toString()}`);
     };
@@ -894,11 +931,11 @@ describe("LabMausProvider", () => {
         !(err.details?.availableRegulations as string[]).includes("Regulation Set M-D")
       );
     });
-    // Must not cache the empty/unsupported result.
     await expect(provider.listTopTeams({ regulationId: "m-d" })).rejects.toBeInstanceOf(
       UpstreamDataUnavailableError,
     );
-    expect(topTeamsCalls).toBe(2);
+    // Must reject strictly on catalog check without calling or accepting top_teams.
+    expect(topTeamsCalls).toBe(0);
   });
 
   it("returns empty array when regulation is listed in /api/all_vgc_regulations but has no teams yet", async () => {
@@ -922,7 +959,7 @@ describe("LabMausProvider", () => {
     expect(teams).toEqual([]);
   });
 
-  it("rejects changed top_teams, regulation catalog, and pokemon_details response shapes with UpstreamContractError", async () => {
+  it("rejects changed top_teams, renamed/null team_url variants, regulation catalog, and pokemon_details shapes with UpstreamContractError", async () => {
     expect(() => parseLabMausTopTeams({ data: [] })).toThrow(UpstreamContractError);
     expect(() => parseLabMausTopTeams({ error: "bad regulation" })).toThrow(UpstreamContractError);
     expect(() => parseLabMausTopTeams([{ composition: 3, teams: [] }])).toThrow(
@@ -939,6 +976,25 @@ describe("LabMausProvider", () => {
         { composition: 6, teams: [{ teams: [{ team_url: 123 }] }] },
       ]),
     ).toThrow(UpstreamContractError);
+    // Renamed field (`url` instead of `team_url`) must fail instead of returning empty success.
+    expect(() =>
+      parseLabMausTopTeams([
+        { composition: 6, teams: [{ teams: [{ url: "https://pokepast.es/renamed" }] }] },
+      ]),
+    ).toThrow(UpstreamContractError);
+    // All-null team_url variants must fail with UpstreamContractError instead of empty success.
+    expect(() =>
+      parseLabMausTopTeams([
+        { composition: 6, teams: [{ teams: [{ team_url: null, name: "No URL" }] }] },
+      ]),
+    ).toThrow(UpstreamContractError);
+    // Composition 6 with only null team_url must fail even if composition 4 has a URL.
+    expect(() =>
+      parseLabMausTopTeams([
+        { composition: 4, teams: [{ teams: [{ team_url: "https://pokepast.es/comp4" }] }] },
+        { composition: 6, teams: [{ teams: [{ team_url: null }] }] },
+      ]),
+    ).toThrow(UpstreamContractError);
 
     expect(() => parseLabMausRegulationCatalog({ unexpected: true })).toThrow(
       UpstreamContractError,
@@ -952,11 +1008,17 @@ describe("LabMausProvider", () => {
     expect(() => parseLabMausPokemonDetails({})).toThrow(UpstreamContractError);
     expect(() => parseLabMausPokemonDetails({ error: "not found" })).toThrow(UpstreamContractError);
 
-    let calls = 0;
+    let topTeamsCalls = 0;
     const provider = new LabMausProvider({
-      fetchImpl: async () => {
-        calls++;
-        return jsonResponse({ data: [] });
+      fetchImpl: async (input) => {
+        const url = new URL(String(input));
+        if (url.pathname === "/api/all_vgc_regulations") {
+          return jsonResponse(SUPPORTED_REGULATIONS);
+        }
+        topTeamsCalls++;
+        return jsonResponse([
+          { composition: 6, teams: [{ teams: [{ url: "https://pokepast.es/renamed" }] }] },
+        ]);
       },
       cache: new MemoryCacheStore(),
       apiToken: TEST_TOKEN,
@@ -968,12 +1030,15 @@ describe("LabMausProvider", () => {
     await expect(provider.listTopTeams({ regulationId: "m-d" })).rejects.toBeInstanceOf(
       UpstreamContractError,
     );
-    expect(calls).toBe(2);
+    expect(topTeamsCalls).toBe(2);
   });
 
   it("throws UpstreamError when all attempted paste fetches fail instead of returning empty list", async () => {
     const fetchImpl: FetchLike = async (input) => {
       const url = String(input);
+      if (url.startsWith("https://labmaus.net/api/all_vgc_regulations")) {
+        return jsonResponse(SUPPORTED_REGULATIONS);
+      }
       if (url.startsWith("https://labmaus.net/api/top_teams")) {
         return jsonResponse([
           {
@@ -1004,9 +1069,12 @@ describe("LabMausProvider", () => {
     const fetchImpl: FetchLike = async (input, init) => {
       const url = new URL(String(input));
       const headers = new Headers(init?.headers);
+      expect(headers.get("authorization")).toBe(`Bearer ${TEST_TOKEN}`);
+      if (url.pathname === "/api/all_vgc_regulations") {
+        return jsonResponse(SUPPORTED_REGULATIONS);
+      }
       expect(url.pathname).toBe("/api/pokemon_details");
       expect(url.searchParams.get("regulation")).toBe("Regulation Set M-C");
-      expect(headers.get("authorization")).toBe(`Bearer ${TEST_TOKEN}`);
       return jsonResponse({
         usage: [{ usage: 34.5 }, { usage: "36.5" }],
         abilities: { graph_data: [{ name: "Rough Skin", usage: 97.2 }] },

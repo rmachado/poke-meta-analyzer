@@ -70,7 +70,7 @@ const LABMAUS_ORIGIN_HEADERS: HeadersInit = {
 };
 
 const LabMausVariantSchema = z.object({
-  team_url: z.string().nullable().optional(),
+  team_url: z.string().nullable(),
   name: z.string().nullable().optional(),
   record: z.string().nullable().optional(),
   placement: z.number().int().nonnegative().nullable().optional(),
@@ -197,6 +197,10 @@ export function parseLabMausTopTeams(
   }
 
   const seenCompositions = new Set<number>();
+  let totalVariants = 0;
+  let usableVariants = 0;
+  let comp6Variants = 0;
+  let comp6UsableVariants = 0;
   for (const bucket of parsed.data) {
     if (seenCompositions.has(bucket.composition)) {
       throw new UpstreamContractError(
@@ -205,6 +209,30 @@ export function parseLabMausTopTeams(
       );
     }
     seenCompositions.add(bucket.composition);
+    for (const group of bucket.teams) {
+      for (const variant of group.teams) {
+        totalVariants++;
+        const hasUrl = typeof variant.team_url === "string" && variant.team_url.trim().length > 0;
+        if (hasUrl) usableVariants++;
+        if (bucket.composition === 6) {
+          comp6Variants++;
+          if (hasUrl) comp6UsableVariants++;
+        }
+      }
+    }
+  }
+
+  if (totalVariants > 0 && usableVariants === 0) {
+    throw new UpstreamContractError(
+      "Unexpected LabMaus top_teams response format (no variant entries contain a usable team_url).",
+      { provider: "labmaus", url, status: 200 },
+    );
+  }
+  if (comp6Variants > 0 && comp6UsableVariants === 0) {
+    throw new UpstreamContractError(
+      "Unexpected LabMaus top_teams response format (no composition 6 variant contains a usable team_url).",
+      { provider: "labmaus", url, status: 200 },
+    );
   }
 
   return parsed.data;
@@ -426,6 +454,29 @@ export class LabMausProvider implements MetaProvider {
     );
   }
 
+  private async verifyRegulationSupported(
+    regulationParam: string,
+    token: string,
+    requestUrl: string,
+  ): Promise<void> {
+    const availableRegulations = await this.listSupportedRegulations(token);
+    if (!availableRegulations.includes(regulationParam)) {
+      throw new UpstreamDataUnavailableError(
+        `LabMaus does not list "${regulationParam}" in /api/all_vgc_regulations. ` +
+          `Refusing to accept or fall back to another regulation.`,
+        {
+          url: requestUrl,
+          details: {
+            provider: this.id,
+            reason: "unsupported_regulation",
+            requestedRegulation: regulationParam,
+            availableRegulations,
+          },
+        },
+      );
+    }
+  }
+
   private async fetchTeamFromPaste(
     url: string,
     meta: LabMausVariant,
@@ -553,6 +604,11 @@ export class LabMausProvider implements MetaProvider {
     const url = `${LABMAUS_API_BASE}/top_teams?${params.toString()}`;
     const token = this.resolveApiToken(opts.authToken, url);
 
+    // Always verify membership in the cached upstream regulation catalog before
+    // fetching or accepting candidates so an unverified/unsupported regulation
+    // can never be silently satisfied with substituted cross-regulation data.
+    await this.verifyRegulationSupported(regulationParam, token, url);
+
     const compositions = await cachedJson<LabMausComposition[]>(
       this.cache,
       `labmaus:top_teams:${opts.regulationId}:${trimmedDateRange ?? ""}`,
@@ -573,27 +629,7 @@ export class LabMausProvider implements MetaProvider {
           );
         }
 
-        const parsed = parseLabMausTopTeams(res.data, url);
-        const candidates = this.extractCandidates(parsed);
-        if (candidates.length === 0) {
-          const availableRegulations = await this.listSupportedRegulations(token);
-          if (!availableRegulations.includes(regulationParam)) {
-            throw new UpstreamDataUnavailableError(
-              `LabMaus does not list "${regulationParam}" in /api/all_vgc_regulations. ` +
-                `Refusing to fall back to another regulation.`,
-              {
-                url,
-                details: {
-                  provider: this.id,
-                  reason: "unsupported_regulation",
-                  requestedRegulation: regulationParam,
-                  availableRegulations,
-                },
-              },
-            );
-          }
-        }
-        return parsed;
+        return parseLabMausTopTeams(res.data, url);
       },
     );
 
@@ -662,6 +698,8 @@ export class LabMausProvider implements MetaProvider {
     });
     const url = `${LABMAUS_API_BASE}/pokemon_details?${params.toString()}`;
     const token = this.resolveApiToken(opts.authToken, url);
+
+    await this.verifyRegulationSupported(regulationParam, token, url);
 
     const data = await cachedJson<LabMausPokemonDetails | null>(
       this.cache,

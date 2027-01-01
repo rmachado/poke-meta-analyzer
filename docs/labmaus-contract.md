@@ -28,7 +28,7 @@ Last reviewed: 2026-12-31 (Issue #29)
 - **Response shape**: Non-empty JSON array of unique composition buckets (`composition` in `{4, 5, 6}`):
   - `composition`: `4 | 5 | 6`
   - `teams`: array of cluster objects (`pokemon`, `pokemon_names`, `wins`, `losses`, optional `score`, `teams`)
-  - Each inner team entry: `team_url` (string or null, `pokepast.es` links), `name`, `record`, `placement` (non-negative int or null), `score`, `pokemon`, `pokemon_base_ids`, `pokemon_names`, `tournament_division`, `tournament_id`, `tournament_name`.
+  - Each inner team entry: `team_url` (required string or null, `pokepast.es` links), `name`, `record`, `placement` (non-negative int or null), `score`, `pokemon`, `pokemon_base_ids`, `pokemon_names`, `tournament_division`, `tournament_id`, `tournament_name`. Responses where variants omit `team_url` or where no composition-6 variant has a usable `team_url` are rejected with `UpstreamContractError` (`502 UPSTREAM_CONTRACT_ERROR`).
 - **Observed payload size / latency** (from `vs-recorder` May 2026 probe):
   - 1-month window ≈ 2.25 MB (~1.2 s warm); 1-week window ≈ 0.63 MB (~0.75 s warm).
   - Cached for 15 minutes (`LABMAUS_TEAMS_TTL_SECONDS`).
@@ -36,7 +36,7 @@ Last reviewed: 2026-12-31 (Issue #29)
 ### `GET https://labmaus.net/api/all_vgc_regulations`
 
 - **Authentication**: Requires the same `Authorization: Bearer <token>` header.
-- **Usage in server**: Cached for 6 hours (`LABMAUS_REGULATIONS_TTL_SECONDS`). Queried when `/api/top_teams` returns no usable 6-mon teams so unsupported regulations fail explicitly with HTTP `404` (`DATA_UNAVAILABLE`, `details.reason = "unsupported_regulation"`, `details.availableRegulations`) instead of returning an unexplained empty team list or falling back to another regulation.
+- **Usage in server**: Cached for 6 hours (`LABMAUS_REGULATIONS_TTL_SECONDS`). Checked **before** fetching or accepting data from `/api/top_teams` or `/api/pokemon_details` so unsupported or substituted regulations fail explicitly with HTTP `404` (`DATA_UNAVAILABLE`, `details.reason = "unsupported_regulation"`, `details.availableRegulations`) instead of accepting cross-regulation data or returning an unexplained empty team list.
 
 ### `GET https://labmaus.net/api/pokemon_details`
 

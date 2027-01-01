@@ -254,6 +254,15 @@ describe("provider API routes", () => {
   it("POST /api/providers/teams combines provider teams, teamUrls, and pastes cleanly", async () => {
     const app = makeTestApp(async (input, init) => {
       const url = String(input);
+      if (url.startsWith("https://labmaus.net/api/all_vgc_regulations")) {
+        expect(new Headers(init?.headers).get("authorization")).toBe(
+          `Bearer ${TEST_LABMAUS_TOKEN}`,
+        );
+        return new Response(JSON.stringify(["Regulation Set M-C", "Regulation Set M-D"]), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
       if (url.startsWith("https://labmaus.net/api/top_teams")) {
         const parsedUrl = new URL(url);
         expect(parsedUrl.searchParams.get("regulation")).toBe("Regulation Set M-D");
@@ -343,14 +352,24 @@ describe("provider API routes", () => {
     expect(rejectedBody.code).toBe("PROVIDER_AUTH_FAILED");
     expect(JSON.stringify(rejectedBody)).not.toContain(TEST_LABMAUS_TOKEN);
 
-    const contractDriftApp = makeTestApp(
-      async () =>
-        new Response(JSON.stringify({ data: [] }), {
+    const contractDriftApp = makeTestApp(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/api/all_vgc_regulations") {
+        return new Response(JSON.stringify(["Regulation Set M-D"]), {
           status: 200,
           headers: { "Content-Type": "application/json" },
-        }),
-      TEST_LABMAUS_TOKEN,
-    );
+        });
+      }
+      return new Response(
+        JSON.stringify([
+          { composition: 6, teams: [{ teams: [{ url: "https://pokepast.es/renamed" }] }] },
+        ]),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        },
+      );
+    }, TEST_LABMAUS_TOKEN);
     const driftRes = await contractDriftApp.request("/api/providers/teams", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -364,7 +383,20 @@ describe("provider API routes", () => {
     const unsupportedApp = makeTestApp(async (input) => {
       const url = new URL(String(input));
       if (url.pathname === "/api/top_teams") {
-        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
+        return new Response(
+          JSON.stringify([
+            {
+              composition: 6,
+              teams: [
+                {
+                  score: 100,
+                  teams: [{ team_url: "https://pokepast.es/substituted", name: "Wrong Reg" }],
+                },
+              ],
+            },
+          ]),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
       }
       return new Response(JSON.stringify(["Regulation Set M-A", "Regulation Set M-B"]), {
         status: 200,
