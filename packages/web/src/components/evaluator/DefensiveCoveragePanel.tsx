@@ -14,7 +14,7 @@ interface DefensiveCoveragePanelProps {
   offensiveCoverage: OffensiveCoverage;
   threats: readonly MetaThreat[];
   regulationId: RegulationId;
-  onViewThreatCounters: (threatSpecies: string) => void;
+  onViewThreatCounters: (threatSpeciesId: string) => void;
 }
 
 export default function DefensiveCoveragePanel({
@@ -302,7 +302,7 @@ export default function DefensiveCoveragePanel({
 
                     <button
                       type="button"
-                      onClick={() => onViewThreatCounters(gap.threatSpecies)}
+                      onClick={() => onViewThreatCounters(gap.threatSpeciesId)}
                       className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-sky-200 transition hover:bg-sky-500/20"
                     >
                       View counters in Meta Explorer

@@ -41,6 +41,7 @@ import {
   formatEffectivenessBadge,
   formatRollRange,
   getMaxAllowedSpForStat,
+  isValidChampionsSpread,
   speedArrowMeta,
   spsEqual,
   verdictCellClasses,
@@ -118,6 +119,8 @@ export default function InlineCalcDrawer({
   const spTotal = totalSp(draftSps);
   const spRemaining = CHAMPIONS_MAX_TOTAL_SP - spTotal;
   const spDirty = !spsEqual(draftSps, teamMon.sps);
+  const spValid = isValidChampionsSpread(draftSps);
+  const canApplySp = spDirty && spValid;
   const verdictStyle = verdictCellClasses(breakdown.verdict);
   const survive = surviveMeta(breakdown.surviveVerdict);
   const speedArrow = speedArrowMeta(breakdown.speedRelation);
@@ -151,6 +154,7 @@ export default function InlineCalcDrawer({
   }
 
   function handleApplySp() {
+    if (!canApplySp) return;
     onApplySp(teamSlot, { ...draftSps });
   }
 
@@ -687,24 +691,39 @@ export default function InlineCalcDrawer({
               })}
             </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                disabled={!spDirty}
-                onClick={() => setDraftSps({ ...teamMon.sps })}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-slate-500 disabled:opacity-40"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Reset SP
-              </button>
-              <button
-                type="button"
-                disabled={!spDirty}
-                onClick={handleApplySp}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/60 bg-emerald-500/20 px-4 py-1.5 text-xs font-semibold text-emerald-100 transition hover:bg-emerald-500/30 disabled:opacity-40"
-              >
-                Apply SP to Team
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="text-[11px] text-rose-300">
+                {!spValid && (
+                  <span data-testid="drawer-sp-invalid-warning">
+                    Reduce total SP to {CHAMPIONS_MAX_TOTAL_SP} or fewer (0–{CHAMPIONS_MAX_STAT_SP}{" "}
+                    per stat) to apply.
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={!spDirty}
+                  onClick={() => setDraftSps({ ...teamMon.sps })}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-slate-500 disabled:opacity-40"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Reset SP
+                </button>
+                <button
+                  type="button"
+                  disabled={!canApplySp}
+                  title={
+                    !spValid
+                      ? `Spread exceeds Champions SP rules (0–${CHAMPIONS_MAX_STAT_SP} per stat, max ${CHAMPIONS_MAX_TOTAL_SP} total)`
+                      : undefined
+                  }
+                  onClick={handleApplySp}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/60 bg-emerald-500/20 px-4 py-1.5 text-xs font-semibold text-emerald-100 transition hover:bg-emerald-500/30 disabled:opacity-40"
+                >
+                  Apply SP to Team
+                </button>
+              </div>
             </div>
           </section>
         </div>

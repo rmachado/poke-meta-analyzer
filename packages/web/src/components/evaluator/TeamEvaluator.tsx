@@ -9,12 +9,11 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { evaluateTeamApi } from "../../api";
 import { useAppState } from "../../state";
-import type { EvaluateResponse, StatLine } from "../../types";
+import type { CalcFieldOptions, EvaluateResponse, StatLine } from "../../types";
 import DefensiveCoveragePanel from "./DefensiveCoveragePanel";
 import {
   HEATMAP_FIELD_DEFAULTS,
   getApiFieldKey,
-  toApiCalcField,
   type HeatmapFieldState,
 } from "./evaluatorUtils";
 import InlineCalcDrawer from "./InlineCalcDrawer";
@@ -53,8 +52,11 @@ export default function TeamEvaluator() {
   const evalSeqRef = useRef(0);
 
   const threats = activeSnapshot?.threatModel.threats ?? [];
-  const apiField = useMemo(() => toApiCalcField(heatmapField), [heatmapField]);
   const apiFieldKey = useMemo(() => getApiFieldKey(heatmapField), [heatmapField]);
+  const apiField = useMemo(
+    () => JSON.parse(apiFieldKey) as CalcFieldOptions,
+    [apiFieldKey],
+  );
 
   const basePayloadKey = useMemo(() => {
     if (!activeSnapshot || activeTeam.pokemon.length === 0) return "";
