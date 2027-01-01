@@ -67,6 +67,8 @@ export {
   synthesizeMetaSampleTeams,
   type SmogonChaosEntry,
   type SmogonChaosFile,
+  type SmogonUsageMeta,
+  type SmogonUsageResult,
 } from "./smogon.js";
 export {
   LABMAUS_API_BASE,
@@ -86,6 +88,7 @@ export {
 export {
   PIKALYTICS_BASE,
   PikalyticsProvider,
+  isCloudflareChallengePage,
   parsePikalyticsPercentList,
   parsePikalyticsPokemonDoc,
   parsePikalyticsRecentTeams,

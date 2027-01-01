@@ -312,7 +312,10 @@ async function readBoundedText(
 export async function fetchText(
   url: string,
   options?: HttpOptions,
-): Promise<{ ok: true; status: number; text: string } | { ok: false; status: number; text: string }> {
+): Promise<
+  | { ok: true; status: number; text: string; headers?: Headers }
+  | { ok: false; status: number; text: string; headers?: Headers }
+> {
   return withFetchTimeout(
     url,
     {
@@ -325,9 +328,9 @@ export async function fetchText(
       try {
         const text = await Promise.race([response.text(), abortWait.promise]);
         if (!response.ok) {
-          return { ok: false as const, status: response.status, text };
+          return { ok: false as const, status: response.status, text, headers: response.headers };
         }
-        return { ok: true as const, status: response.status, text };
+        return { ok: true as const, status: response.status, text, headers: response.headers };
       } finally {
         abortWait.cleanup();
       }

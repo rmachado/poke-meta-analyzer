@@ -5,6 +5,7 @@ import {
   ThreatModelSchema,
   deriveIsMega,
   getSpecies,
+  renderEvaluationMarkdown,
   type NatureName,
   type PokemonSet,
   type StatLine,
@@ -509,5 +510,316 @@ Adamant Nature
     expect((await driftRes.json()) as { code?: string }).toMatchObject({
       code: "UPSTREAM_CONTRACT_ERROR",
     });
+  });
+
+  it("POST /api/analyze defaults to auto (Smogon -> Pikalytics fallback) when Reg M-D chaos is unpublished", async () => {
+    const requestedUrls: string[] = [];
+    const topSpeciesRows = Array.from({ length: 50 }, (_, idx) => {
+      const seeded = ["Garchomp", "Rillaboom", "Incineroar"];
+      const name = seeded[idx] ?? `TestMon${idx + 1}`;
+      return `| ${idx + 1} | **${name}** | N/A% | 50.00% | 10-10-0 | [View](x) | [AI](y) |`;
+    }).join("\n");
+    const pikalyticsIndex = `
+## Best 50 Pokemon by Usage
+
+| Rank | Pokemon | Usage % | Win Rate | Record | Web Page | AI Data |
+|------|---------|---------|----------|--------|----------|----------|
+${topSpeciesRows}
+`;
+    const pikalyticsMonMd = (name: string, usage: number, ability: string, item: string, moves: string[], mate: string) => `
+# ${name}
+| **Usage** | ${usage}% |
+Top on ladder: Adamant nature (80%), 32 HP / 32 Atk / 2 Spe SP spread (12%)
+## Common Abilities
+- **${ability}**: 100%
+## Common Items
+- **${item}**: 70%
+## Common Moves
+${moves.map((m) => `- **${m}**: 90%`).join("\n")}
+## Common Teammates
+- **${mate}**: 45%
+`;
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url === `${SMOGON_STATS_BASE}/`) {
+        return new Response('<a href="2026-11/">2026-11/</a><a href="2026-10/">2026-10/</a><a href="2026-09/">2026-09/</a>', {
+          status: 200,
+        });
+      }
+      // Reg M-C exists, but M-D is unpublished — M-C must NEVER be substituted!
+      if (url.includes("gen9championsvgc2026regmc-1630.json")) {
+        return new Response(
+          JSON.stringify({
+            info: { metagame: "gen9championsvgc2026regmc", cutoff: 1630, "number of battles": 10000 },
+            data: { Garchomp: { usage: 0.99, "Raw count": 100, Abilities: { "Rough Skin": 100 }, Items: { "Life Orb": 100 }, Moves: { Earthquake: 100 }, Spreads: { "Jolly:2/32/0/0/0/32": 100 } } },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("smogon.com/stats/")) {
+        return new Response("not found", { status: 404 });
+      }
+      if (url.endsWith("/ai/pokedex/gen9championsvgc2026regmd")) {
+        return new Response(pikalyticsIndex, {
+          status: 200,
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+        });
+      }
+      if (url.endsWith("/Garchomp")) {
+        return new Response(
+          pikalyticsMonMd("Garchomp", 40, "Rough Skin", "Life Orb", ["Earthquake", "Dragon Claw", "Rock Slide", "Protect"], "Incineroar"),
+          { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" } },
+        );
+      }
+      if (url.endsWith("/Incineroar")) {
+        return new Response(
+          pikalyticsMonMd("Incineroar", 35, "Intimidate", "Sitrus Berry", ["Fake Out", "Flare Blitz", "Parting Shot", "Protect"], "Garchomp"),
+          { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" } },
+        );
+      }
+      if (url.endsWith("/Rillaboom")) {
+        return new Response(
+          pikalyticsMonMd("Rillaboom", 30, "Grassy Surge", "Assault Vest", ["Fake Out", "Grassy Glide", "Wood Hammer", "U-turn"], "Incineroar"),
+          { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" } },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const app = createApp(undefined, {
+      providerDeps: { fetchImpl: mockFetch, cache: new MemoryCacheStore() },
+    });
+
+    // Omitted provider -> auto fallback to Pikalytics for M-D
+    const autoRes = await app.request("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        regulationId: "m-d",
+        topThreats: 2,
+        topCountersPerThreat: 3,
+      }),
+    });
+    expect(autoRes.status).toBe(200);
+    const autoBody = (await autoRes.json()) as {
+      regulationId: string;
+      threatModel: unknown;
+      counterMatrix: unknown;
+    };
+    expect(autoBody.regulationId).toBe("m-d");
+    const threatModel = ThreatModelSchema.parse(autoBody.threatModel);
+    const counterMatrix = CounterMatrixSchema.parse(autoBody.counterMatrix);
+    expect(threatModel.threats.length).toBeGreaterThan(0);
+    expect(counterMatrix.threats.length).toBeGreaterThan(0);
+    expect(threatModel.source).toMatchObject({
+      provider: "pikalytics",
+      dataKind: "ladder-usage",
+      requestedProvider: "auto",
+      requestedRegulationId: "m-d",
+      actualRegulationId: "m-d",
+      formatId: "gen9championsvgc2026regmd",
+      isFallback: true,
+    });
+    expect(threatModel.source?.fallbackReason).toBeTruthy();
+    expect(threatModel.sourceSummary).toContain("Pikalytics");
+    expect(threatModel.sourceSummary).toContain("fallback");
+    expect(threatModel.sourceSummary).not.toContain("Smogon Usage Stats");
+    expect(threatModel.archetypes.length).toBeGreaterThan(0);
+    for (const arch of threatModel.archetypes) {
+      expect(arch.sampleTeam.sourceProvider).toBe("pikalytics");
+      expect(arch.sampleTeam.name).toMatch(/^Pikalytics Meta #\d+/);
+    }
+
+    // Never probed Reg M-C chaos
+    expect(requestedUrls.some((u) => u.includes("regmc"))).toBe(false);
+    // Bounded Pikalytics species fetch count (default topThreats=2 -> clamped to 25) and total subrequests <= 50
+    const pikalyticsSpeciesFetches = requestedUrls.filter((u) =>
+      u.includes("/ai/pokedex/gen9championsvgc2026regmd/"),
+    );
+    expect(pikalyticsSpeciesFetches).toHaveLength(25);
+    expect(requestedUrls.length).toBeLessThanOrEqual(50);
+
+    // Truthful sourceSummary flows into renderEvaluationMarkdown()
+    const evalRes = await app.request("/api/evaluate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        regulationId: "m-d",
+        team: makeIceWeakTeam(),
+        threatModel,
+      }),
+    });
+    expect(evalRes.status).toBe(200);
+    const evalBody = (await evalRes.json()) as { markdown: string };
+    expect(evalBody.markdown).toContain(`**Source:** ${threatModel.sourceSummary}`);
+
+    // Explicit provider: "auto" also works and hits Smogon negative cache (no re-fired 404 probes)
+    const smogonCallsBefore = requestedUrls.filter((u) => u.includes("smogon.com/stats/")).length;
+    const explicitAutoRes = await app.request("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: "auto", regulationId: "m-d", topThreats: 2 }),
+    });
+    expect(explicitAutoRes.status).toBe(200);
+    const smogonCallsAfter = requestedUrls.filter((u) => u.includes("smogon.com/stats/")).length;
+    expect(smogonCallsAfter).toBe(smogonCallsBefore);
+
+    // Explicit provider: "smogon" NEVER substitutes Pikalytics -> 404 DATA_UNAVAILABLE
+    const pikalyticsCallsBefore = requestedUrls.filter((u) => u.includes("pikalytics.com")).length;
+    const explicitSmogonRes = await app.request("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: "smogon", regulationId: "m-d", topThreats: 2 }),
+    });
+    expect(explicitSmogonRes.status).toBe(404);
+    expect((await explicitSmogonRes.json()) as { code?: string }).toMatchObject({
+      code: "DATA_UNAVAILABLE",
+    });
+    expect(requestedUrls.filter((u) => u.includes("pikalytics.com")).length).toBe(
+      pikalyticsCallsBefore,
+    );
+
+    // Explicit provider: "pikalytics" sets isFallback: false and truthful Pikalytics labels
+    const explicitPikRes = await app.request("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: "pikalytics", regulationId: "m-d", topThreats: 2 }),
+    });
+    expect(explicitPikRes.status).toBe(200);
+    const explicitPikModel = ThreatModelSchema.parse(
+      ((await explicitPikRes.json()) as { threatModel: unknown }).threatModel,
+    );
+    expect(explicitPikModel.source).toMatchObject({
+      provider: "pikalytics",
+      dataKind: "ladder-usage",
+      requestedProvider: "pikalytics",
+      actualRegulationId: "m-d",
+      isFallback: false,
+    });
+    expect(explicitPikModel.sourceSummary).toBe("Pikalytics Usage Stats (Regulation M-D)");
+    expect(explicitPikModel.archetypes[0]?.sampleTeam.sourceProvider).toBe("pikalytics");
+
+    // Verify helper still handles threat models with source metadata directly
+    expect(renderEvaluationMarkdown(TeamEvaluationSchema.parse(evalBody), { threatModel })).toContain(
+      threatModel.sourceSummary,
+    );
+  });
+
+  it("POST /api/analyze auto prefers published Smogon chaos stats and preserves exact provenance across warm cache hits", async () => {
+    const chaosFixture: SmogonChaosFile = {
+      info: { metagame: "gen9championsvgc2026regmd", cutoff: 1630, "number of battles": 12500 },
+      data: {
+        Garchomp: {
+          usage: 0.45,
+          "Raw count": 900,
+          Abilities: { "Rough Skin": 800 },
+          Items: { "Life Orb": 600 },
+          Moves: { earthquake: 850, dragonclaw: 700, rockslide: 600, protect: 880 },
+          Spreads: { "Jolly:2/32/0/0/0/32": 500 },
+          Teammates: { Incineroar: 300 },
+        },
+        Incineroar: {
+          usage: 0.35,
+          "Raw count": 700,
+          Abilities: { Intimidate: 700 },
+          Items: { "Sitrus Berry": 600 },
+          Moves: { fakeout: 680, flareblitz: 600, partingshot: 590, protect: 500 },
+          Spreads: { "Careful:32/2/16/0/16/0": 500 },
+          Teammates: { Garchomp: 300 },
+        },
+      },
+    };
+    let fetchCount = 0;
+    const mockFetch: typeof fetch = async (input) => {
+      fetchCount++;
+      const url = String(input);
+      if (url === `${SMOGON_STATS_BASE}/`) {
+        return new Response('<a href="2026-12/">2026-12/</a>', { status: 200 });
+      }
+      if (url.includes("/2026-12/chaos/gen9championsvgc2026regmd-1630.json")) {
+        return new Response(JSON.stringify(chaosFixture), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    };
+
+    const app = createApp(undefined, {
+      providerDeps: { fetchImpl: mockFetch, cache: new MemoryCacheStore() },
+    });
+
+    const firstRes = await app.request("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ regulationId: "m-d", topThreats: 2 }),
+    });
+    expect(firstRes.status).toBe(200);
+    const firstModel = ThreatModelSchema.parse(
+      ((await firstRes.json()) as { threatModel: unknown }).threatModel,
+    );
+    expect(firstModel.source).toEqual({
+      provider: "smogon",
+      dataKind: "ladder-usage",
+      requestedProvider: "auto",
+      requestedRegulationId: "m-d",
+      actualRegulationId: "m-d",
+      formatId: "gen9championsvgc2026regmd",
+      month: "2026-12",
+      requestedEloCutoff: 1630,
+      actualEloCutoff: 1630,
+      battles: 12500,
+      isFallback: false,
+    });
+    expect(firstModel.sourceSummary).toBe(
+      "Smogon Usage Stats (Regulation M-D, 2026-12, 1630+, 12,500 battles)",
+    );
+    expect(fetchCount).toBe(2);
+
+    // Warm cache hit returns identical provenance metadata with zero extra fetches
+    const secondRes = await app.request("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: "auto", regulationId: "m-d", topThreats: 2 }),
+    });
+    expect(secondRes.status).toBe(200);
+    const secondModel = ThreatModelSchema.parse(
+      ((await secondRes.json()) as { threatModel: unknown }).threatModel,
+    );
+    expect(secondModel.source).toEqual(firstModel.source);
+    expect(secondModel.sourceSummary).toBe(firstModel.sourceSummary);
+    expect(fetchCount).toBe(2);
+  });
+
+  it("POST /api/analyze maps Pikalytics Cloudflare challenge HTML to 502 UPSTREAM_ERROR during auto fallback", async () => {
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === `${SMOGON_STATS_BASE}/`) {
+        return new Response('<a href="2026-11/">2026-11/</a>', { status: 200 });
+      }
+      if (url.includes("smogon.com/stats/")) {
+        return new Response("not found", { status: 404 });
+      }
+      return new Response(
+        '<!DOCTYPE html><html><head><title>Just a moment...</title></head><body>_cf_chl_opt</body></html>',
+        { status: 403, headers: { "Content-Type": "text/html; charset=utf-8" } },
+      );
+    };
+
+    const app = createApp(undefined, {
+      providerDeps: { fetchImpl: mockFetch, cache: new MemoryCacheStore() },
+    });
+
+    const res = await app.request("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ regulationId: "m-d" }),
+    });
+    expect(res.status).toBe(502);
+    const body = (await res.json()) as { code?: string; error?: string };
+    expect(body.code).toBe("UPSTREAM_ERROR");
+    expect(body.error).toMatch(/Cloudflare challenge/i);
   });
 });

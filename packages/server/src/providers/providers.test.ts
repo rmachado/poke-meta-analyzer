@@ -31,6 +31,7 @@ import {
   parsePikalyticsSpreads,
   parsePikalyticsTopOnLadder,
   parseSmogonChaos,
+  synthesizeMetaSampleTeams,
   toLabMausRegulationParam,
   toPikalyticsSlug,
   validatePasteUrl,
@@ -634,7 +635,7 @@ describe("SmogonProvider", () => {
     expect(megaZard?.isMega).toBe(true);
   });
 
-  it("throws UpstreamDataUnavailableError and does not cache empty results when all cutoffs are 404", async () => {
+  it("throws UpstreamDataUnavailableError, negative-caches 404 probes, and does not cache empty results", async () => {
     let chaosAttempts = 0;
     const fetchImpl: FetchLike = async (input) => {
       const url = String(input);
@@ -654,9 +655,69 @@ describe("SmogonProvider", () => {
     await expect(smogon.listTopTeams({ regulationId: "m-d" })).rejects.toThrow(
       UpstreamDataUnavailableError,
     );
-    // 3 months (2026-11, 2026-10, 2026-09) x 3 cutoffs (1630, 1500, 0) = 9 requests per attempt
-    expect(chaosAttempts).toBe(18);
+    // 3 months (2026-11, 2026-10, 2026-09) x 3 cutoffs (1630, 1500, 0) = 9 requests;
+    // the second call hits the negative cache for all 9 probes instead of re-firing 404s.
+    expect(chaosAttempts).toBe(9);
     expect(await cache.get("smogon:parsed:2026-11:m-d:1630")).toBeNull();
+  });
+
+  it("tracks exact month, cutoff, formatId, battles, and downgrade notes in getUsageWithMeta() across cache hits", async () => {
+    const requestedUrls: string[] = [];
+    const chaos1500: SmogonChaosFile = {
+      ...SMOGON_CHAOS_FIXTURE,
+      info: {
+        metagame: "gen9championsvgc2026regmd",
+        cutoff: 1500,
+        "number of battles": 4321,
+      },
+    };
+    const fetchImpl: FetchLike = async (input) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url === "https://www.smogon.com/stats/") {
+        return textResponse(SMOGON_INDEX_HTML);
+      }
+      if (url.includes("/2026-10/chaos/gen9championsvgc2026regmd-1500.json")) {
+        return jsonResponse(chaos1500);
+      }
+      return textResponse("not found", 404);
+    };
+
+    const smogon = new SmogonProvider({ fetchImpl, cache: new MemoryCacheStore() });
+    const first = await smogon.getUsageWithMeta({ regulationId: "m-d", eloCutoff: 1630 });
+    expect(first.meta).toEqual({
+      month: "2026-10",
+      formatId: "gen9championsvgc2026regmd",
+      requestedEloCutoff: 1630,
+      actualEloCutoff: 1500,
+      battles: 4321,
+      notes: [
+        "Latest Smogon stats month (2026-11) had no published Regulation M-D chaos data; using 2026-10.",
+        "Requested Elo cutoff 1630+ was unavailable or sparse; using 1500+.",
+      ],
+    });
+    expect(first.profiles["garchomp"]?.usagePercent).toBe(42.5);
+    const fetchesAfterFirst = requestedUrls.length;
+
+    // Warm cache hit preserves exact provenance metadata without extra fetches.
+    const second = await smogon.getUsageWithMeta({ regulationId: "m-d", eloCutoff: 1630 });
+    expect(second.meta).toEqual(first.meta);
+    expect(second.profiles["garchomp"]?.usagePercent).toBe(42.5);
+    expect(requestedUrls.length).toBe(fetchesAfterFirst);
+  });
+
+  it("supports labeling synthesized meta sample teams with Pikalytics instead of Smogon", () => {
+    const usage = parseSmogonChaos(SMOGON_CHAOS_FIXTURE, "m-d");
+    const teams = synthesizeMetaSampleTeams(usage, "m-d", {
+      limit: 2,
+      sourceProvider: "pikalytics",
+    });
+    expect(teams.length).toBeGreaterThan(0);
+    for (const team of teams) {
+      expect(team.sourceProvider).toBe("pikalytics");
+      expect(team.name).toMatch(/^Pikalytics Meta #\d+/);
+      expect(team.id).toMatch(/^pikalytics:m-d:usage:/);
+    }
   });
 
   it("falls back to prior published month when latest month lacks the requested regulation", async () => {
@@ -1523,6 +1584,103 @@ Top on ladder: Careful nature (74.2%)
     expect(teams[0]!.name).toBe("alice");
     expect(teams[1]!.name).toBe("bob");
     expect(teams[0]!.id).not.toBe(teams[1]!.id);
+  });
+
+  it("caps Pikalytics species profile fetches when limit is provided", async () => {
+    const requestedPaths: string[] = [];
+    const manyIndex = `
+## Best 50 Pokemon by Usage
+
+| Rank | Pokemon | Usage % | Win Rate | Record | Web Page | AI Data |
+|------|---------|---------|----------|--------|----------|----------|
+| 1 | **Garchomp** | N/A% | 48.05% | 1-1-0 | [View](x) | [AI](y) |
+| 2 | **Farigiraf** | N/A% | 49.10% | 1-1-0 | [View](x) | [AI](y) |
+| 3 | **Rillaboom** | N/A% | 50.00% | 1-1-0 | [View](x) | [AI](y) |
+| 4 | **Incineroar** | N/A% | 51.00% | 1-1-0 | [View](x) | [AI](y) |
+`;
+    const fetchImpl: FetchLike = async (input) => {
+      const path = new URL(String(input)).pathname;
+      requestedPaths.push(path);
+      if (path.endsWith("/gen9championsvgc2026regmd")) return textResponse(manyIndex);
+      if (path.endsWith("/Garchomp")) return textResponse(PIKALYTICS_GARCHOMP_MD);
+      if (path.endsWith("/Farigiraf")) return textResponse(PIKALYTICS_NO_NATURE_MD);
+      return textResponse(PIKALYTICS_RILLABOOM_MD_MARGINAL);
+    };
+
+    const provider = new PikalyticsProvider({ fetchImpl, cache: new MemoryCacheStore() });
+    const usage = await provider.getUsage({ regulationId: "m-d", limit: 2 });
+    expect(Object.keys(usage)).toEqual(["garchomp", "farigiraf"]);
+    expect(requestedPaths).toEqual([
+      "/ai/pokedex/gen9championsvgc2026regmd",
+      "/ai/pokedex/gen9championsvgc2026regmd/Garchomp",
+      "/ai/pokedex/gen9championsvgc2026regmd/Farigiraf",
+    ]);
+  });
+
+  it("detects Cloudflare challenge and HTML responses on Pikalytics without caching them", async () => {
+    const challengeHtml = `<!DOCTYPE html><html><head><title>Just a moment...</title></head><body><script>window._cf_chl_opt={};</script></body></html>`;
+
+    const indexChallengeCache = new MemoryCacheStore();
+    const indexChallengeProvider = new PikalyticsProvider({
+      cache: indexChallengeCache,
+      fetchImpl: async () =>
+        new Response(challengeHtml, {
+          status: 200,
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        }),
+    });
+    await expect(indexChallengeProvider.getUsage({ regulationId: "m-d" })).rejects.toThrow(
+      UpstreamError,
+    );
+    expect(await indexChallengeCache.get("pikalytics:md:/ai/pokedex/gen9championsvgc2026regmd")).toBeNull();
+
+    const forbiddenChallengeProvider = new PikalyticsProvider({
+      cache: new MemoryCacheStore(),
+      fetchImpl: async () =>
+        new Response(challengeHtml, {
+          status: 403,
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        }),
+    });
+    await expect(forbiddenChallengeProvider.getUsage({ regulationId: "m-d" })).rejects.toThrow(
+      /Cloudflare challenge/i,
+    );
+
+    const htmlInsteadOfMarkdownProvider = new PikalyticsProvider({
+      cache: new MemoryCacheStore(),
+      fetchImpl: async () =>
+        new Response("<!doctype html><html><body>Unexpected HTML</body></html>", {
+          status: 200,
+          headers: { "Content-Type": "text/html" },
+        }),
+    });
+    await expect(
+      htmlInsteadOfMarkdownProvider.getUsage({ regulationId: "m-d" }),
+    ).rejects.toThrow(UpstreamError);
+
+    const speciesChallengeCache = new MemoryCacheStore();
+    const speciesChallengeProvider = new PikalyticsProvider({
+      cache: speciesChallengeCache,
+      fetchImpl: async (input) => {
+        const path = new URL(String(input)).pathname;
+        if (path.endsWith("/gen9championsvgc2026regmd")) {
+          return textResponse(PIKALYTICS_INDEX_MD);
+        }
+        if (path.endsWith("/Garchomp")) {
+          return new Response(challengeHtml, {
+            status: 200,
+            headers: { "Content-Type": "text/html" },
+          });
+        }
+        return textResponse(PIKALYTICS_NO_NATURE_MD);
+      },
+    });
+    await expect(speciesChallengeProvider.getUsage({ regulationId: "m-d" })).rejects.toThrow(
+      UpstreamError,
+    );
+    expect(
+      await speciesChallengeCache.get("pikalytics:md:/ai/pokedex/gen9championsvgc2026regmd/Garchomp"),
+    ).toBeNull();
   });
 });
 

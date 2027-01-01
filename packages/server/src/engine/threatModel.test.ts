@@ -935,4 +935,68 @@ describe("threatModel engine", () => {
     expect(emptyUsageModel.regulationId).toBe("m-c");
     expect(emptyUsageModel.threats).toEqual([]);
   });
+
+  it("labels Pikalytics usage threat models and synthesized archetypes truthfully without Smogon relabeling", () => {
+    const usageTable: Record<string, UsageProfile> = {
+      garchomp: {
+        species: "Garchomp",
+        speciesId: "garchomp",
+        usagePercent: 41,
+        abilities: { "Rough Skin": 98 },
+        items: { "Life Orb": 52 },
+        moves: { Earthquake: 90, Protect: 80, "Rock Slide": 70, "Dragon Claw": 60 },
+        teammates: { Incineroar: 45 },
+        spreads: [
+          {
+            nature: "Jolly",
+            sps: { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 },
+            percent: 32.7,
+          },
+        ],
+      },
+      incineroar: {
+        species: "Incineroar",
+        speciesId: "incineroar",
+        usagePercent: 35,
+        abilities: { Intimidate: 100 },
+        items: { "Sitrus Berry": 60 },
+        moves: { "Fake Out": 98, "Flare Blitz": 80, "Parting Shot": 75, Protect: 50 },
+        teammates: { Garchomp: 45 },
+        spreads: [
+          {
+            nature: "Careful",
+            sps: { hp: 32, atk: 2, def: 16, spa: 0, spd: 16, spe: 0 },
+            percent: 25,
+          },
+        ],
+      },
+    };
+
+    const model = buildThreatModelFromUsage(usageTable, {
+      regulationId: "m-d",
+      sourceProvider: "pikalytics",
+      eloCutoff: 1630,
+      source: {
+        provider: "pikalytics",
+        dataKind: "ladder-usage",
+        requestedProvider: "pikalytics",
+        requestedRegulationId: "m-d",
+        actualRegulationId: "m-d",
+        formatId: "gen9championsvgc2026regmd",
+        isFallback: false,
+      },
+      generatedAt: FIXED_TIME,
+    });
+
+    expect(() => ThreatModelSchema.parse(model)).not.toThrow();
+    expect(model.sourceSummary).toBe("Pikalytics Usage Stats (Regulation M-D)");
+    expect(model.sourceSummary).not.toMatch(/smogon/i);
+    expect(model.source?.provider).toBe("pikalytics");
+    expect(model.archetypes.length).toBeGreaterThan(0);
+    for (const arch of model.archetypes) {
+      expect(arch.sampleTeam.sourceProvider).toBe("pikalytics");
+      expect(arch.sampleTeam.name).toMatch(/^Pikalytics Meta #\d+/);
+      expect(arch.sampleTeam.name).not.toMatch(/smogon/i);
+    }
+  });
 });

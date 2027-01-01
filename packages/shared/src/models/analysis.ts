@@ -63,9 +63,54 @@ export const SpeedLadderEntrySchema = z.object({
 });
 export type SpeedLadderEntry = z.infer<typeof SpeedLadderEntrySchema>;
 
+export const ThreatModelSourceProviderSchema = z.enum([
+  "smogon",
+  "pikalytics",
+  "labmaus",
+  "pokepaste",
+  "inline",
+  "mixed",
+]);
+export type ThreatModelSourceProvider = z.infer<typeof ThreatModelSourceProviderSchema>;
+
+export const ThreatModelDataKindSchema = z.enum([
+  "ladder-usage",
+  "tournament-teams",
+  "custom-teams",
+  "mixed",
+]);
+export type ThreatModelDataKind = z.infer<typeof ThreatModelDataKindSchema>;
+
+export const ThreatModelRequestedProviderSchema = z.enum([
+  "auto",
+  "smogon",
+  "pikalytics",
+  "labmaus",
+  "pokepaste",
+]);
+export type ThreatModelRequestedProvider = z.infer<typeof ThreatModelRequestedProviderSchema>;
+
+export const ThreatModelSourceSchema = z.object({
+  provider: ThreatModelSourceProviderSchema,
+  dataKind: ThreatModelDataKindSchema,
+  requestedProvider: ThreatModelRequestedProviderSchema.optional(),
+  requestedRegulationId: RegulationIdSchema,
+  actualRegulationId: RegulationIdSchema,
+  formatId: z.string().min(1).optional(),
+  month: z.string().min(1).optional(),
+  requestedEloCutoff: z.number().int().min(0).optional(),
+  actualEloCutoff: z.number().int().min(0).optional(),
+  battles: z.number().int().nonnegative().optional(),
+  isFallback: z.boolean(),
+  fallbackReason: z.string().min(1).optional(),
+  notes: z.array(z.string()).optional(),
+});
+export type ThreatModelSource = z.infer<typeof ThreatModelSourceSchema>;
+
 export const ThreatModelSchema = z.object({
   regulationId: RegulationIdSchema,
   sourceSummary: z.string(),
+  source: ThreatModelSourceSchema.optional(),
   totalTeams: z.number().int().nonnegative(),
   threats: z.array(MetaThreatSchema),
   cores: z.array(MetaCoreSchema),
