@@ -9,7 +9,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { evaluateTeamApi } from "../../api";
 import { useAppState } from "../../state";
-import type { CalcFieldOptions, EvaluateResponse, StatLine } from "../../types";
+import type { CalcFieldOptions, EvaluateResponse, PokemonSet, StatLine } from "../../types";
 import { Alert, AlertDescription, Badge, Button, Card } from "../ui";
 import DefensiveCoveragePanel from "./DefensiveCoveragePanel";
 import {
@@ -30,6 +30,7 @@ export default function TeamEvaluator() {
     activeSnapshot,
     activeTeam,
     activeTeamEpoch,
+    addPokemonToTeam,
     patchTeamSlot,
     setActiveTab,
     focusThreatCounters,
@@ -155,6 +156,17 @@ export default function TeamEvaluator() {
       sps: { ...nextSps },
     }));
     showToast(`Applied SP spread to ${mon.species} (slot ${slotIndex + 1}).`, "success");
+  }
+
+  function handleAddToTeam(pokemon: PokemonSet) {
+    const result = addPokemonToTeam(pokemon);
+    if (result.added) {
+      showToast(`Added ${pokemon.species} to Teambuilder slot ${result.slot}/6`, "success");
+    } else if (result.reason === "duplicate") {
+      showToast(`${pokemon.species} is already on your team`, "info");
+    } else {
+      showToast("Teambuilder is full (6/6). Remove a Pokémon first.", "warning");
+    }
   }
 
   if (!activeSnapshot || activeTeam.pokemon.length === 0) {
@@ -324,8 +336,10 @@ export default function TeamEvaluator() {
             defensiveProfile={displayedEvaluation.defensiveProfile}
             offensiveCoverage={displayedEvaluation.offensiveCoverage}
             threats={threats}
+            teamPokemon={activeTeam.pokemon}
             regulationId={regulationId}
             onViewThreatCounters={focusThreatCounters}
+            onAddToTeam={handleAddToTeam}
           />
 
           <MatchupHeatmap

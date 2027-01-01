@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { MetaThreat, PokemonSet, ThreatModel } from "../../types";
+import type { DefensiveProfile, MetaThreat, PokemonSet, ThreatModel } from "../../types";
 import {
   INTERLEAVED_LADDER_DEFAULTS,
   clampStatSpWithBudget,
@@ -10,6 +10,8 @@ import {
   deriveDisplayedVerdict,
   emptyDamageResult,
   formatCellKo,
+  getDefensiveGapSuggestions,
+  getDefensiveGapTypes,
   getMaxAllowedSpForStat,
   getThreatsCarryingType,
   isValidChampionsSpread,
@@ -338,5 +340,273 @@ describe("evaluatorUtils", () => {
     expect(fairyThreats.map((t) => t.pokemon.species)).toEqual(["Flutter Mane"]);
     const fireThreats = getThreatsCarryingType(SAMPLE_THREATS, "Fire", "m-d");
     expect(fireThreats.map((t) => t.pokemon.species)).toEqual(["Incineroar"]);
+  });
+
+  it("detects defensive gap types sorted by severity and excludes covered or zero-weak types", () => {
+    const profile: DefensiveProfile = {
+      types: [
+        {
+          type: "Fire",
+          weakCount: 0,
+          quadWeakCount: 0,
+          resistCount: 2,
+          immuneCount: 0,
+          weakPokemon: [],
+          resistPokemon: ["Garchomp", "Kingdra"],
+          immunePokemon: [],
+          metaThreatCount: 2,
+          metaPrevalencePercent: 40,
+          isRedFlag: false,
+        },
+        {
+          type: "Water",
+          weakCount: 2,
+          quadWeakCount: 0,
+          resistCount: 1,
+          immuneCount: 0,
+          weakPokemon: ["Incineroar", "Heatran"],
+          resistPokemon: ["Kingdra"],
+          immunePokemon: [],
+          metaThreatCount: 2,
+          metaPrevalencePercent: 30,
+          isRedFlag: false,
+        },
+        {
+          type: "Ground",
+          weakCount: 2,
+          quadWeakCount: 1,
+          resistCount: 0,
+          immuneCount: 0,
+          weakPokemon: ["Incineroar", "Heatran"],
+          resistPokemon: [],
+          immunePokemon: [],
+          metaThreatCount: 1,
+          metaPrevalencePercent: 20,
+          isRedFlag: false,
+        },
+        {
+          type: "Fairy",
+          weakCount: 3,
+          quadWeakCount: 0,
+          resistCount: 0,
+          immuneCount: 0,
+          weakPokemon: ["Garchomp", "Dragonite", "Salamence"],
+          resistPokemon: [],
+          immunePokemon: [],
+          metaThreatCount: 1,
+          metaPrevalencePercent: 54,
+          isRedFlag: true,
+        },
+        {
+          type: "Rock",
+          weakCount: 1,
+          quadWeakCount: 0,
+          resistCount: 0,
+          immuneCount: 0,
+          weakPokemon: ["Dragonite"],
+          resistPokemon: [],
+          immunePokemon: [],
+          metaThreatCount: 1,
+          metaPrevalencePercent: 12,
+          isRedFlag: false,
+        },
+        {
+          type: "Bug",
+          weakCount: 1,
+          quadWeakCount: 0,
+          resistCount: 0,
+          immuneCount: 0,
+          weakPokemon: ["Rillaboom"],
+          resistPokemon: [],
+          immunePokemon: [],
+          metaThreatCount: 0,
+          metaPrevalencePercent: 0,
+          isRedFlag: false,
+        },
+      ],
+      redFlags: [],
+    };
+
+    const gaps = getDefensiveGapTypes(profile);
+    expect(gaps.map((g) => `${g.type}:${g.severity}`)).toEqual([
+      "Fairy:red-flag",
+      "Ground:uncovered",
+      "Rock:single-uncovered",
+    ]);
+  });
+
+  it("suggests meta Pokemon ranked by gaps covered, low compounded weaknesses, and meta usage", () => {
+    const makeThreat = (
+      species: string,
+      speciesId: string,
+      types: string[],
+      ability: string,
+      usagePercent: number,
+      options?: { item?: string; usageRank?: number; isMega?: boolean },
+    ): MetaThreat => ({
+      pokemon: {
+        species,
+        speciesId,
+        dexNum: 1,
+        item: options?.item ?? "",
+        ability,
+        level: 50,
+        nature: "Modest",
+        sps: { hp: 32, atk: 0, def: 0, spa: 32, spd: 2, spe: 0 },
+        moves: ["Protect"],
+        isMega: options?.isMega ?? false,
+        types,
+      },
+      teamsUsedOn: 10,
+      usagePercent,
+      ...(options?.usageRank !== undefined ? { usageRank: options.usageRank } : {}),
+      itemDistribution: {},
+      abilityDistribution: {},
+      moveDistribution: {},
+      teammates: {},
+      commonSpreads: [],
+    });
+
+    const gapTypes = getDefensiveGapTypes({
+      types: [
+        {
+          type: "Fairy",
+          weakCount: 3,
+          quadWeakCount: 0,
+          resistCount: 0,
+          immuneCount: 0,
+          weakPokemon: ["Garchomp", "Dragonite", "Salamence"],
+          resistPokemon: [],
+          immunePokemon: [],
+          metaThreatCount: 1,
+          metaPrevalencePercent: 54,
+          isRedFlag: true,
+        },
+        {
+          type: "Ground",
+          weakCount: 2,
+          quadWeakCount: 0,
+          resistCount: 0,
+          immuneCount: 0,
+          weakPokemon: ["Incineroar", "Heatran"],
+          resistPokemon: [],
+          immunePokemon: [],
+          metaThreatCount: 1,
+          metaPrevalencePercent: 30,
+          isRedFlag: false,
+        },
+      ],
+      redFlags: [],
+    });
+
+    const metaPool: MetaThreat[] = [
+      makeThreat("Garchomp", "garchomp", ["Dragon", "Ground"], "Rough Skin", 80), // On team -> excluded
+      makeThreat("Rillaboom", "rillaboom", ["Grass"], "Grassy Surge", 50), // 1 gap (Ground), 0 weak
+      makeThreat("Gholdengo", "gholdengo", ["Steel", "Ghost"], "Good as Gold", 45), // 1 gap (Fairy), 1 weak (Ground)
+      makeThreat("Amoonguss", "amoonguss", ["Grass", "Poison"], "Regenerator", 30), // 2 gaps (Fairy & Ground)? Grass/Poison: Fairy 0.5x, Ground 1x -> 1 gap (Fairy), 0 weak
+      makeThreat("Rotom-Wash", "rotomwash", ["Water", "Electric"], "Levitate", 20), // 1 gap (Ground via Levitate), 0 weak
+      makeThreat("Corviknight", "corviknight", ["Flying", "Steel"], "Mirror Armor", 15), // 2 gaps (Fairy 0.5x & Ground 0x), 0 weak
+      makeThreat("Heatran", "heatran", ["Fire", "Steel"], "Flash Fire", 25), // 1 gap (Fairy 0.25x), 1 weak (4x Ground)
+    ];
+
+    const unfiltered = getDefensiveGapSuggestions({
+      gapTypes,
+      threats: metaPool,
+      teamPokemon: [GARCHOMP],
+      regulationId: "m-d",
+    });
+
+    expect(unfiltered.map((s) => s.threat.pokemon.species)).toEqual([
+      "Corviknight", // 2 covered, 0 weak
+      "Rillaboom", // 1 covered, 0 weak, 50%
+      "Amoonguss", // 1 covered, 0 weak, 30%
+      "Rotom-Wash", // 1 covered (Levitate), 0 weak, 20%
+      "Gholdengo", // 1 covered, 1 weak, 45%
+      "Heatran", // 1 covered, 1 weak, 25%
+    ]);
+
+    const rotom = unfiltered.find((s) => s.threat.pokemon.speciesId === "rotomwash")!;
+    expect(rotom.covered).toEqual([
+      { type: "Ground", multiplier: 0, source: "ability", abilityName: "Levitate" },
+    ]);
+
+    const gholdengo = unfiltered.find((s) => s.threat.pokemon.speciesId === "gholdengo")!;
+    expect(gholdengo.weakTo).toEqual([{ type: "Ground", multiplier: 2 }]);
+
+    // Filtering to a single gap type sorts strictly by meta usage DESC
+    const fairyOnly = getDefensiveGapSuggestions({
+      gapTypes,
+      threats: metaPool,
+      teamPokemon: [GARCHOMP],
+      regulationId: "m-d",
+      filterType: "Fairy",
+    });
+    expect(fairyOnly.map((s) => s.threat.pokemon.species)).toEqual([
+      "Gholdengo", // 45%
+      "Amoonguss", // 30%
+      "Heatran", // 25%
+      "Corviknight", // 15%
+    ]);
+
+    // Rank-only sources (usagePercent = 0) sort by usageRank ASC
+    const rankPool: MetaThreat[] = [
+      makeThreat("Corviknight", "corviknight", ["Flying", "Steel"], "Mirror Armor", 0, {
+        usageRank: 12,
+      }),
+      makeThreat("Amoonguss", "amoonguss", ["Grass", "Poison"], "Regenerator", 0, {
+        usageRank: 4,
+      }),
+      makeThreat("Rillaboom", "rillaboom", ["Grass"], "Grassy Surge", 0, {
+        usageRank: 1,
+      }),
+    ];
+    const rankSorted = getDefensiveGapSuggestions({
+      gapTypes: gapTypes.filter((g) => g.type === "Fairy"),
+      threats: rankPool,
+      teamPokemon: [],
+      regulationId: "m-d",
+      filterType: "Fairy",
+    });
+    expect(rankSorted.map((s) => s.threat.pokemon.species)).toEqual([
+      "Amoonguss",
+      "Corviknight",
+    ]);
+
+    // Resolves Mega Stone typings (Charizard + Charizardite X -> Fire/Dragon resists Fire 0.25x)
+    const fireGap = getDefensiveGapTypes({
+      types: [
+        {
+          type: "Fire",
+          weakCount: 3,
+          quadWeakCount: 0,
+          resistCount: 0,
+          immuneCount: 0,
+          weakPokemon: ["Rillaboom", "Amoonguss", "Gholdengo"],
+          resistPokemon: [],
+          immunePokemon: [],
+          metaThreatCount: 1,
+          metaPrevalencePercent: 40,
+          isRedFlag: true,
+        },
+      ],
+      redFlags: [],
+    });
+    const megaPool: MetaThreat[] = [
+      makeThreat("Charizard", "charizard", ["Fire", "Flying"], "Blaze", 22, {
+        item: "Charizardite X",
+        isMega: true,
+      }),
+    ];
+    const megaSuggestions = getDefensiveGapSuggestions({
+      gapTypes: fireGap,
+      threats: megaPool,
+      teamPokemon: [],
+      regulationId: "m-d",
+    });
+    expect(megaSuggestions).toHaveLength(1);
+    expect(megaSuggestions[0]!.types).toEqual(["Fire", "Dragon"]);
+    expect(megaSuggestions[0]!.covered).toEqual([
+      { type: "Fire", multiplier: 0.25, source: "type" },
+    ]);
   });
 });

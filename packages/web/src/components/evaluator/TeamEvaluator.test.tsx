@@ -803,4 +803,95 @@ describe("TeamEvaluator", () => {
     expect(screen.getByText(/No Meta Snapshot loaded/i)).toBeTruthy();
     expect(screen.getByText(/has no Pokémon yet/i)).toBeTruthy();
   });
+
+  it("renders Defensive Coverage Gaps suggestions sorted by coverage and usage, filters by gap type, and adds to team", async () => {
+    seedTeam([GARCHOMP, DRAGONITE, SALAMENCE]);
+    vi.stubGlobal("fetch", mockFetch());
+
+    const baseSnapshot = makeSnapshot();
+    const gholdengoThreat: MetaThreat = {
+      pokemon: {
+        species: "Gholdengo",
+        speciesId: "gholdengo",
+        dexNum: 1000,
+        item: "Life Orb",
+        ability: "Good as Gold",
+        level: 50,
+        nature: "Modest",
+        sps: { hp: 2, atk: 0, def: 0, spa: 32, spd: 0, spe: 32 },
+        moves: ["Make It Rain", "Shadow Ball", "Nasty Plot", "Protect"],
+        isMega: false,
+        types: ["Steel", "Ghost"],
+      },
+      teamsUsedOn: 11,
+      usagePercent: 42.5,
+      itemDistribution: { "Life Orb": 60 },
+      abilityDistribution: { "Good as Gold": 100 },
+      moveDistribution: { "Make It Rain": 99 },
+      teammates: {},
+      commonSpreads: [],
+    };
+    const amoongussThreat: MetaThreat = {
+      pokemon: {
+        species: "Amoonguss",
+        speciesId: "amoonguss",
+        dexNum: 591,
+        item: "Rocky Helmet",
+        ability: "Regenerator",
+        level: 50,
+        nature: "Calm",
+        sps: { hp: 32, atk: 0, def: 18, spa: 0, spd: 16, spe: 0 },
+        moves: ["Spore", "Rage Powder", "Pollen Puff", "Protect"],
+        isMega: false,
+        types: ["Grass", "Poison"],
+      },
+      teamsUsedOn: 9,
+      usagePercent: 31.0,
+      itemDistribution: { "Rocky Helmet": 70 },
+      abilityDistribution: { Regenerator: 100 },
+      moveDistribution: { Spore: 99 },
+      teammates: {},
+      commonSpreads: [],
+    };
+    baseSnapshot.threatModel.threats.push(gholdengoThreat, amoongussThreat);
+
+    const { AppShell } = await import("../../App");
+    render(
+      <AppStateProvider
+        initialTab="evaluator"
+        initialRegulationId="m-d"
+        initialSnapshot={baseSnapshot}
+      >
+        <AppShell />
+      </AppStateProvider>,
+    );
+
+    const defGapsCard = await screen.findByLabelText("Defensive Coverage Gaps");
+    expect(within(defGapsCard).getByTestId("def-gap-pill-fairy")).toBeTruthy();
+
+    // Sorted by meta usage: Gholdengo (42.5%) before Amoonguss (31.0%); Incineroar/Flutter don't resist Fairy
+    const gholdengoCard = within(defGapsCard).getByTestId("def-gap-suggestion-gholdengo");
+    const amoongussCard = within(defGapsCard).getByTestId("def-gap-suggestion-amoonguss");
+    expect(within(defGapsCard).queryByTestId("def-gap-suggestion-incineroar")).toBeNull();
+    expect(gholdengoCard.textContent).toContain("42.5%");
+    expect(gholdengoCard.textContent).toContain("½× Fairy");
+    expect(amoongussCard.textContent).toContain("31.0%");
+
+    expect(
+      gholdengoCard.compareDocumentPosition(amoongussCard) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // Add Gholdengo to team via suggestion button -> persisted to localStorage and removed from suggestions
+    fireEvent.click(within(gholdengoCard).getByRole("button", { name: "Add Gholdengo to team" }));
+    const stored = JSON.parse(localStorage.getItem(TEAMBUILDER_STORAGE_KEY)!) as {
+      teams: Team[];
+    };
+    expect(stored.teams[0]!.pokemon.map((p) => p.speciesId)).toContain("gholdengo");
+
+    await waitFor(() => {
+      const refreshedCard = screen.getByLabelText("Defensive Coverage Gaps");
+      expect(within(refreshedCard).queryByTestId("def-gap-suggestion-gholdengo")).toBeNull();
+      expect(within(refreshedCard).getByTestId("def-gap-suggestion-amoonguss")).toBeTruthy();
+    });
+  });
 });

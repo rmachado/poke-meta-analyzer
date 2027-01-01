@@ -8,13 +8,16 @@ import {
   calcEffectiveStats,
   compareSpeed,
   getSpecies,
+  getTypeEffectiveness,
   normalizeId,
+  resolveCalcSpecies,
   totalSp,
   type CalcFieldOptions,
   type CalcPokemonInput,
   type CalcTerrain,
   type CalcWeather,
   type DamageCalcResult,
+  type DefensiveProfile,
   type MatchupVerdict,
   type MetaThreat,
   type PokemonSet,
@@ -819,4 +822,214 @@ export function computeInterleavedSpeedRows(
   }
 
   return rows;
+}
+
+const ACTIVE_IMMUNITY_ABILITIES: Readonly<Record<string, readonly string[]>> = {
+  levitate: ["Ground"],
+  eartheater: ["Ground"],
+  flashfire: ["Fire"],
+  wellbakedbody: ["Fire"],
+  waterabsorb: ["Water"],
+  stormdrain: ["Water"],
+  dryskin: ["Water"],
+  voltabsorb: ["Electric"],
+  lightningrod: ["Electric"],
+  motordrive: ["Electric"],
+  sapsipper: ["Grass"],
+};
+
+export type DefensiveGapSeverity = "red-flag" | "uncovered" | "single-uncovered";
+
+export interface DefensiveGapType {
+  type: string;
+  severity: DefensiveGapSeverity;
+  weakCount: number;
+  quadWeakCount: number;
+  resistCount: number;
+  immuneCount: number;
+  weakPokemon: string[];
+  metaThreatCount: number;
+  metaPrevalencePercent: number;
+}
+
+export interface DefensiveGapCoverageDetail {
+  type: string;
+  multiplier: number;
+  source: "type" | "ability";
+  abilityName?: string;
+}
+
+export interface DefensiveGapWeaknessDetail {
+  type: string;
+  multiplier: number;
+}
+
+export interface DefensiveGapSuggestion {
+  threat: MetaThreat;
+  types: string[];
+  covered: DefensiveGapCoverageDetail[];
+  weakTo: DefensiveGapWeaknessDetail[];
+}
+
+const GAP_SEVERITY_RANK: Readonly<Record<DefensiveGapSeverity, number>> = {
+  "red-flag": 3,
+  uncovered: 2,
+  "single-uncovered": 1,
+};
+
+function getEffectiveThreatTypes(mon: PokemonSet, regulationId: RegulationId): string[] {
+  try {
+    return [...resolveCalcSpecies(toCalcInput(mon), regulationId).dexSpecies.types];
+  } catch {
+    if (mon.types && mon.types.length > 0) return [...mon.types];
+    return [...(getSpecies(mon.species, regulationId)?.types ?? [])];
+  }
+}
+
+export function getDefensiveGapTypes(defensiveProfile: DefensiveProfile): DefensiveGapType[] {
+  const gaps: DefensiveGapType[] = [];
+
+  for (const entry of defensiveProfile.types) {
+    let severity: DefensiveGapSeverity | null = null;
+    if (entry.isRedFlag) {
+      severity = "red-flag";
+    } else if (entry.weakCount >= 2 && entry.resistCount + entry.immuneCount === 0) {
+      severity = "uncovered";
+    } else if (
+      entry.weakCount >= 1 &&
+      entry.resistCount + entry.immuneCount === 0 &&
+      entry.metaThreatCount > 0
+    ) {
+      severity = "single-uncovered";
+    }
+
+    if (!severity) continue;
+
+    gaps.push({
+      type: entry.type,
+      severity,
+      weakCount: entry.weakCount,
+      quadWeakCount: entry.quadWeakCount,
+      resistCount: entry.resistCount,
+      immuneCount: entry.immuneCount,
+      weakPokemon: entry.weakPokemon,
+      metaThreatCount: entry.metaThreatCount,
+      metaPrevalencePercent: entry.metaPrevalencePercent,
+    });
+  }
+
+  return gaps.sort(
+    (a, b) =>
+      GAP_SEVERITY_RANK[b.severity] - GAP_SEVERITY_RANK[a.severity] ||
+      b.weakCount - a.weakCount ||
+      b.metaPrevalencePercent - a.metaPrevalencePercent ||
+      a.type.localeCompare(b.type),
+  );
+}
+
+export interface DefensiveGapSuggestionParams {
+  gapTypes: readonly DefensiveGapType[];
+  threats: readonly MetaThreat[];
+  teamPokemon: readonly PokemonSet[];
+  regulationId: RegulationId;
+  filterType?: string | null;
+  limit?: number;
+}
+
+/**
+ * Suggest meta Pokémon (excluding species already on the team) that best cover
+ * the team's defensive coverage gaps via type resistances/immunities or their
+ * active observed immunity ability (e.g. Levitate, Storm Drain, Flash Fire).
+ *
+ * Unfiltered: ranks by gaps covered DESC, weaknesses to other gaps ASC, then
+ * meta usage DESC (`usagePercent` DESC, `usageRank` ASC).
+ * Filtered to a single gap type: ranks strictly by meta usage DESC first.
+ */
+export function getDefensiveGapSuggestions({
+  gapTypes,
+  threats,
+  teamPokemon,
+  regulationId,
+  filterType = null,
+  limit = 9,
+}: DefensiveGapSuggestionParams): DefensiveGapSuggestion[] {
+  if (gapTypes.length === 0 || threats.length === 0) return [];
+
+  const teamIds = new Set(
+    teamPokemon.map((mon) => normalizeId(mon.speciesId || mon.species)).filter(Boolean),
+  );
+  const seenIds = new Set<string>();
+  const suggestions: DefensiveGapSuggestion[] = [];
+
+  for (const threat of threats) {
+    const threatId = normalizeId(threat.pokemon.speciesId || threat.pokemon.species);
+    if (!threatId || teamIds.has(threatId) || seenIds.has(threatId)) continue;
+    seenIds.add(threatId);
+
+    const types = getEffectiveThreatTypes(threat.pokemon, regulationId);
+    if (types.length === 0) continue;
+
+    const abilityImmunities =
+      ACTIVE_IMMUNITY_ABILITIES[normalizeId(threat.pokemon.ability)] ?? [];
+    const covered: DefensiveGapCoverageDetail[] = [];
+    const weakTo: DefensiveGapWeaknessDetail[] = [];
+
+    for (const gap of gapTypes) {
+      if (abilityImmunities.includes(gap.type)) {
+        covered.push({
+          type: gap.type,
+          multiplier: 0,
+          source: "ability",
+          abilityName: threat.pokemon.ability.trim(),
+        });
+        continue;
+      }
+
+      const mult = getTypeEffectiveness(gap.type, types);
+      if (mult === 0) {
+        covered.push({ type: gap.type, multiplier: 0, source: "type" });
+      } else if (mult <= 0.5) {
+        covered.push({ type: gap.type, multiplier: mult, source: "type" });
+      } else if (mult >= 2) {
+        weakTo.push({ type: gap.type, multiplier: mult });
+      }
+    }
+
+    if (covered.length === 0) continue;
+    if (filterType && !covered.some((c) => c.type === filterType)) continue;
+
+    suggestions.push({ threat, types, covered, weakTo });
+  }
+
+  suggestions.sort((a, b) => {
+    const usageDiff = b.threat.usagePercent - a.threat.usagePercent;
+    const rankDiff =
+      (a.threat.usageRank ?? Number.MAX_SAFE_INTEGER) -
+      (b.threat.usageRank ?? Number.MAX_SAFE_INTEGER);
+    const immuneDiff =
+      b.covered.filter((c) => c.multiplier === 0).length -
+      a.covered.filter((c) => c.multiplier === 0).length;
+
+    if (filterType) {
+      return (
+        usageDiff ||
+        rankDiff ||
+        b.covered.length - a.covered.length ||
+        a.weakTo.length - b.weakTo.length ||
+        immuneDiff ||
+        a.threat.pokemon.species.localeCompare(b.threat.pokemon.species)
+      );
+    }
+
+    return (
+      b.covered.length - a.covered.length ||
+      a.weakTo.length - b.weakTo.length ||
+      usageDiff ||
+      rankDiff ||
+      immuneDiff ||
+      a.threat.pokemon.species.localeCompare(b.threat.pokemon.species)
+    );
+  });
+
+  return limit > 0 ? suggestions.slice(0, limit) : suggestions;
 }
