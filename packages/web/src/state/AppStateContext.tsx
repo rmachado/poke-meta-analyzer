@@ -9,6 +9,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -79,10 +80,13 @@ export function AppStateProvider({
   });
   const [providers, setProviders] = useState<ProviderMetadata[]>([]);
   const [activeTab, setActiveTab] = useState<AppTab>(initialTab);
-  const [activeSnapshot, setActiveSnapshot] = useState<AnalyzeResponse | null>(null);
+  const [activeSnapshot, setActiveSnapshotState] = useState<AnalyzeResponse | null>(null);
   const [configLoading, setConfigLoading] = useState<boolean>(true);
   const [configError, setConfigError] = useState<string>("");
   const [reloadToken, setReloadToken] = useState<number>(0);
+
+  const regulationIdRef = useRef<RegulationId>(regulationId);
+  regulationIdRef.current = regulationId;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -126,7 +130,11 @@ export function AppStateProvider({
 
         // Only apply the server default when the user has not explicitly picked a regulation.
         if (!initialRegulationId && !readStoredRegulationId() && serverDefault) {
+          regulationIdRef.current = serverDefault;
           setRegulationIdState(serverDefault);
+          setActiveSnapshotState((prev) =>
+            prev && prev.regulationId === serverDefault ? prev : null,
+          );
         }
 
         if (errors.length > 0) {
@@ -147,10 +155,18 @@ export function AppStateProvider({
     };
   }, [initialRegulationId, reloadToken]);
 
+  const setActiveSnapshot = useCallback((snapshot: AnalyzeResponse | null) => {
+    if (snapshot !== null && snapshot.regulationId !== regulationIdRef.current) {
+      return;
+    }
+    setActiveSnapshotState(snapshot);
+  }, []);
+
   const setRegulationId = useCallback((nextId: RegulationId) => {
+    regulationIdRef.current = nextId;
     setRegulationIdState(nextId);
     writeStoredRegulationId(nextId);
-    setActiveSnapshot((prev) => (prev && prev.regulationId === nextId ? prev : null));
+    setActiveSnapshotState((prev) => (prev && prev.regulationId === nextId ? prev : null));
   }, []);
 
   const reloadConfig = useCallback(() => {
@@ -188,6 +204,7 @@ export function AppStateProvider({
       providers,
       activeTab,
       activeSnapshot,
+      setActiveSnapshot,
       configLoading,
       configError,
       reloadConfig,
