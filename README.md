@@ -64,12 +64,18 @@ Optional environment variables (configured on Node via env vars or on Cloudflare
 | `DEFAULT_REGULATION` | `m-d` | Active default Champions regulation (`m-a`–`m-d`) |
 | `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated allowed CORS origins |
 
-### Run the existing frontend (React + Vite)
+### Legacy frontend (incompatible until #11)
+
+The existing React + Vite UI in `frontend/` still targets the retired Python API and is **not compatible** with `packages/server`:
+
+- `POST /api/build` and `POST /api/refine/chat` return `404` (AI endpoints are deferred to Phase 4).
+- `POST /api/providers/fetch-paste` sends `{ raw: url }` instead of `{ url }`, returning `422` (`frontend/src/api.ts`).
+
+It is left untouched until Issue `#11` (Phase 3.1) migrates it into `packages/web`. If you want to start it strictly for legacy UI inspection (keeping your shell at the repository root for subsequent commands):
 
 ```bash
-cd frontend
-npm install
-npm run dev   # http://localhost:5173
+npm --prefix frontend install
+npm --prefix frontend run dev   # http://localhost:5173
 ```
 
 ## Checks & Tests
@@ -106,7 +112,7 @@ See [docs/workers-compatibility.md](docs/workers-compatibility.md) for measured 
 
 ## API Reference
 
-All endpoints accept and return JSON. Validation failures return `422` (`VALIDATION_ERROR`), invalid JSON returns `400` (`BAD_REQUEST`), disallowed remote paste URLs return `400` (`INVALID_PASTE_URL`), and upstream provider errors return `404` (`DATA_UNAVAILABLE`) or `502` (`UPSTREAM_ERROR`).
+POST endpoints accept JSON request bodies, GET endpoints use query parameters, and all endpoints return JSON. Validation failures return `422` (`VALIDATION_ERROR`), invalid JSON returns `400` (`BAD_REQUEST`), disallowed remote paste URLs return `400` (`INVALID_PASTE_URL`), and upstream provider errors return `404` (`DATA_UNAVAILABLE`) or `502` (`UPSTREAM_ERROR`).
 
 | Method & Path | Purpose |
 |---------------|---------|
