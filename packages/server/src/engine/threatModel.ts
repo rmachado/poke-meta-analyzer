@@ -88,6 +88,11 @@ function clampPercent1(value: number): number {
   return round1(Math.min(100, value));
 }
 
+function clampPercentExact(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  return Math.min(100, value);
+}
+
 function sortRecordDesc(record: Record<string, number>, limit?: number): Record<string, number> {
   const entries = Object.entries(record).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const sliced = limit !== undefined ? entries.slice(0, limit) : entries;
@@ -278,8 +283,8 @@ function formatArchetypeName(species: readonly string[]): string {
 }
 
 /**
- * Detect recurring 2-mon (top 12) and 3-mon (top 8) cores across teams.
- * Requires `teamCount >= 2` so 1-team flex combinations never pollute small samples.
+ * Detect recurring 2-mon cores (appearing on >= 2 teams OR >= 10% of sample, top 12)
+ * and 3-mon cores (appearing on >= 2 teams, top 8) across teams.
  */
 export function detectCores(
   teams: readonly Team[],
@@ -320,10 +325,13 @@ export function detectCores(
     }
   }
 
-  const meetsThreshold = (count: number): boolean => count >= 2;
+  // Exact integer form of `count >= 2 || (count / totalTeams) * 100 >= 10`.
+  const meetsPairThreshold = (count: number): boolean =>
+    count >= 2 || count * 10 >= totalTeams;
+  const meetsTripleThreshold = (count: number): boolean => count >= 2;
 
   const cores2: MetaCore[] = [...pairCounts.values()]
-    .filter((entry) => meetsThreshold(entry.count))
+    .filter((entry) => meetsPairThreshold(entry.count))
     .sort(
       (a, b) =>
         b.count - a.count || a.species.join("|").localeCompare(b.species.join("|")),
@@ -337,7 +345,7 @@ export function detectCores(
     }));
 
   const cores3: MetaCore[] = [...tripleCounts.values()]
-    .filter((entry) => meetsThreshold(entry.count))
+    .filter((entry) => meetsTripleThreshold(entry.count))
     .sort(
       (a, b) =>
         b.count - a.count || a.species.join("|").localeCompare(b.species.join("|")),
@@ -1040,7 +1048,7 @@ export function buildThreatModelFromUsage(
       ];
     }
 
-    const usagePercent = clampPercent1(profile.usagePercent);
+    const usagePercent = clampPercentExact(profile.usagePercent);
     const pokemon: PokemonSet = {
       species: resolved.name,
       speciesId: resolved.id,
