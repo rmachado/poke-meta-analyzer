@@ -378,6 +378,7 @@ describe("Meta Explorer Dashboard", () => {
         regulationId: "m-d",
         eloCutoff: 1760,
         topThreats: 20,
+        ensureCounterFilterCoverage: true,
       },
     ]);
 
@@ -583,5 +584,90 @@ describe("Meta Explorer Dashboard", () => {
     expect(
       within(screen.getByTestId("speed-row-incineroar")).getByText("Fastest in TR"),
     ).toBeTruthy();
+  });
+
+  it("reveals filter-coverage counters ranked outside the default top 10 when filtering", async () => {
+    const snapshot = makeRichSnapshot();
+    const baseCounter = snapshot.counterMatrix.threats[0]!.counters[0]!;
+    const fillers = Array.from({ length: 10 }, (_, idx) => ({
+      ...baseCounter,
+      pokemon: {
+        ...baseCounter.pokemon,
+        species: `FillerMon${idx + 1}`,
+        speciesId: `fillermon${idx + 1}`,
+      },
+      roles: ["ohko-check" as const],
+      surviveVerdict: "never" as const,
+      isFromUsage: false,
+      usagePercent: 0,
+    }));
+    const redirectorOutsideTop10 = {
+      ...baseCounter,
+      pokemon: {
+        ...baseCounter.pokemon,
+        species: "Amoonguss",
+        speciesId: "amoonguss",
+        dexNum: 591,
+        item: "Rocky Helmet",
+        ability: "Regenerator",
+        moves: ["Spore", "Rage Powder", "Pollen Puff", "Protect"],
+        types: ["Grass", "Poison"],
+      },
+      roles: ["redirector" as const],
+      surviveVerdict: "always" as const,
+      isFromUsage: true,
+      usagePercent: 35.0,
+    };
+    snapshot.counterMatrix.threats[0]!.counters = [...fillers, redirectorOutsideTop10];
+    sessionStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(snapshot));
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const cfg = mockConfig(String(input));
+        if (cfg) return cfg;
+        return new Response(JSON.stringify({ error: "unexpected" }), { status: 404 });
+      }),
+    );
+
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Counter Matrix" }));
+    // Default view shows top 10 only
+    expect(screen.getByText("FillerMon1")).toBeTruthy();
+    expect(screen.queryByText("Amoonguss")).toBeNull();
+    expect(screen.getByRole("button", { name: /Show all 11 counters/ })).toBeTruthy();
+
+    // Filtering by Redirector finds Amoonguss ranked 11th immediately
+    fireEvent.click(screen.getByRole("button", { name: "Redirector" }));
+    expect(screen.getByText("Amoonguss")).toBeTruthy();
+    expect(screen.queryByText("FillerMon1")).toBeNull();
+  });
+
+  it("ignores malformed sessionStorage snapshots without crashing", async () => {
+    sessionStorage.setItem(
+      SNAPSHOT_STORAGE_KEY,
+      JSON.stringify({
+        regulationId: "m-d",
+        threatModel: {},
+        counterMatrix: {},
+      }),
+    );
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const cfg = mockConfig(String(input));
+        if (cfg) return cfg;
+        return new Response(JSON.stringify({ error: "unexpected" }), { status: 404 });
+      }),
+    );
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("active-regulation-label").textContent).toBe("Regulation M-D");
+    });
+    expect(screen.queryByLabelText("Active Meta Snapshot")).toBeNull();
   });
 });

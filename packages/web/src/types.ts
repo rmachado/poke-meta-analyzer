@@ -117,6 +117,7 @@ export interface AnalyzeRequest {
   pastes?: string[];
   topThreats?: number;
   topCountersPerThreat?: number;
+  ensureCounterFilterCoverage?: boolean;
 }
 
 export interface AnalyzeResponse {

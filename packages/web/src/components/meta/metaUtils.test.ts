@@ -403,4 +403,134 @@ describe("metaUtils", () => {
     expect(tr[tr.length - 1]?.entry.speciesId).toBe("garchomp");
     expect(tr[tr.length - 1]?.isFastestUnderTr).toBe(false);
   });
+
+  it("recalculates duplicate-species Speed Ladder variants using each entry's own item and ability", () => {
+    const model: ThreatModel = {
+      regulationId: "m-d",
+      sourceSummary: "Variant Test",
+      totalTeams: 10,
+      generatedAt: "2027-01-01T00:00:00.000Z",
+      cores: [],
+      archetypes: [],
+      threats: [
+        makeThreat({
+          species: "Kingdra",
+          speciesId: "kingdra",
+          pokemon: {
+            species: "Kingdra",
+            speciesId: "kingdra",
+            dexNum: 230,
+            item: "Scope Lens",
+            ability: "Sniper",
+            level: 50,
+            nature: "Modest",
+            sps: { hp: 2, atk: 0, def: 0, spa: 32, spd: 0, spe: 32 },
+            moves: ["Focus Energy", "Draco Meteor"],
+            isMega: false,
+            types: ["Water", "Dragon"],
+          },
+        }),
+        makeThreat({
+          species: "Garchomp",
+          speciesId: "garchomp",
+          pokemon: {
+            species: "Garchomp",
+            speciesId: "garchomp",
+            dexNum: 445,
+            item: "Life Orb",
+            ability: "Rough Skin",
+            level: 50,
+            nature: "Jolly",
+            sps: { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 },
+            moves: ["Earthquake", "Protect"],
+            isMega: false,
+            types: ["Dragon", "Ground"],
+          },
+        }),
+      ],
+      speedLadder: [
+        {
+          species: "Garchomp",
+          speciesId: "garchomp",
+          isMega: false,
+          item: "Life Orb",
+          ability: "Rough Skin",
+          nature: "Jolly",
+          speSp: 32,
+          baseSpeed: 102,
+          effectiveSpeed: 169,
+          tailwindSpeed: 338,
+          notes: [],
+        },
+        {
+          species: "Garchomp",
+          speciesId: "garchomp",
+          isMega: false,
+          item: "Choice Scarf",
+          ability: "Rough Skin",
+          nature: "Jolly",
+          speSp: 32,
+          baseSpeed: 102,
+          effectiveSpeed: 253,
+          tailwindSpeed: 507,
+          notes: ["Choice Scarf"],
+        },
+        {
+          species: "Kingdra",
+          speciesId: "kingdra",
+          isMega: false,
+          item: "Scope Lens",
+          ability: "Sniper",
+          nature: "Modest",
+          speSp: 32,
+          baseSpeed: 85,
+          effectiveSpeed: 137,
+          tailwindSpeed: 274,
+          notes: [],
+        },
+        {
+          species: "Kingdra",
+          speciesId: "kingdra",
+          isMega: false,
+          item: "Scope Lens",
+          ability: "Swift Swim",
+          nature: "Modest",
+          speSp: 32,
+          baseSpeed: 85,
+          effectiveSpeed: 137,
+          tailwindSpeed: 274,
+          notes: ["Swift Swim (Rain)"],
+        },
+      ],
+    };
+
+    const normal = computeSpeedLadderRows(model, {
+      tailwind: false,
+      trickRoom: false,
+      weather: "",
+    });
+    const scarfGarchomp = normal.find(
+      (r) => r.entry.speciesId === "garchomp" && r.entry.item === "Choice Scarf",
+    );
+    const orbGarchomp = normal.find(
+      (r) => r.entry.speciesId === "garchomp" && r.entry.item === "Life Orb",
+    );
+    expect(scarfGarchomp?.effectiveSpeed).toBe(253);
+    expect(orbGarchomp?.effectiveSpeed).toBe(169);
+
+    // Rain doubles ONLY the Swift Swim Kingdra variant, NOT the representative Sniper Kingdra
+    const rain = computeSpeedLadderRows(model, {
+      tailwind: false,
+      trickRoom: false,
+      weather: "Rain",
+    });
+    const swiftSwimKingdra = rain.find(
+      (r) => r.entry.speciesId === "kingdra" && r.entry.ability === "Swift Swim",
+    );
+    const sniperKingdra = rain.find(
+      (r) => r.entry.speciesId === "kingdra" && r.entry.ability === "Sniper",
+    );
+    expect(swiftSwimKingdra?.effectiveSpeed).toBe(274);
+    expect(sniperKingdra?.effectiveSpeed).toBe(137);
+  });
 });
